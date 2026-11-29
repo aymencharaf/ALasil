@@ -37,3 +37,7 @@ cards/
 
 # Private executable
 ALASIL_License_Gen
+
+# Test artifacts (local acceptance runs)
+_shots/
+_stubs/

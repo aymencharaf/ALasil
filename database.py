@@ -452,13 +452,13 @@ def clear_demo_data(admin_user_id):
             (admin_user_id,),
         ).fetchone()
         if not user or (user["role"] != "admin" and user["username"] != "admin"):
-            raise PermissionError("??? ??????? ????? ?????? ???.")
+            raise PermissionError("هذا الإجراء متاح للمدير فقط.")
 
         state = conn.execute(
             "SELECT value FROM settings WHERE key='demo_mode'"
         ).fetchone()
         if not state or str(state[0]) != "1":
-            raise PermissionError("????? ???????? ?? ??? ???????? ?? ????? ?????.")
+            raise PermissionError("لا توجد بيانات عرض تجريبي حالية لمسحها.")
     finally:
         conn.close()
 
@@ -479,9 +479,9 @@ def clear_demo_data(admin_user_id):
         ).fetchone()
 
         if not user or (user["role"] != "admin" and user["username"] != "admin"):
-            raise PermissionError("???? ?????? ?? ?????? ??????.")
+            raise PermissionError("غير مصرح لك بهذه العملية.")
         if not state or str(state[0]) != "1":
-            raise PermissionError("????? ???????? ?? ??? ???????? ?? ????? ?????.")
+            raise PermissionError("لا توجد بيانات عرض تجريبي حالية لمسحها.")
 
         tables = (
             "sale_items", "sales", "customer_ledger", "customers",
@@ -505,7 +505,7 @@ def clear_demo_data(admin_user_id):
 
     ok, message = integrity_ok()
     if not ok:
-        raise RuntimeError(f"??? ??? ????? ???????? ??? ???????: {message}")
+        raise RuntimeError(f"فشل فحص سلامة قاعدة البيانات بعد الحذف: {message}")
 
     return backup_path
 
@@ -616,7 +616,7 @@ def ensure_erp(cur, seed_demo=False):
     cur.execute("UPDATE users SET permissions='all' WHERE role='admin' AND (permissions IS NULL OR permissions='' OR permissions='pos')")
     if cur.execute("SELECT id FROM users WHERE username='admin'").fetchone() is None:
         cur.execute(
-            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,1)",
+            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
             ("admin", "مدير النظام", "", "admin", "all", sec.hash_password("admin")),
         )
     else:
@@ -625,7 +625,7 @@ def ensure_erp(cur, seed_demo=False):
         apw = prow[0] if prow else ""
         if not apw:
             cur.execute(
-                "UPDATE users SET password=?, must_change_pw=1 WHERE username='admin'",
+                "UPDATE users SET password=?, must_change_pw=0 WHERE username='admin'",
                 (sec.hash_password("admin"),),
             )
     if cur.execute("SELECT id FROM users WHERE username='employe'").fetchone() is None:
@@ -646,6 +646,19 @@ def ensure_erp(cur, seed_demo=False):
                 "UPDATE users SET password=?, must_change_pw=1 WHERE username='employe'",
                 (sec.hash_password("emp123"),),
             )
+    if cur.execute("SELECT id FROM users WHERE username='admin123'").fetchone() is None:
+        cur.execute(
+            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
+            ("admin123", "موظف", "", "cashier", "pos,sales,wholesale,customers", sec.hash_password("123")),
+        )
+    else:
+        prow = cur.execute("SELECT password FROM users WHERE username='admin123'").fetchone()
+        zpw = prow[0] if prow else ""
+        if not zpw:
+            cur.execute(
+                "UPDATE users SET password=?, must_change_pw=0 WHERE username='admin123'",
+                (sec.hash_password("123")),
+            )
     for row in cur.execute("SELECT id, password FROM users").fetchall():
         pw = row["password"] if "password" in row.keys() else row[1]
         uid = row["id"] if "id" in row.keys() else row[0]
@@ -654,6 +667,18 @@ def ensure_erp(cur, seed_demo=False):
                 "UPDATE users SET password=?, must_change_pw=1 WHERE id=?",
                 (sec.hash_password(str(pw)), uid),
             )
+    # حسابا الدخول الافتراضيان يعملان مباشرة دون تغيير إجباري لكلمة السر
+    for _u, _def in (("admin", "admin"), ("admin123", "123")):
+        _r = cur.execute(
+            "SELECT id, password, must_change_pw FROM users WHERE username=?",
+            (_u,),
+        ).fetchone()
+        if not _r:
+            continue
+        _stored = _r["password"] if "password" in _r.keys() else ""
+        _flag = _r["must_change_pw"] if "must_change_pw" in _r.keys() else 0
+        if _flag and _stored and sec.verify_password(_def, str(_stored)):
+            cur.execute("UPDATE users SET must_change_pw=0 WHERE id=?", (_r["id"],))
     if seed_demo and cur.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0:
         cur.execute(
             "INSERT INTO suppliers (name, phone, address, debt, notes) VALUES (?,?,?,?,?)",
