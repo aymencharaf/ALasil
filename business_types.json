@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "specialties": [
+    {
+      "id": "food",
+      "name_ar": "مواد غذائية",
+      "name_fr": "Alimentation",
+      "emoji": "🛒",
+      "categories": [
+        {"name_ar": "مواد غذائية", "name_fr": "Alimentation", "color": "#0E7C66", "emoji": "🛒"},
+        {"name_ar": "مشروبات", "name_fr": "Boissons", "color": "#1E6FBA", "emoji": "🥤"},
+        {"name_ar": "معلبات", "name_fr": "Conserves", "color": "#B45309", "emoji": "🥫"},
+        {"name_ar": "حلويات وسكاكر", "name_fr": "Bonbons & confiseries", "color": "#DB2777", "emoji": "🍬"},
+        {"name_ar": "حليب وألبان", "name_fr": "Produits laitiers", "color": "#0369A1", "emoji": "🥛"},
+        {"name_ar": "لحوم ودواجن", "name_fr": "Viandes & volailles", "color": "#DC2626", "emoji": "🍖"},
+        {"name_ar": "خضر وفواكه", "name_fr": "Fruits & légumes", "color": "#16A34A", "emoji": "🥦"},
+        {"name_ar": "بهارات ودقيق", "name_fr": "Épices & farine", "color": "#92400E", "emoji": "🌾"},
+        {"name_ar": "مجمدات", "name_fr": "Surgelés", "color": "#0891B2", "emoji": "🧊"}
+      ],
+      "units": [
+        {"name_ar": "كغ", "name_fr": "Kilogramme", "decimal": 1},
+        {"name_ar": "لتر", "name_fr": "Litre", "decimal": 1},
+        {"name_ar": "علبة", "name_fr": "Boîte", "decimal": 0},
+        {"name_ar": "كيس", "name_fr": "Sac", "decimal": 0},
+        {"name_ar": "قارورة", "name_fr": "Bouteille", "decimal": 0}
+      ]
+    },
+    {
+      "id": "grocery",
+      "name_ar": "خرداوات عامة",
+      "name_fr": "Épicerie générale",
+      "emoji": "🏪",
+      "categories": [
+        {"name_ar": "مواد غذائية", "name_fr": "Alimentation", "color": "#0E7C66", "emoji": "🛒"},
+        {"name_ar": "مشروبات", "name_fr": "Boissons", "color": "#1E6FBA", "emoji": "🥤"},
+        {"name_ar": "منظفات", "name_fr": "Détergents", "color": "#C2410C", "emoji": "🧼"},
+        {"name_ar": "عناية شخصية", "name_fr": "Hygiène & soin", "color": "#7C3AED", "emoji": "🧴"},
+        {"name_ar": "أدوات منزلية", "name_fr": "Ustensiles ménagers", "color": "#0F766E", "emoji": "🏠"},
+        {"name_ar": "كهرباء وإضاءة", "name_fr": "Électricité & éclairage", "color": "#EAB308", "emoji": "💡"},
+        {"name_ar": "سباكة وقطع غيار", "name_fr": "Plomberie & pièces", "color": "#64748B", "emoji": "🔧"},
+        {"name_ar": "مستلزمات مدرسية", "name_fr": "Fournitures scolaires", "color": "#4338CA", "emoji": "📒"}
+      ],
+      "units": [
+        {"name_ar": "كرتون", "name_fr": "Carton", "decimal": 0},
+        {"name_ar": "رزمة", "name_fr": "Rame", "decimal": 0}
+      ]
+    },
+    {
+      "id": "clothing",
+      "name_ar": "ملابس واحذية",
+      "name_fr": "Vêtements & chaussures",
+      "emoji": "👕",
+      "categories": [
+        {"name_ar": "ملابس رجالية", "name_fr": "Vêtements homme", "color": "#1E40AF", "emoji": "👔"},
+        {"name_ar": "ملابس نسائية", "name_fr": "Vêtements femme", "color": "#BE185D", "emoji": "👗"},
+        {"name_ar": "ملابس أطفال", "name_fr": "Vêtements enfants", "color": "#EA580C", "emoji": "👶"},
+        {"name_ar": "أحذية رجالية", "name_fr": "Chaussures homme", "color": "#334155", "emoji": "👞"},
+        {"name_ar": "أحذية نسائية", "name_fr": "Chaussures femme", "color": "#9D174D", "emoji": "👡"},
+        {"name_ar": "حقائب", "name_fr": "Sacs", "color": "#92400E", "emoji": "👜"},
+        {"name_ar": "ملابس رياضية", "name_fr": "Sport", "color": "#15803D", "emoji": "🏃"},
+        {"name_ar": "إكسسوارات", "name_fr": "Accessoires", "color": "#DB2777", "emoji": "💍"}
+      ],
+      "units": [
+        {"name_ar": "متر", "name_fr": "Mètre", "decimal": 1},
+        {"name_ar": "دزينة", "name_fr": "Douzaine", "decimal": 0},
+        {"name_ar": "طقم", "name_fr": "Ensemble", "decimal": 0},
+        {"name_ar": "زوج", "name_fr": "Paire", "decimal": 0}
+      ]
+    },
+    {
+      "id": "perfume",
+      "name_ar": "عطور واكسيسوار",
+      "name_fr": "Parfums & accessoires",
+      "emoji": "💄",
+      "categories": [
+        {"name_ar": "عطور رجالية", "name_fr": "Parfums homme", "color": "#1E3A8A", "emoji": "🧴"},
+        {"name_ar": "عطور نسائية", "name_fr": "Parfums femme", "color": "#9D174D", "emoji": "💐"},
+        {"name_ar": "مكياج", "name_fr": "Maquillage", "color": "#DB2777", "emoji": "💄"},
+        {"name_ar": "عناية بالبشرة", "name_fr": "Soin du visage", "color": "#0891B2", "emoji": "🪞"},
+        {"name_ar": "عناية بالشعر", "name_fr": "Soin des cheveux", "color": "#7C3AED", "emoji": "💇"},
+        {"name_ar": "ساعات", "name_fr": "Montres", "color": "#334155", "emoji": "⌚"},
+        {"name_ar": "مجوهرات", "name_fr": "Bijoux", "color": "#B45309", "emoji": "💍"},
+        {"name_ar": "نظارات", "name_fr": "Lunettes", "color": "#0F766E", "emoji": "🕶"}
+      ],
+      "units": [
+        {"name_ar": "مل", "name_fr": "Millilitre", "decimal": 1},
+        {"name_ar": "قطعة", "name_fr": "Pièce", "decimal": 0}
+      ]
+    },
+    {
+      "id": "auto_parts",
+      "name_ar": "قطع غيار السيارات والشاحنات",
+      "name_fr": "Pièces auto & camions",
+      "emoji": "🔧",
+      "categories": [
+        {"name_ar": "فرامل", "name_fr": "Freins", "color": "#DC2626", "emoji": "🛑"},
+        {"name_ar": "محرك", "name_fr": "Moteur", "color": "#1F2937", "emoji": "⚙"},
+        {"name_ar": "كهرباء وبطاريات", "name_fr": "Électricité & batteries", "color": "#EAB308", "emoji": "🔋"},
+        {"name_ar": "تعليق ومفاصل", "name_fr": "Suspension & joints", "color": "#64748B", "emoji": "🛞"},
+        {"name_ar": "زيوت وفلاتر", "name_fr": "Huiles & filtres", "color": "#0F766E", "emoji": "🛢"},
+        {"name_ar": "هيكل وصدامات", "name_fr": "Carrosserie & pare-chocs", "color": "#6B7280", "emoji": "🚗"},
+        {"name_ar": "إضاءة", "name_fr": "Éclairage", "color": "#F59E0B", "emoji": "💡"},
+        {"name_ar": "قطع شاحنات", "name_fr": "Pièces camions", "color": "#4338CA", "emoji": "🚚"}
+      ],
+      "units": [
+        {"name_ar": "طقم", "name_fr": "Ensemble", "decimal": 0},
+        {"name_ar": "زوج", "name_fr": "Paire", "decimal": 0},
+        {"name_ar": "كغ", "name_fr": "Kilogramme", "decimal": 1},
+        {"name_ar": "لتر", "name_fr": "Litre", "decimal": 1}
+      ]
+    },
+    {
+      "id": "sewing",
+      "name_ar": "لوازم الخياطة",
+      "name_fr": "Fournitures de couture",
+      "emoji": "🧵",
+      "categories": [
+        {"name_ar": "أقمشة", "name_fr": "Tissus", "color": "#1E6FBA", "emoji": "🧵"},
+        {"name_ar": "خيوط", "name_fr": "Fils", "color": "#DB2777", "emoji": "🧶"},
+        {"name_ar": "أزرار", "name_fr": "Boutons", "color": "#7C3AED", "emoji": "🔘"},
+        {"name_ar": "سحابات", "name_fr": "Fermetures", "color": "#334155", "emoji": "🔗"},
+        {"name_ar": "إبر وماكينات", "name_fr": "Aiguilles & machines", "color": "#0F766E", "emoji": "🪡"},
+        {"name_ar": "تطريز وشرائط", "name_fr": "Broderie & rubans", "color": "#BE185D", "emoji": "🎀"},
+        {"name_ar": "مقصات وأدوات", "name_fr": "Ciseaux & outils", "color": "#C2410C", "emoji": "✂"},
+        {"name_ar": "دبابيس وإكسسوارات", "name_fr": "Épingles & accessoires", "color": "#B45309", "emoji": "📌"}
+      ],
+      "units": [
+        {"name_ar": "متر", "name_fr": "Mètre", "decimal": 1},
+        {"name_ar": "بكرة", "name_fr": "Bobine", "decimal": 0},
+        {"name_ar": "دزينة", "name_fr": "Douzaine", "decimal": 0},
+        {"name_ar": "ياردة", "name_fr": "Yarde", "decimal": 1}
+      ]
+    },
+    {
+      "id": "office",
+      "name_ar": "أدوات مكتبية وقرطاسية",
+      "name_fr": "Fournitures de bureau",
+      "emoji": "📚",
+      "categories": [
+        {"name_ar": "أقلام وأدوات كتابة", "name_fr": "Écriture", "color": "#1E40AF", "emoji": "✒"},
+        {"name_ar": "دفاتر وكراسات", "name_fr": "Cahiers & carnets", "color": "#0F766E", "emoji": "📓"},
+        {"name_ar": "ملفات وحفظ", "name_fr": "Classeurs & rangement", "color": "#7C3AED", "emoji": "📁"},
+        {"name_ar": "طباعة وأوراق", "name_fr": "Papeterie & impression", "color": "#64748B", "emoji": "🖨"},
+        {"name_ar": "أدوات مدرسية", "name_fr": "Fournitures scolaires", "color": "#EA580C", "emoji": "🎒"},
+        {"name_ar": "ألوان وفنون", "name_fr": "Arts & coloriage", "color": "#DB2777", "emoji": "🎨"},
+        {"name_ar": "هدايا وتغليف", "name_fr": "Cadeaux & emballage", "color": "#B45309", "emoji": "🎁"}
+      ],
+      "units": [
+        {"name_ar": "رزمة", "name_fr": "Rame", "decimal": 0},
+        {"name_ar": "علبة", "name_fr": "Boîte", "decimal": 0},
+        {"name_ar": "كرتون", "name_fr": "Carton", "decimal": 0}
+      ]
+    },
+    {
+      "id": "phones",
+      "name_ar": "هواتف وإكسسوارات",
+      "name_fr": "Téléphones & accessoires",
+      "emoji": "📱",
+      "categories": [
+        {"name_ar": "هواتف ذكية", "name_fr": "Smartphones", "color": "#1E3A8A", "emoji": "📱"},
+        {"name_ar": "إكسسوارات هواتف", "name_fr": "Accessoires", "color": "#7C3AED", "emoji": "🔌"},
+        {"name_ar": "سماعات", "name_fr": "Écouteurs & casques", "color": "#0F766E", "emoji": "🎧"},
+        {"name_ar": "شواحن وبطاريات", "name_fr": "Chargeurs & batteries", "color": "#EAB308", "emoji": "🔋"},
+        {"name_ar": "أجهزة لوحية", "name_fr": "Tablettes", "color": "#64748B", "emoji": "📲"},
+        {"name_ar": "ساعات ذكية", "name_fr": "Montres connectées", "color": "#DB2777", "emoji": "⌚"},
+        {"name_ar": "قطع غيار هواتف", "name_fr": "Pièces détachées", "color": "#374151", "emoji": "🛠"},
+        {"name_ar": "كروت شحن", "name_fr": "Cartes de recharge", "color": "#15803D", "emoji": "🎫"}
+      ],
+      "units": [
+        {"name_ar": "قطعة", "name_fr": "Pièce", "decimal": 0},
+        {"name_ar": "علبة", "name_fr": "Boîte", "decimal": 0}
+      ]
+    },
+    {
+      "id": "building",
+      "name_ar": "لوازم البناء",
+      "name_fr": "Matériaux de construction",
+      "emoji": "🏗",
+      "categories": [
+        {"name_ar": "إسمنت ورمل", "name_fr": "Ciment & sable", "color": "#6B7280", "emoji": "🪨"},
+        {"name_ar": "طوب وبلوك", "name_fr": "Briques & blocs", "color": "#B45309", "emoji": "🧱"},
+        {"name_ar": "حديد وتسليح", "name_fr": "Acier & armatures", "color": "#374151", "emoji": "🏗"},
+        {"name_ar": "دهانات", "name_fr": "Peintures", "color": "#DB2777", "emoji": "🪣"},
+        {"name_ar": "بلاط ورخام", "name_fr": "Carrelage & marbre", "color": "#0F766E", "emoji": "🔲"},
+        {"name_ar": "سباكة وأنابيب", "name_fr": "Plomberie & tuyaux", "color": "#1E6FBA", "emoji": "🚿"},
+        {"name_ar": "كهرباء", "name_fr": "Électricité", "color": "#EAB308", "emoji": "⚡"},
+        {"name_ar": "أدوات بناء", "name_fr": "Outils de chantier", "color": "#92400E", "emoji": "🛠"}
+      ],
+      "units": [
+        {"name_ar": "كيس", "name_fr": "Sac", "decimal": 0},
+        {"name_ar": "متر", "name_fr": "Mètre", "decimal": 1},
+        {"name_ar": "طن", "name_fr": "Tonne", "decimal": 1},
+        {"name_ar": "لتر", "name_fr": "Litre", "decimal": 1}
+      ]
+    },
+    {
+      "id": "bakery",
+      "name_ar": "مخبز وحلويات",
+      "name_fr": "Boulangerie & pâtisserie",
+      "emoji": "🥖",
+      "categories": [
+        {"name_ar": "خبز", "name_fr": "Pain", "color": "#B45309", "emoji": "🥖"},
+        {"name_ar": "حلويات", "name_fr": "Pâtisseries", "color": "#DB2777", "emoji": "🍰"},
+        {"name_ar": "كيك وتورتة", "name_fr": "Cakes & gâteaux", "color": "#BE185D", "emoji": "🎂"},
+        {"name_ar": "معجنات", "name_fr": "Viennoiseries", "color": "#F59E0B", "emoji": "🥐"},
+        {"name_ar": "مشروبات ساخنة", "name_fr": "Boissons chaudes", "color": "#92400E", "emoji": "☕"},
+        {"name_ar": "مكونات خام", "name_fr": "Ingrédients", "color": "#15803D", "emoji": "🌾"},
+        {"name_ar": "طلبات خاصة", "name_fr": "Commandes spéciales", "color": "#7C3AED", "emoji": "📦"},
+        {"name_ar": "مواد تغليف", "name_fr": "Emballage", "color": "#64748B", "emoji": "📄"}
+      ],
+      "units": [
+        {"name_ar": "قطعة", "name_fr": "Pièce", "decimal": 0},
+        {"name_ar": "كغ", "name_fr": "Kilogramme", "decimal": 1},
+        {"name_ar": "علبة", "name_fr": "Boîte", "decimal": 0},
+        {"name_ar": "كيس", "name_fr": "Sac", "decimal": 0}
+      ]
+    }
+  ]
+}

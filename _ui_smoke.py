@@ -73,6 +73,25 @@ def main():
         errors.append(f"settings pw section: {e}")
         traceback.print_exc()
 
+    # Settings: business-types (specialty) section — presence only, never apply here
+    try:
+        from PySide6.QtWidgets import QComboBox
+        win.goto_page(8)
+        app.processEvents()
+        page8 = win.pages.widget(8)
+        groups = [g for g in page8.findChildren(QGroupBox) if "تغيير قاعدة البيانات" in g.title()]
+        assert groups, "admin should see business-types section"
+        combo = groups[0].findChild(QComboBox)
+        assert combo and combo.count() >= 7, "specialty combo should list >=7 types"
+        scr = page8.findChild(QScrollArea)
+        if scr:
+            scr.verticalScrollBar().setValue(0)
+            app.processEvents()
+        groups[0].grab().save(str(OUT / "settings_business_types.png"))
+    except Exception as e:
+        errors.append(f"settings bt section: {e}")
+        traceback.print_exc()
+
     # Back to POS: add product to cart
     try:
         win.goto_page(0)

@@ -771,7 +771,8 @@ class MainWindow(QMainWindow):
         icons = {1: "⊞", 2: "🧺", 3: "🥤", 4: "🧴", 5: "👕", 6: "🖥"}
         for c in db.fetch_categories():
             name = c["name_ar"] if self.lang == "ar" else c["name_fr"]
-            b = QPushButton(f"{icons.get(c['id'], '•')}\n{name}")
+            icon = (c.get("emoji") or "").strip() or icons.get(c["id"], "•")
+            b = QPushButton(f"{icon}\n{name}")
             b.setObjectName("catBtn")
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
@@ -1880,6 +1881,37 @@ class MainWindow(QMainWindow):
         f1.addRow("نسبة الضريبة", self.set_tax)
         lay.addWidget(g1)
 
+        if is_admin:
+            g_bt = self._settings_group("📦 تغيير قاعدة البيانات (اختصاص النشاط)")
+            vbt = QVBoxLayout(g_bt)
+            bt_hint = QLabel(
+                "اختر اختصاص نشاطك — تُستبدل قائمة التصنيفات بقائمة الاختصاص المختارة. "
+                "تُؤخذ نسخة احتياطية تلقائية قبل التغيير، وفي وضع العرض التجريبي "
+                "تُمسح بيانات العرض التجريبي أولاً."
+            )
+            bt_hint.setWordWrap(True)
+            bt_hint.setStyleSheet("color:#9aa3ad;")
+            vbt.addWidget(bt_hint)
+            bt_row = QHBoxLayout()
+            self.bt_combo = QComboBox()
+            self._bt_types = db.load_business_types()
+            for t in self._bt_types:
+                self.bt_combo.addItem(f"{t['emoji']} {t['name_ar']}", t["id"])
+            bt_row.addWidget(self.bt_combo, 1)
+            self.bt_current = QLabel()
+            self.bt_current.setStyleSheet("color:#7ec8ff;font-weight:700;")
+            bt_row.addWidget(self.bt_current)
+            vbt.addLayout(bt_row)
+            bt_apply = QPushButton("تطبيق الاختصاص")
+            bt_apply.setStyleSheet(
+                "background:#f5b942;color:#1f2328;border:none;"
+                "border-radius:10px;padding:10px 18px;font-weight:800;"
+            )
+            bt_apply.clicked.connect(self.apply_business_type)
+            vbt.addWidget(bt_apply)
+            lay.addWidget(g_bt)
+            self._refresh_bt_label()
+
         g2 = self._settings_group("🌐 2) ربط جهازين (شبكة)")
         f2 = QFormLayout(g2)
         self.net_mode = QComboBox()
@@ -2065,12 +2097,107 @@ class MainWindow(QMainWindow):
                 f"فشلت عملية المسح.\n\n{exc}"
             )
 
+    def _refresh_bt_label(self):
+        if not hasattr(self, "bt_current"):
+            return
+        active = db.get_setting("active_specialty", "")
+        name = next(
+            (t["name_ar"] for t in getattr(self, "_bt_types", []) if t["id"] == active),
+            "",
+        )
+        self.bt_current.setText(
+            f"الاختصاص الحالي: {name}" if name else "الاختصاص الحالي: —"
+        )
+
+    def apply_business_type(self):
+        is_admin = bool(
+            self.user
+            and (
+                self.user.get("role") == "admin"
+                or self.user.get("username") == "admin"
+            )
+        )
+        if not is_admin:
+            QMessageBox.warning(self, "ALASIL POS", "هذا الإجراء متاح للمدير فقط.")
+            return
+        if not hasattr(self, "bt_combo") or self.bt_combo.count() == 0:
+            QMessageBox.warning(
+                self,
+                "ALASIL POS",
+                "لا توجد اختصاصات في ملف business_types.json.",
+            )
+            return
+        bt_id = self.bt_combo.currentData()
+        bt_name = self.bt_combo.currentText()
+        demo = db.is_demo_mode()
+        msg = (
+            f"تطبيق الاختصاص «{bt_name}»؟\n\n"
+            "• سيتم استبدال قائمة التصنيفات الحالية بقائمة الاختصاص\n"
+            "• ستؤخذ نسخة احتياطية تلقائية قبل التغيير\n"
+        )
+        if demo:
+            msg += "• وضع العرض التجريبي: ستُمسح بيانات العرض التجريبي أولاً\n"
+        msg += "\nهل تريد المتابعة؟"
+        answer = QMessageBox.question(
+            self,
+            "تغيير قاعدة البيانات",
+            msg,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            admin_id = self.user.get("id")
+            if admin_id is None:
+                raise PermissionError(
+                    "تعذر تحديد المستخدم الحالي. أعد تسجيل الدخول ثم حاول مجدداً."
+                )
+            stats = db.apply_business_type(bt_id, admin_id)
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "خطأ في تغيير قاعدة البيانات",
+                f"فشلت العملية.\n\n{exc}",
+            )
+            return
+
+        # refresh everything that reads categories
+        self.cat_id = 1
+        self.rebuild_cats()
+        if hasattr(self, "cat_table"):
+            self.reload_cats_table()
+        self.refresh_products()
+        if hasattr(self, "prod_table"):
+            self.reload_products_table()
+        if hasattr(self, "unit_table"):
+            self.reload_units_table()
+        if hasattr(self, "ws_page"):
+            self.ws_page.cat_id = 1
+            self.ws_page.rebuild_cats()
+            self.ws_page.reload()
+        if stats.get("demo_cleared") and hasattr(self, "clear_demo_group"):
+            self.clear_demo_group.hide()
+        self._refresh_bt_label()
+        extra = (
+            "\nتم مسح بيانات العرض التجريبي." if stats.get("demo_cleared") else ""
+        )
+        QMessageBox.information(
+            self,
+            "ALASIL POS",
+            f"تم تطبيق اختصاص «{bt_name}».{extra}\n\n"
+            f"تصنيفات مضافة: {stats['added']} — محذوفة: {stats['removed']}\n"
+            f"منتجات أُعيد تصنيفها: {stats['moved']}\n"
+            f"مسار النسخة الاحتياطية:\n{stats['backup']}",
+        )
+
     def on_font_slide(self, v):
         self.font_val.setText(str(v))
         self.apply_theme(v)
 
     def reload_settings(self):
         self._rebuild_password_rows()
+        self._refresh_bt_label()
         self.set_store.setText(db.get_setting("store_name"))
         self.set_phone.setText(db.get_setting("store_phone"))
         self.set_city.setText(db.get_setting("store_city"))

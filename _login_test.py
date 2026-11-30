@@ -251,6 +251,159 @@ def main():
         errors.append("pw section test crashed")
         traceback.print_exc()
 
+    # --- Scenario 7: business types (specialty databases) ---
+    try:
+        from PySide6.QtWidgets import QApplication, QGroupBox, QComboBox, QPushButton, QScrollArea
+        from unittest.mock import MagicMock
+        app = QApplication.instance() or QApplication(sys.argv)
+        import main as main_mod
+
+        p7 = os.path.join(tmp, "biz.db")
+        fresh_db(p7)
+        db.init_db()
+
+        types = db.load_business_types()
+        check(len(types) >= 7, "bt: file loads with >=7 types (got %d)" % len(types))
+        ids = [t["id"] for t in types]
+        check(len(ids) == len(set(ids)), "bt: unique ids")
+        names = [t["name_ar"] for t in types]
+        for req in ("مواد غذائية", "خرداوات عامة", "ملابس واحذية", "عطور واكسيسوار",
+                    "قطع غيار السيارات والشاحنات", "لوازم الخياطة"):
+            check(req in names, "bt: contains «%s»" % req)
+        check(all(t["categories"] for t in types), "bt: every type has categories")
+        check(all(t["units"] for t in types), "bt: every type has units")
+
+        admin = db.authenticate_user("admin", "admin")
+        check(admin is not None, "bt: admin authenticates on fresh db")
+
+        # apply on demo db -> demo cleared + categories replaced
+        stats = db.apply_business_type("sewing", admin["id"])
+        check(stats["demo_cleared"], "bt: demo data cleared on apply")
+        check(not db.is_demo_mode(), "bt: demo mode off after apply")
+        cats = db.fetch_categories()
+        cat_names = [c["name_ar"] for c in cats]
+        check(cats and cats[0]["id"] == 1 and cat_names[0] == "الكل",
+              "bt: all-category first at id=1 (%s)" % (cat_names[:2],))
+        sewing = next(t for t in types if t["id"] == "sewing")
+        for c in sewing["categories"]:
+            check(c["name_ar"] in cat_names, "bt: category «%s» installed" % c["name_ar"])
+        check(db.get_setting("active_specialty") == "sewing",
+              "bt: active_specialty recorded")
+        check(len(db.fetch_products(None, "")) == 0, "bt: demo products cleared")
+        unit_names = [u["name_ar"] for u in db.list_units()]
+        check("ياردة" in unit_names, "bt: specialty unit merged")
+
+        # non-admin rejected
+        emp = db.authenticate_user("admin123", "123")
+        check(emp is not None, "bt: employee authenticates on fresh db")
+        try:
+            db.apply_business_type("food", emp["id"])
+            check(False, "bt: non-admin rejected")
+        except PermissionError:
+            check(True, "bt: non-admin rejected")
+
+        # unknown id rejected
+        try:
+            db.apply_business_type("nope", admin["id"])
+            check(False, "bt: unknown id rejected")
+        except ValueError:
+            check(True, "bt: unknown id rejected")
+
+        # product re-home on second (non-demo) apply
+        fabric = next(c for c in db.fetch_categories() if c["name_ar"] == "أقمشة")
+        db.upsert_product({
+            "sku": "T1", "barcode": "", "name_ar": "منتج تجريبي", "name_fr": "Test",
+            "category_id": fabric["id"], "price": 100, "cost": 50, "stock": 3,
+            "unit": "قطعة", "emoji": "",
+        })
+        stats2 = db.apply_business_type("food", admin["id"])
+        check(not stats2["demo_cleared"], "bt: second apply not demo path")
+        check(stats2["backup"] and os.path.exists(stats2["backup"]),
+              "bt: backup file exists (%s)" % stats2["backup"])
+        prods = db.fetch_products(None, "")
+        check(len(prods) == 1, "bt: product survives specialty switch")
+        food_first = next(c for c in db.fetch_categories() if c["name_ar"] == "مواد غذائية")
+        check(prods and prods[0]["category_id"] == food_first["id"],
+              "bt: product re-homed to first specialty category")
+        check(db.get_setting("active_specialty") == "food",
+              "bt: active_specialty updated on re-apply")
+
+        # UI: admin sees the section, applies clothing via the button
+        main_mod.QMessageBox = MagicMock()
+        main_mod.QMessageBox.Yes = 16384
+        main_mod.QMessageBox.No = 524288
+        main_mod.QMessageBox.question.return_value = main_mod.QMessageBox.Yes
+
+        admin_row = db.authenticate_user("admin", "admin")
+        win = main_mod.MainWindow(admin_row)
+        win.resize(1280, 800)
+        win.show()
+        app.processEvents()
+        win.goto_page(8)
+        app.processEvents()
+        page8 = win.pages.widget(8)
+        bt_groups = [g for g in page8.findChildren(QGroupBox) if "تغيير قاعدة البيانات" in g.title()]
+        check(len(bt_groups) == 1, "bt UI: admin sees section (%d)" % len(bt_groups))
+        combo = bt_groups[0].findChild(QComboBox) if bt_groups else None
+        check(combo is not None and combo.count() == len(types),
+              "bt UI: combo lists all types (%s)" % (combo.count() if combo else None))
+        if combo:
+            idx = combo.findData("clothing")
+            check(idx >= 0, "bt UI: clothing entry present in combo")
+            combo.setCurrentIndex(idx if idx >= 0 else 0)
+        main_mod.QMessageBox.reset_mock()
+        main_mod.QMessageBox.question.return_value = main_mod.QMessageBox.Yes
+        apply_btn = None
+        if bt_groups:
+            for b in bt_groups[0].findChildren(QPushButton):
+                if "تطبيق" in b.text():
+                    apply_btn = b
+                    break
+        check(apply_btn is not None, "bt UI: apply button present")
+        if apply_btn:
+            apply_btn.click()
+            app.processEvents()
+        check(main_mod.QMessageBox.information.called, "bt UI: success message shown")
+        check(db.get_setting("active_specialty") == "clothing",
+              "bt UI: clothing applied through the UI")
+
+        try:
+            (ROOT / "_shots").mkdir(exist_ok=True)
+            if bt_groups:
+                scr = page8.findChild(QScrollArea)
+                if scr:
+                    scr.verticalScrollBar().setValue(0)
+                    app.processEvents()
+                page8.grab().save(str(ROOT / "_shots" / "settings_business_types.png"))
+                bt_groups[0].grab().save(str(ROOT / "_shots" / "settings_bt_group.png"))
+        except Exception:
+            traceback.print_exc()
+
+        win.close()
+        app.processEvents()
+
+        # cashier: section hidden at build time + runtime guard
+        emp_row = db.authenticate_user("admin123", "123")
+        if emp_row:
+            win2 = main_mod.MainWindow(emp_row)
+            win2.resize(1280, 800)
+            win2.show()
+            app.processEvents()
+            page8b = win2.pages.widget(8)
+            groups2 = [g for g in page8b.findChildren(QGroupBox) if "تغيير قاعدة البيانات" in g.title()]
+            check(not groups2, "bt UI: hidden for cashier (%d)" % len(groups2))
+            main_mod.QMessageBox.reset_mock()
+            win2.apply_business_type()
+            check(main_mod.QMessageBox.warning.called,
+                  "bt UI: runtime guard warns for cashier")
+            check(db.get_setting("active_specialty") == "clothing",
+                  "bt UI: specialty unchanged after blocked attempt")
+            win2.close()
+            app.processEvents()
+    except Exception:
+        errors.append("bt test crashed")
+        traceback.print_exc()
+
     print("=== LOGIN TEST RESULT ===")
     if errors:
         print("FAIL (%d):" % len(errors))
