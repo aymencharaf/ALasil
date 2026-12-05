@@ -14,12 +14,15 @@ LICENSE_FILE = APP_DIR / "license.json"
 
 # مفاتيح التحقق (Ed25519، base64 خام 32 بايت).
 # - النشط: يُوقَّع به التراخيص الجديدة؛ المفتاح الخاص في "ALASIL ACTIV/license_private.pem".
+# - Q82aykCQ… (2026-12-05): المفتاح السابق — *** خاصه مفقود *** (أُزيلت نسخته الوحيدة
+#   بمسح بيئة العمل؛ لم يُرفع إلى git قط)؛ يُبقى للتحقق فقط حتى لا يُلغى ترخيص مُصدَّر به.
 # - القديم (التراث): محفوظ عمداً ليظل التراخيص المُصدَّة سابقاً صالحة.
 #   *** المفتاح الخاص المقابل له مفقود (لم يُرفع إلى git ولا يوجد على أي قرص ***
 #   *** في بيئة العمل)؛ لا يمكن إصدار تراخيص جديدة به، لكن التحقق منه مستمر ***
 #   *** حتى لا يُلغى ترخيص زبون قائم. راجع التقرير (قسم الأمان). ***
 _PUBLIC_KEYS_B64 = [
-    "Q82aykCQ+IwlB0DXBL/wRzvcNurNX4rYKeQ0yWlSWHI=",  # active — 2026-12-05
+    "9yYrN7PRHbMu5FEmqlil33vfOIippnS2sY+6C0YB2zc=",  # active — 2026-12-05 (regenerated)
+    "Q82aykCQ+IwlB0DXBL/wRzvcNurNX4rYKeQ0yWlSWHI=",  # previous — private lost, verify-only
     "0tM8wUGcJztZiBLGVFnKr3jszKCBbtcKPZWM2iWH7iA=",  # legacy — previously issued licenses
 ]
 
