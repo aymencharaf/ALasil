@@ -45,6 +45,18 @@ grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراج
 - المولّد يوقّع ثم **يتحقق من التوقيع فوراً** قبل عرضه للمستخدم، ويقرأ المفتاح من
   `license_private.pem` بجواره (أو `ALASIL ACTIV/`) ويطلب كلمة المرور.
 
+## أداة توليد المفاتيح (ALASIL_KeyGen)
+- المصدر: `ALASIL ACTIV/keygen.py` — **مستقلة تماماً** (لا تستورد `license.py`
+  ولا تقرأ أي ملفات المشروع؛ تعمل من أي مجلد مثل USB).
+- تولّد `license_private.pem` (مشفّر) + `license_private.pem.pass` بجانبها،
+  تعرض المفتاح العام جاهزاً للنسخ إلى `license.py` و`license_public.txt`،
+  وتنسخ الملف القديم إلى `.bak_<timestamp>` تلقائياً قبل أي استبدال.
+- البناء (ويندوز): `pyinstaller --noconfirm ALASIL_KeyGen.spec`
+  → `dist\ALASIL_KeyGen.exe`.
+- **لا تُرفق مع حزمة الزبون أبداً** — تُسلَّم يدوياً للبائع فقط.
+- الاختبار: `.venv/bin/python _keygen_test.py` (يتحقق من التشفير، رفض
+  الاستبدال الصامت، النسخ الاحتياطي، وتدفّق الواجهة).
+
 ## قاعدة البيانات
 - الوضع: SQLite WAL + busy_timeout.
 - النسخ الاحتياطي من ERP يستخدم `sqlite3.backup` ثم `PRAGMA integrity_check`.

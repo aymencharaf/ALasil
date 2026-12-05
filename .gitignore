@@ -37,8 +37,9 @@ cards/
 .venv/
 .arena/
 
-# Private executable
+# Private executables
 ALASIL_License_Gen
+ALASIL_KeyGen
 
 # Test artifacts (local acceptance runs)
 _shots/
