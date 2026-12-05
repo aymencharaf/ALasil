@@ -166,7 +166,7 @@ class KeyGenWindow(QWidget):
 
     # ---------------------------------------------------------------- actions
     def do_generate(self):
-        folder = app_folder()
+        folder = Path(app_folder())
         key_path = folder / "license_private.pem"
         overwrite = False
         if key_path.exists():
