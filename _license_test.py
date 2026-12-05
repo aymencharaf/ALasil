@@ -77,8 +77,8 @@ def main():
     pub_txt = (ROOT / "license_public.txt").read_text(encoding="utf-8").strip()
     check(pub_txt == lic._PUBLIC_KEYS_B64[0],
           "security: license_public.txt matches active public key")
-    check(len(lic._PUBLIC_KEYS_B64) == 2,
-          "security: dual public keys configured (active + legacy)")
+    check(len(lic._PUBLIC_KEYS_B64) >= 2,
+          "security: active + historical public keys configured")
     check("PRIVATE KEY" not in (ROOT / "license.py").read_text(encoding="utf-8"),
           "security: license.py contains no private key material")
 

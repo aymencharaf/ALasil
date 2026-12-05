@@ -28,20 +28,32 @@ def app_folder():
     return Path(__file__).resolve().parent
 
 
-def private_key_path():
+def private_key_candidates():
     folder = app_folder()
-
-    candidates = [
+    return [
         folder / "license_private.pem",
         folder / "ALASIL ACTIV" / "license_private.pem",
         folder.parent / "ALASIL ACTIV" / "license_private.pem",
     ]
 
-    for path in candidates:
+
+def private_key_path():
+    for path in private_key_candidates():
         if path.exists():
             return path
+    return private_key_candidates()[0]
 
-    return candidates[0]
+
+def key_not_found_message():
+    searched = "\n".join(f"• {p}" for p in private_key_candidates())
+    return (
+        "لم يتم العثور على license_private.pem في أي من:\n"
+        f"{searched}\n\n"
+        "1) انسخ الملف license_private.pem إلى مجلد البرنامج "
+        "بجانب ALASIL_License_Gen.exe ثم أعد التشغيل.\n"
+        "2) هذا الملف لا يأتي مع تنزيل GitHub لأسباب أمنية — "
+        "احتفظ به في مكان آمن ولا ترسله لعميلك."
+    )
 
 
 def b64url(data):
@@ -154,7 +166,7 @@ class LicenseGenerator(QWidget):
         if not path.exists():
             QMessageBox.critical(
                 self, "المفتاح الخاص غير موجود",
-                f"لم يتم العثور على الملف:\n{path}"
+                key_not_found_message()
             )
             return
 
