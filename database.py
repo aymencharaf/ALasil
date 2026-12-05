@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import secrets
 from pathlib import Path
@@ -176,6 +177,9 @@ def init_db():
         cur.execute("ALTER TABLE sales ADD COLUMN channel TEXT DEFAULT 'retail'")
     if "customer_id" not in scols:
         cur.execute("ALTER TABLE sales ADD COLUMN customer_id INTEGER")
+    ccols = [r[1] for r in cur.execute("PRAGMA table_info(categories)").fetchall()]
+    if "emoji" not in ccols:
+        cur.execute("ALTER TABLE categories ADD COLUMN emoji TEXT DEFAULT ''")
     cur.executescript(
         """
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -452,13 +456,13 @@ def clear_demo_data(admin_user_id):
             (admin_user_id,),
         ).fetchone()
         if not user or (user["role"] != "admin" and user["username"] != "admin"):
-            raise PermissionError("??? ??????? ????? ?????? ???.")
+            raise PermissionError("هذا الإجراء متاح للمدير فقط.")
 
         state = conn.execute(
             "SELECT value FROM settings WHERE key='demo_mode'"
         ).fetchone()
         if not state or str(state[0]) != "1":
-            raise PermissionError("????? ???????? ?? ??? ???????? ?? ????? ?????.")
+            raise PermissionError("لا توجد بيانات عرض تجريبي حالية لمسحها.")
     finally:
         conn.close()
 
@@ -479,9 +483,9 @@ def clear_demo_data(admin_user_id):
         ).fetchone()
 
         if not user or (user["role"] != "admin" and user["username"] != "admin"):
-            raise PermissionError("???? ?????? ?? ?????? ??????.")
+            raise PermissionError("غير مصرح لك بهذه العملية.")
         if not state or str(state[0]) != "1":
-            raise PermissionError("????? ???????? ?? ??? ???????? ?? ????? ?????.")
+            raise PermissionError("لا توجد بيانات عرض تجريبي حالية لمسحها.")
 
         tables = (
             "sale_items", "sales", "customer_ledger", "customers",
@@ -505,9 +509,176 @@ def clear_demo_data(admin_user_id):
 
     ok, message = integrity_ok()
     if not ok:
-        raise RuntimeError(f"??? ??? ????? ???????? ??? ???????: {message}")
+        raise RuntimeError(f"فشل فحص سلامة قاعدة البيانات بعد الحذف: {message}")
 
     return backup_path
+
+
+def load_business_types():
+    """Read specialty templates from business_types.json (missing/invalid file → [])."""
+    path = ROOT / "business_types.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    items = data.get("specialties", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    out = []
+    for t in items:
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("id") or "").strip()
+        name = str(t.get("name_ar") or "").strip()
+        if not tid or not name:
+            continue
+        cats = []
+        for c in (t.get("categories") or []):
+            if not isinstance(c, dict):
+                continue
+            ca = str(c.get("name_ar") or "").strip()
+            if not ca:
+                continue
+            cats.append({
+                "name_ar": ca,
+                "name_fr": str(c.get("name_fr") or ca).strip(),
+                "color": str(c.get("color") or "#1A4B8C").strip() or "#1A4B8C",
+                "emoji": str(c.get("emoji") or "").strip(),
+            })
+        if not cats:
+            continue
+        units = []
+        for u in (t.get("units") or []):
+            if not isinstance(u, dict):
+                continue
+            ua = str(u.get("name_ar") or "").strip()
+            if not ua:
+                continue
+            units.append({
+                "name_ar": ua,
+                "name_fr": str(u.get("name_fr") or ua).strip(),
+                "decimal": 1 if u.get("decimal") else 0,
+            })
+        out.append({
+            "id": tid,
+            "name_ar": name,
+            "name_fr": str(t.get("name_fr") or name).strip(),
+            "emoji": str(t.get("emoji") or "").strip(),
+            "categories": cats,
+            "units": units,
+        })
+    return out
+
+
+def apply_business_type(bt_id, admin_user_id=None):
+    """Install a specialty from business_types.json as the active category set.
+
+    Admin-only. Backs up the DB first; clears demo data when demo mode is on.
+    Returns a stats dict (added/updated/removed/moved/demo_cleared/backup).
+    """
+    conn = get_conn()
+    try:
+        user = conn.execute(
+            "SELECT id, username, role FROM users WHERE id=?",
+            (admin_user_id,),
+        ).fetchone()
+        if not user or (user["role"] != "admin" and user["username"] != "admin"):
+            raise PermissionError("هذا الإجراء متاح للمدير فقط.")
+    finally:
+        conn.close()
+
+    bt = next((t for t in load_business_types() if t["id"] == bt_id), None)
+    if not bt:
+        raise ValueError("اختصاص غير معروف في ملف business_types.json.")
+
+    stats = {"added": 0, "updated": 0, "removed": 0, "moved": 0,
+             "demo_cleared": False, "backup": None}
+
+    if is_demo_mode():
+        stats["backup"] = str(clear_demo_data(admin_user_id))
+        stats["demo_cleared"] = True
+    else:
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stats["backup"] = str(
+            backup_db(DB_PATH.parent / "backups" / f"alasil_before_specialty_{stamp}.db")
+        )
+
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.cursor()
+
+        # the "all" pseudo-category must stay at id=1 (fetch_products treats 1 as no filter)
+        if not cur.execute("SELECT id FROM categories WHERE id=1").fetchone():
+            cur.execute(
+                "INSERT INTO categories (id, name_ar, name_fr, color, sort_order, emoji) "
+                "VALUES (1,'الكل','Tous','#1A4B8C',0,'')"
+            )
+
+        # install specialty categories (match by Arabic name)
+        existing = {
+            r["name_ar"]: r["id"]
+            for r in cur.execute("SELECT id, name_ar FROM categories").fetchall()
+        }
+        first_id = None
+        for i, c in enumerate(bt["categories"], start=1):
+            if c["name_ar"] in existing:
+                cur.execute(
+                    "UPDATE categories SET name_fr=?, color=?, sort_order=?, emoji=? WHERE id=?",
+                    (c["name_fr"], c["color"], i, c["emoji"], existing[c["name_ar"]]),
+                )
+                stats["updated"] += 1
+                cid = existing[c["name_ar"]]
+            else:
+                cur.execute(
+                    "INSERT INTO categories (name_ar, name_fr, color, sort_order, emoji) "
+                    "VALUES (?,?,?,?,?)",
+                    (c["name_ar"], c["name_fr"], c["color"], i, c["emoji"]),
+                )
+                cid = cur.lastrowid
+                stats["added"] += 1
+            if first_id is None:
+                first_id = cid
+        cur.execute("UPDATE categories SET sort_order=0 WHERE id=1")
+
+        # drop categories outside the specialty; re-home their products
+        spec_names = {c["name_ar"] for c in bt["categories"]}
+        stale = [
+            r["id"]
+            for r in cur.execute("SELECT id, name_ar FROM categories").fetchall()
+            if r["id"] != 1 and r["name_ar"] not in spec_names
+        ]
+        if stale and first_id:
+            ph = ",".join("?" * len(stale))
+            cur.execute(
+                f"UPDATE products SET category_id=? WHERE category_id IN ({ph})",
+                [first_id] + stale,
+            )
+            stats["moved"] = cur.rowcount
+            cur.execute(f"DELETE FROM categories WHERE id IN ({ph})", stale)
+            stats["removed"] = len(stale)
+
+        # merge specialty units (never delete existing ones)
+        for u in bt["units"]:
+            cur.execute(
+                "INSERT OR IGNORE INTO units (name_ar, name_fr, decimal) VALUES (?,?,?)",
+                (u["name_ar"], u["name_fr"], u["decimal"]),
+            )
+
+        cur.execute(
+            "INSERT INTO settings(key, value) VALUES('active_specialty', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (bt["id"],),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    ok, message = integrity_ok()
+    if not ok:
+        raise RuntimeError(f"فشل فحص سلامة قاعدة البيانات بعد التطبيق: {message}")
+    return stats
 
 
 def scan_token():
@@ -616,7 +787,7 @@ def ensure_erp(cur, seed_demo=False):
     cur.execute("UPDATE users SET permissions='all' WHERE role='admin' AND (permissions IS NULL OR permissions='' OR permissions='pos')")
     if cur.execute("SELECT id FROM users WHERE username='admin'").fetchone() is None:
         cur.execute(
-            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,1)",
+            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
             ("admin", "مدير النظام", "", "admin", "all", sec.hash_password("admin")),
         )
     else:
@@ -625,7 +796,7 @@ def ensure_erp(cur, seed_demo=False):
         apw = prow[0] if prow else ""
         if not apw:
             cur.execute(
-                "UPDATE users SET password=?, must_change_pw=1 WHERE username='admin'",
+                "UPDATE users SET password=?, must_change_pw=0 WHERE username='admin'",
                 (sec.hash_password("admin"),),
             )
     if cur.execute("SELECT id FROM users WHERE username='employe'").fetchone() is None:
@@ -646,6 +817,19 @@ def ensure_erp(cur, seed_demo=False):
                 "UPDATE users SET password=?, must_change_pw=1 WHERE username='employe'",
                 (sec.hash_password("emp123"),),
             )
+    if cur.execute("SELECT id FROM users WHERE username='admin123'").fetchone() is None:
+        cur.execute(
+            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
+            ("admin123", "موظف", "", "cashier", "pos,sales,wholesale,customers", sec.hash_password("123")),
+        )
+    else:
+        prow = cur.execute("SELECT password FROM users WHERE username='admin123'").fetchone()
+        zpw = prow[0] if prow else ""
+        if not zpw:
+            cur.execute(
+                "UPDATE users SET password=?, must_change_pw=0 WHERE username='admin123'",
+                (sec.hash_password("123")),
+            )
     for row in cur.execute("SELECT id, password FROM users").fetchall():
         pw = row["password"] if "password" in row.keys() else row[1]
         uid = row["id"] if "id" in row.keys() else row[0]
@@ -654,6 +838,18 @@ def ensure_erp(cur, seed_demo=False):
                 "UPDATE users SET password=?, must_change_pw=1 WHERE id=?",
                 (sec.hash_password(str(pw)), uid),
             )
+    # حسابا الدخول الافتراضيان يعملان مباشرة دون تغيير إجباري لكلمة السر
+    for _u, _def in (("admin", "admin"), ("admin123", "123")):
+        _r = cur.execute(
+            "SELECT id, password, must_change_pw FROM users WHERE username=?",
+            (_u,),
+        ).fetchone()
+        if not _r:
+            continue
+        _stored = _r["password"] if "password" in _r.keys() else ""
+        _flag = _r["must_change_pw"] if "must_change_pw" in _r.keys() else 0
+        if _flag and _stored and sec.verify_password(_def, str(_stored)):
+            cur.execute("UPDATE users SET must_change_pw=0 WHERE id=?", (_r["id"],))
     if seed_demo and cur.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0:
         cur.execute(
             "INSERT INTO suppliers (name, phone, address, debt, notes) VALUES (?,?,?,?,?)",

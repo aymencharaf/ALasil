@@ -40,6 +40,8 @@ class WholesalePage(QWidget):
         self.cart = []
         self.cat_id = 1
         root = QHBoxLayout(self)
+        root.setContentsMargins(16, 12, 16, 14)
+        root.setSpacing(10)
         left = QVBoxLayout()
         title = QLabel("البيع بالجملة — أسعار خاصة وكمية دنيا")
         title.setObjectName("pageTitle")
@@ -61,7 +63,7 @@ class WholesalePage(QWidget):
 
         cart = QWidget()
         cart.setObjectName("cartPanel")
-        cart.setMinimumWidth(240)
+        cart.setMinimumWidth(300)
         cart.setMaximumWidth(520)
         cl = QVBoxLayout(cart)
         head = QLabel("سلة الجملة")
@@ -127,7 +129,8 @@ class WholesalePage(QWidget):
     def _card(self, p):
         f = QFrame()
         f.setObjectName("productCard")
-        f.setFixedSize(180, 230)
+        fs = getattr(self.main, "font_size", 16)
+        f.setFixedSize(180 + max(0, fs - 16), 230 + max(0, fs - 16))
         v = QVBoxLayout(f)
         img = QLabel()
         img.setAlignment(Qt.AlignCenter)

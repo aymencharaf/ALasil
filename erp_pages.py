@@ -39,6 +39,8 @@ class AdminHub(QWidget):
         super().__init__()
         self.main = main
         lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         self.menu = QListWidget()
         self.menu.setMinimumWidth(140)
         self.menu.setMaximumWidth(260)
@@ -65,6 +67,12 @@ class AdminHub(QWidget):
         self.stack.addWidget(self._reports())
         self.stack.addWidget(self._security())
         self.stack.addWidget(self._zakat())
+        for i in range(self.stack.count()):
+            page = self.stack.widget(i)
+            pl = page.layout() if page is not None else None
+            if pl is not None:
+                pl.setContentsMargins(16, 12, 16, 14)
+                pl.setSpacing(10)
         self.menu.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.menu.setCurrentRow(0)
 
@@ -89,7 +97,10 @@ class AdminHub(QWidget):
         btn = QPushButton("+ فاتورة شراء")
         btn.setStyleSheet("background:#1e5cff;color:white;padding:8px;border-radius:10px;font-weight:800;")
         btn.clicked.connect(self.new_purchase)
-        v.addWidget(btn)
+        brow = QHBoxLayout()
+        brow.addWidget(btn)
+        brow.addStretch()
+        v.addLayout(brow)
         self.pur_t = _table(6, ["فاتورة", "مورد", "تاريخ", "الإجمالي", "مدفوع", "حالة"])
         v.addWidget(self.pur_t)
         self.reload_pur()
@@ -306,7 +317,7 @@ class AdminHub(QWidget):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("المدير والموظفون — الصلاحيات التفصيلية"))
         hint = QLabel("المدير يتجاوز كل القيود. الموظف يرى في القائمة فقط ما يُفعَّل له.")
-        hint.setStyleSheet("color:#64748b;")
+        hint.setStyleSheet("color:#9aa7b8;")
         v.addWidget(hint)
         add = QPushButton("+ موظف جديد")
         add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:10px;padding:8px;font-weight:800;")

@@ -15,13 +15,13 @@ QWidget#topBar {{
 }}
 QLabel#logo {{
   color: #39ff14;
-  font-size: {xxl}px;
+  font-size: {xl}px;
   font-weight: 900;
 }}
-QLabel#logoSub {{ color: #c5ccd6; font-size: {base}px; }}
+QLabel#logoSub {{ color: #c5ccd6; font-size: {xs}px; }}
 QLabel#clock, QLabel#userChip {{
   color: #ffffff;
-  font-size: {md}px;
+  font-size: {base}px;
   font-weight: 700;
 }}
 QPushButton {{
@@ -40,9 +40,14 @@ QPushButton#langBtn {{
   color: white;
   border: 1px solid #4a5160;
   border-radius: 6px;
-  padding: 10px 18px;
+  padding: 8px 10px;
   font-weight: 800;
   font-size: {md}px;
+}}
+QTableWidget QPushButton, QTableView QPushButton {{
+  padding: 4px 8px;
+  min-height: 28px;
+  font-size: {sm}px;
 }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit, QDateEdit {{
   background: #3a3f48;
@@ -112,7 +117,7 @@ QLabel#sumLabel {{ color: #e8edf5; font-size: {md}px; font-weight: 700; }}
 QLabel#sumValue {{ color: #ffffff; font-size: {lg}px; font-weight: 800; }}
 QLabel#totalBig {{
   color: #39ff14;
-  font-size: 48px;
+  font-size: {xxxl}px;
   font-weight: 900;
   padding: 10px 0;
 }}
@@ -167,13 +172,17 @@ QHeaderView::section {{
 QScrollArea, QScrollBar {{ background: #252830; border: none; }}
 QScrollBar:vertical {{ width: 14px; background: #1a1d22; }}
 QScrollBar::handle:vertical {{ background: #6b7380; border-radius: 6px; min-height: 32px; }}
+QScrollBar:horizontal {{ height: 14px; background: #1a1d22; }}
+QScrollBar::handle:horizontal {{ background: #6b7380; border-radius: 6px; min-width: 32px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; background: transparent; border: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QLabel#pageTitle {{
   font-size: {xl}px;
   font-weight: 900;
   color: #ffffff;
   padding: 8px 0 12px 0;
 }}
-QLabel {{ color: #f4f7fb; font-size: {base}px; }}
+QLabel {{ color: #f4f7fb; font-size: {base}px; background: transparent; }}
 QGroupBox {{
   color: #ffffff;
   border: 2px solid #4a5160;
@@ -223,3 +232,6 @@ QTextBrowser {{
   color: #111;
   font-size: {md}px;
 }}
+QWidget#posAronium {{ background: #2b2f36; }}
+QTableWidget#posTicket {{ border: none; font-size: {base}px; }}
+QLabel#emptyPos {{ color: #dce3ec; font-size: {md}px; font-weight: 700; }}

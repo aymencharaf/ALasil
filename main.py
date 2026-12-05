@@ -113,7 +113,7 @@ class PayDialog(QDialog):
         self.customer = customer
         lay = QVBoxLayout(self)
         ttl = QLabel(money(total, lang))
-        ttl.setStyleSheet("font-size:28px;font-weight:800;color:#0d3480;")
+        ttl.setStyleSheet("font-size:28px;font-weight:800;color:#39ff14;")
         ttl.setAlignment(Qt.AlignCenter)
         lay.addWidget(ttl)
 
@@ -274,10 +274,10 @@ class LoginWindow(QWidget):
         ba.setStyleSheet("background:#2c5282;color:white;padding:12px;border-radius:8px;font-weight:800;")
         be.setStyleSheet("background:#3d434c;color:white;padding:12px;border-radius:8px;font-weight:800;")
         ba.clicked.connect(lambda: (self.user_ed.setText("admin"), self.pass_ed.clear(), self.pass_ed.setFocus()))
-        be.clicked.connect(lambda: (self.user_ed.setText("employe"), self.pass_ed.clear(), self.pass_ed.setFocus()))
+        be.clicked.connect(lambda: (self.user_ed.setText("admin123"), self.pass_ed.clear(), self.pass_ed.setFocus()))
         roles.addWidget(ba)
         roles.addWidget(be)
-        hint = QLabel("المدير: كل الصفحات\nالموظف: نقطة البيع والجملة والفواتير والعملاء\nأول تشغيل: غيّر كلمة السر الافتراضية فوراً")
+        hint = QLabel("المدير: admin — كل الصفحات\nالموظف: admin123 — نقطة البيع والجملة والفواتير والعملاء\nأول تشغيل: غيّر كلمة السر الافتراضية فوراً")
         hint.setAlignment(Qt.AlignCenter)
         hint.setStyleSheet("color:#9aa3ad;font-size:14px;")
         root.addStretch()
@@ -419,8 +419,9 @@ class MainWindow(QMainWindow):
         self.font_size = size
         sm, md, lg = size, size + 3, size + 7
         xl, xxl = size + 12, size + 18
+        xs, xxxl = max(10, size - 6), size + 30
         tpl = (ROOT / "styles.qss").read_text(encoding="utf-8")
-        self.setStyleSheet(tpl.format(base=size, sm=sm, md=md, lg=lg, xl=xl, xxl=xxl))
+        self.setStyleSheet(tpl.format(base=size, sm=sm, md=md, lg=lg, xl=xl, xxl=xxl, xs=xs, xxxl=xxxl))
         QApplication.instance().setFont(QFont("Noto Naskh Arabic UI", size))
         if hasattr(self, "top"):
             h = max(56, min(88, 44 + size))
@@ -435,6 +436,8 @@ class MainWindow(QMainWindow):
             self.font_preview.setText(f"معاينة: حجم الخط {size} — ALASIL POS  مرحباً")
         if hasattr(self, "grid") and hasattr(self, "search"):
             self.refresh_products()
+        if hasattr(self, "_fit_top"):
+            self._fit_top()
 
     def can(self, key):
         return db.user_can(self.user, key)
@@ -477,12 +480,14 @@ class MainWindow(QMainWindow):
 
     def build_top(self):
         lay = QHBoxLayout(self.top)
-        lay.setContentsMargins(18, 8, 18, 8)
+        lay.setContentsMargins(12, 6, 12, 6)
+        lay.setSpacing(4)
         logo_box = QVBoxLayout()
         logo_box.setSpacing(0)
         logo_row = QHBoxLayout()
+        logo_row.setSpacing(4)
         cart_ico = QLabel("🛒")
-        cart_ico.setStyleSheet("font-size:26px;color:white;")
+        cart_ico.setStyleSheet("font-size:20px;color:white;")
         logo = QLabel("ALASIL POS")
         logo.setObjectName("logo")
         logo_row.addWidget(cart_ico)
@@ -491,6 +496,7 @@ class MainWindow(QMainWindow):
         sub = QLabel("Votre Partenaire Commercial")
         sub.setObjectName("logoSub")
         logo_box.addWidget(sub)
+        self.logo_sub = sub
         lay.addLayout(logo_box)
 
         self._nav_map = [
@@ -498,11 +504,11 @@ class MainWindow(QMainWindow):
             ("sales", 3), ("reports", 4), ("customers", 5), ("specs", 6), ("admin", 7), ("settings", 8),
         ]
         self.menu_btn = QToolButton()
-        self.menu_btn.setText("☰   القائمة")
+        self.menu_btn.setText("☰  القائمة")
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
         self.menu_btn.setStyleSheet(
             "QToolButton{background:#3d434c;color:white;border:1px solid #1f2328;border-radius:4px;"
-            "padding:10px 18px;font-weight:800;} QToolButton::menu-indicator{image:none;}"
+            "padding:8px 12px;font-weight:800;} QToolButton::menu-indicator{image:none;}"
         )
         self.nav_menu = QMenu(self)
         self.nav_menu.setStyleSheet(
@@ -514,7 +520,7 @@ class MainWindow(QMainWindow):
         self.rebuild_nav_menu()
         lay.addWidget(self.menu_btn)
         self.page_chip = QLabel("نقطة البيع")
-        self.page_chip.setStyleSheet("color:white;font-weight:800;padding:4px 10px;")
+        self.page_chip.setStyleSheet("color:white;font-weight:800;padding:4px 8px;")
         lay.addWidget(self.page_chip)
 
         lay.addStretch()
@@ -539,7 +545,7 @@ class MainWindow(QMainWindow):
         self.btn_ar.setProperty("active", "true")
 
         role_ar = "مدير" if self.user.get("role") == "admin" else "موظف"
-        user = QLabel("👤  " + self.user["display_name"] + "  (" + role_ar + ")\n● متصل")
+        user = QLabel("👤  " + self.user["display_name"] + "\n● متصل  (" + role_ar + ")")
         user.setObjectName("userChip")
         user.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         lay.addWidget(user)
@@ -600,18 +606,6 @@ class MainWindow(QMainWindow):
     def build_pos(self, page):
         page.setObjectName("posAronium")
         page.setLayoutDirection(Qt.LeftToRight)
-        page.setStyleSheet(
-            "QWidget#posAronium{background:#2b2f36;}"
-            "QLineEdit#search{background:#3a3f48;color:#ffffff;border:1px solid #5b6470;border-radius:6px;"
-            "padding:14px 18px;font-size:18px;font-weight:700;}"
-            "QTableWidget#posTicket{background:#2b2f36;color:#ffffff;gridline-color:#4a5160;border:none;font-size:17px;}"
-            "QTableWidget#posTicket::item{padding:10px;}"
-            "QHeaderView::section{background:#1f2328;color:#ffffff;border:none;padding:12px;font-weight:800;font-size:16px;}"
-            "QLabel#emptyPos{color:#dce3ec;font-size:20px;font-weight:700;}"
-            "QLabel#sumLabel{color:#b8c0ca;font-size:13px;}"
-            "QLabel#sumValue{color:#e8edf5;font-size:13px;}"
-            "QLabel#totalBig{color:#39ff14;font-size:42px;font-weight:900;letter-spacing:1px;}"
-        )
         page.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         root = QHBoxLayout(page)
         root.setContentsMargins(0, 0, 0, 0)
@@ -620,7 +614,7 @@ class MainWindow(QMainWindow):
         left = QWidget()
         left.setStyleSheet("background:#2b2f36;")
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(10, 8, 8, 8)
+        ll.setContentsMargins(14, 10, 14, 10)
         ll.setSpacing(6)
 
         bar = QHBoxLayout()
@@ -648,10 +642,8 @@ class MainWindow(QMainWindow):
         self.cart_table = QTableWidget(0, 4)
         self.cart_table.setObjectName("posTicket")
         self.cart_table.setHorizontalHeaderLabels(["اسم المنتج", "الكمية", "السعر", "المبلغ"])
+        self.cart_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.cart_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.cart_table.setColumnWidth(1, 90)
-        self.cart_table.setColumnWidth(2, 90)
-        self.cart_table.setColumnWidth(3, 100)
         self.cart_table.verticalHeader().setVisible(False)
         self.cart_table.setShowGrid(False)
         self.cart_table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -714,7 +706,7 @@ class MainWindow(QMainWindow):
         right.setMinimumWidth(200)
         right.setStyleSheet("background:#2a2e35;")
         rg = QGridLayout(right)
-        rg.setContentsMargins(10, 10, 10, 10)
+        rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
 
         def tile(r, c, title, key, fn, icon="", bar="#6b7380", accent="#3a3f48", rs=1, cs=1):
@@ -779,7 +771,8 @@ class MainWindow(QMainWindow):
         icons = {1: "⊞", 2: "🧺", 3: "🥤", 4: "🧴", 5: "👕", 6: "🖥"}
         for c in db.fetch_categories():
             name = c["name_ar"] if self.lang == "ar" else c["name_fr"]
-            b = QPushButton(f"{icons.get(c['id'], '•')}\n{name}")
+            icon = (c.get("emoji") or "").strip() or icons.get(c["id"], "•")
+            b = QPushButton(f"{icon}\n{name}")
             b.setObjectName("catBtn")
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
@@ -901,7 +894,7 @@ class MainWindow(QMainWindow):
             self.cart_table.setItem(i, 1, QTableWidgetItem(qtxt))
             self.cart_table.setItem(i, 2, QTableWidgetItem(f"{it['price']:.2f}"))
             self.cart_table.setItem(i, 3, QTableWidgetItem(f"{it['price']*it['qty']:.2f}"))
-            self.cart_table.setRowHeight(i, 36)
+            self.cart_table.setRowHeight(i, max(40, self.font_size + 24))
 
         sub, disc, tax, total = self.cart_totals()
         self.v_sub.setText(money(sub, self.lang))
@@ -943,7 +936,7 @@ class MainWindow(QMainWindow):
         dlg.setMinimumWidth(520)
         lay = QVBoxLayout(dlg)
         t = QLabel("مسح الباركود بكاميرا الهاتف")
-        t.setStyleSheet("font-size:16px;font-weight:800;color:#0d3480;")
+        t.setStyleSheet("font-size:16px;font-weight:800;color:#7ec8ff;")
         lay.addWidget(t)
 
         usb_box = QLabel(
@@ -1114,6 +1107,7 @@ class MainWindow(QMainWindow):
                 break
         if hasattr(self, "page_chip"):
             self.page_chip.setText("▸  " + title)
+            self._fit_top()
         self.cart_panel.hide()
         if p == 1:
             self.reload_products_table()
@@ -1259,6 +1253,8 @@ class MainWindow(QMainWindow):
     def build_products_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         top = QHBoxLayout()
         title = QLabel(self.t("products"))
         title.setObjectName("pageTitle")
@@ -1275,8 +1271,17 @@ class MainWindow(QMainWindow):
              "تجزئة", "وحدة", "مخزون",
              "سعر الجملة", "وحدة الجملة", "حد الجملة", "انتهاء الصلاحية", ""]
         )
-        self.prod_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.prod_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        hdr = self.prod_table.horizontalHeader()
+        hdr.setMinimumSectionSize(44)
+        hdr.setSectionResizeMode(QHeaderView.ResizeToContents)
+        hdr.setSectionResizeMode(2, QHeaderView.Stretch)
+        hdr.setSectionResizeMode(11, QHeaderView.Interactive)
+        self.prod_table.setColumnWidth(11, 64)
+        self.prod_table.setStyleSheet(
+            "QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;}"
+            f"QTableWidget::item{{padding:6px 4px;}}"
+            f"QHeaderView::section{{color:#c5ccd6;background:#32363e;padding:6px 2px;font-size:{self.font_size}px;}}"
+        )
         lay.addWidget(self.prod_table)
         self.prod_totals = QLabel()
         self.prod_totals.setWordWrap(True)
@@ -1558,6 +1563,8 @@ class MainWindow(QMainWindow):
     def build_sales_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         title = QLabel("قسم الفاتورة")
         title.setObjectName("pageTitle")
         lay.addWidget(title)
@@ -1596,7 +1603,14 @@ class MainWindow(QMainWindow):
         self.sales_table.setHorizontalHeaderLabels(
             [self.t("invoice"), "Date", self.t("total"), self.t("paid"), "الحالة", "طريقة", "طباعة", "إرجاع"]
         )
-        self.sales_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        shdr = self.sales_table.horizontalHeader()
+        shdr.setMinimumSectionSize(56)
+        shdr.setSectionResizeMode(QHeaderView.ResizeToContents)
+        shdr.setSectionResizeMode(0, QHeaderView.Stretch)
+        shdr.setSectionResizeMode(6, QHeaderView.Interactive)
+        shdr.setSectionResizeMode(7, QHeaderView.Interactive)
+        self.sales_table.setColumnWidth(6, 56)
+        self.sales_table.setColumnWidth(7, 56)
         self.sales_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
         self.sales_table.itemSelectionChanged.connect(self.show_invoice_detail)
         split.addWidget(self.sales_table)
@@ -1613,6 +1627,7 @@ class MainWindow(QMainWindow):
         split.addWidget(right)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
+        split.setSizes([760, 440])
         lay.addWidget(split, 1)
         self.reload_sales_table()
         return w
@@ -1710,6 +1725,8 @@ class MainWindow(QMainWindow):
     def build_cats_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         top = QHBoxLayout()
         title = QLabel("التصنيفات")
         title.setObjectName("pageTitle")
@@ -1724,7 +1741,7 @@ class MainWindow(QMainWindow):
         self.cat_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
         lay.addWidget(self.cat_table)
         hint = QLabel("التصنيفات تظهر في شريط نقطة البيع. المنتجات الجديدة تُربط بتصنيف من هنا.")
-        hint.setStyleSheet("color:#64748b;")
+        hint.setStyleSheet("color:#9aa7b8;")
         lay.addWidget(hint)
         self.reload_cats_table()
         return w
@@ -1778,12 +1795,14 @@ class MainWindow(QMainWindow):
     def build_reports_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         self.rep_title = QLabel(self.t("reports"))
         self.rep_title.setObjectName("pageTitle")
         lay.addWidget(self.rep_title)
         self.rep_summary = QLabel()
         self.rep_summary.setWordWrap(True)
-        self.rep_summary.setStyleSheet("background:#32363e;border-radius:4px;padding:16px;color:#e8edf5;font-size:14px;")
+        self.rep_summary.setStyleSheet("background:#32363e;border-radius:4px;padding:16px;color:#e8edf5;")
         lay.addWidget(self.rep_summary)
         self.rep_cat = QTableWidget(0, 3)
         self.rep_cat.setHorizontalHeaderLabels(["التصنيف", "المبيعات", "عدد الأسطر"])
@@ -1816,28 +1835,41 @@ class MainWindow(QMainWindow):
             self.rep_low.setItem(i, 1, QTableWidgetItem(str(p["stock"])))
             self.rep_low.setItem(i, 2, QTableWidgetItem(f"{p['price']:.2f}"))
 
-    def _settings_group(self, title):
+    def _settings_group(self, title, accent="#7ec8ff"):
         g = QGroupBox(title)
         g.setStyleSheet(
-            "QGroupBox{background:white;border:1px solid #d5e4f7;border-radius:14px;margin-top:12px;"
-            "padding:16px 12px 12px 12px;font-weight:800;color:#0d3480;}"
-            "QGroupBox::title{subcontrol-origin: margin; right: 16px; padding: 0 8px;}"
+            "QGroupBox{background:#2f333b;border:1px solid #4a5160;border-radius:14px;margin-top:18px;"
+            "padding:18px 14px 14px 14px;font-weight:800;color:#e8edf5;}"
+            "QGroupBox::title{subcontrol-origin: margin; subcontrol-position: top right; padding: 0 10px; color:" + accent + ";}"
         )
         return g
 
     def build_settings_page(self):
         w = QWidget()
         outer = QVBoxLayout(w)
+        outer.setContentsMargins(16, 12, 16, 14)
+        outer.setSpacing(10)
         title = QLabel(self.t("settings"))
         title.setObjectName("pageTitle")
         outer.addWidget(title)
+        sub = QLabel("كل إعدادات التطبيق في مكان واحد — تُحفظ محلياً على هذا الجهاز")
+        sub.setStyleSheet("color:#9aa3ad;")
+        outer.addWidget(sub)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         inner = QWidget()
         lay = QVBoxLayout(inner)
         lay.setSpacing(10)
 
-        g1 = self._settings_group("1) بيانات المتجر")
+        is_admin = bool(
+            self.user
+            and (
+                self.user.get("role") == "admin"
+                or self.user.get("username") == "admin"
+            )
+        )
+
+        g1 = self._settings_group("🏪 1) بيانات المتجر")
         f1 = QFormLayout(g1)
         self.set_store = QLineEdit()
         self.set_phone = QLineEdit()
@@ -1849,7 +1881,38 @@ class MainWindow(QMainWindow):
         f1.addRow("نسبة الضريبة", self.set_tax)
         lay.addWidget(g1)
 
-        g2 = self._settings_group("2) ربط جهازين (شبكة)")
+        if is_admin:
+            g_bt = self._settings_group("📦 تغيير قاعدة البيانات (اختصاص النشاط)")
+            vbt = QVBoxLayout(g_bt)
+            bt_hint = QLabel(
+                "اختر اختصاص نشاطك — تُستبدل قائمة التصنيفات بقائمة الاختصاص المختارة. "
+                "تُؤخذ نسخة احتياطية تلقائية قبل التغيير، وفي وضع العرض التجريبي "
+                "تُمسح بيانات العرض التجريبي أولاً."
+            )
+            bt_hint.setWordWrap(True)
+            bt_hint.setStyleSheet("color:#9aa3ad;")
+            vbt.addWidget(bt_hint)
+            bt_row = QHBoxLayout()
+            self.bt_combo = QComboBox()
+            self._bt_types = db.load_business_types()
+            for t in self._bt_types:
+                self.bt_combo.addItem(f"{t['emoji']} {t['name_ar']}", t["id"])
+            bt_row.addWidget(self.bt_combo, 1)
+            self.bt_current = QLabel()
+            self.bt_current.setStyleSheet("color:#7ec8ff;font-weight:700;")
+            bt_row.addWidget(self.bt_current)
+            vbt.addLayout(bt_row)
+            bt_apply = QPushButton("تطبيق الاختصاص")
+            bt_apply.setStyleSheet(
+                "background:#f5b942;color:#1f2328;border:none;"
+                "border-radius:10px;padding:10px 18px;font-weight:800;"
+            )
+            bt_apply.clicked.connect(self.apply_business_type)
+            vbt.addWidget(bt_apply)
+            lay.addWidget(g_bt)
+            self._refresh_bt_label()
+
+        g2 = self._settings_group("🌐 2) ربط جهازين (شبكة)")
         f2 = QFormLayout(g2)
         self.net_mode = QComboBox()
         self.net_mode.addItems(["مستقل (جهاز واحد)", "خادم (يستقبل الجهاز الآخر)", "عميل (يتصل بالخادم)"])
@@ -1864,7 +1927,7 @@ class MainWindow(QMainWindow):
         f2.addRow("كلمة سر الشبكة", self.net_pw)
         lay.addWidget(g2)
 
-        g3 = self._settings_group("3) العرض وحجم الخط")
+        g3 = self._settings_group("🎨 3) العرض وحجم الخط")
         v3 = QVBoxLayout(g3)
         rowf = QHBoxLayout()
         self.font_slider = QSlider(Qt.Horizontal)
@@ -1885,7 +1948,7 @@ class MainWindow(QMainWindow):
         v3.addWidget(self.font_preview)
         lay.addWidget(g3)
 
-        g4 = self._settings_group("4) وحدات القياس")
+        g4 = self._settings_group("📏 4) وحدات القياس")
         v4 = QVBoxLayout(g4)
         self.unit_table = QTableWidget(0, 4)
         self.unit_table.setHorizontalHeaderLabels(["العربية", "Français", "كسور؟", "حذف"])
@@ -1903,7 +1966,7 @@ class MainWindow(QMainWindow):
         v4.addLayout(urow)
         lay.addWidget(g4)
 
-        g5 = self._settings_group("5) الحساب والترخيص")
+        g5 = self._settings_group("🔐 5) الحساب والترخيص")
         v5 = QVBoxLayout(g5)
         pin_row = QHBoxLayout()
         self.new_pin = QLineEdit(); self.new_pin.setEchoMode(QLineEdit.Password); self.new_pin.setPlaceholderText("كلمة سر جديدة")
@@ -1917,7 +1980,22 @@ class MainWindow(QMainWindow):
         v5.addWidget(self.lic_lbl)
         lay.addWidget(g5)
 
-        g6 = self._settings_group("6) الفواتير المعلّقة")
+        if is_admin:
+            g_pw = self._settings_group("🔑 كلمات مرور الحسابات (للمدير فقط)", accent="#f5b942")
+            vp = QVBoxLayout(g_pw)
+            pw_hint = QLabel(
+                "اختر الحساب واكتب كلمة السر الجديدة (8 أحرف على الأقل). "
+                "تُحفظ مشفّرة — لا يمكن استرجاعها، فقط تغييرها من هنا."
+            )
+            pw_hint.setWordWrap(True)
+            pw_hint.setStyleSheet("color:#9aa3ad;")
+            vp.addWidget(pw_hint)
+            self.pw_rows_box = QVBoxLayout()
+            vp.addLayout(self.pw_rows_box)
+            lay.addWidget(g_pw)
+            self._rebuild_password_rows()
+
+        g6 = self._settings_group("🧾 6) الفواتير المعلّقة")
         v6 = QVBoxLayout(g6)
         self.hold_table = QTableWidget(0, 3)
         self.hold_table.setHorizontalHeaderLabels(["#", "الوقت", "استعادة"])
@@ -1926,26 +2004,20 @@ class MainWindow(QMainWindow):
         v6.addWidget(self.hold_table)
         lay.addWidget(g6)
 
-        is_admin = bool(
-            self.user
-            and (
-                self.user.get("role") == "admin"
-                or self.user.get("username") == "admin"
-            )
-        )
         if is_admin and db.is_demo_mode():
-            self.clear_demo_group = self._settings_group("7) ????? ???????? ?????????")
+            self.clear_demo_group = self._settings_group("🗑️ 7) مسح بيانات العرض التجريبي")
             demo_layout = QVBoxLayout(self.clear_demo_group)
 
             demo_info = QLabel(
-                "??? ????? ?????? ??????? ????? ??? ?????? ?????? ??????? ????????. "
-                "????? ????? ????? ??????? ?????. ?????? ???? ???????? ????????."
+                "تحذير: مسح بيانات العرض التجريبي يحذف كل المنتجات والفواتير والعملاء "
+                "المضافة أثناء العرض التجريبي. لا يمكن التراجع بعد التنفيذ، وستؤخذ نسخة "
+                "احتياطية تلقائية قبل الحذف."
             )
             demo_info.setWordWrap(True)
             demo_layout.addWidget(demo_info)
 
             self.clear_demo_button = QPushButton(
-                "??? ???????? ????????? ?????? ?? ????"
+                "مسح بيانات العرض التجريبي نهائياً"
             )
             self.clear_demo_button.setStyleSheet(
                 "background:#dc2626;color:white;border:none;"
@@ -1956,7 +2028,7 @@ class MainWindow(QMainWindow):
 
             lay.addWidget(self.clear_demo_group)
 
-        save = QPushButton("حفظ كل الإعدادات")
+        save = QPushButton("💾 حفظ كل الإعدادات")
         save.setStyleSheet("background:#22c55e;color:white;border:none;border-radius:12px;padding:12px;font-weight:800;")
         save.clicked.connect(self.save_settings)
         lay.addWidget(save)
@@ -1975,7 +2047,7 @@ class MainWindow(QMainWindow):
             )
         )
         if not is_admin:
-            QMessageBox.warning(self, "ALASIL POS", "??? ??????? ????? ?????? ???.")
+            QMessageBox.warning(self, "ALASIL POS", "هذا الإجراء متاح للمدير فقط.")
             return
 
         if not db.is_demo_mode():
@@ -1983,17 +2055,17 @@ class MainWindow(QMainWindow):
                 self.clear_demo_group.hide()
             QMessageBox.information(
                 self, "ALASIL POS",
-                "????? ???????? ?? ??? ???????? ?? ????? ????? ?????."
+                "لا توجد بيانات عرض تجريبي حالية لمسحها."
             )
             return
 
         answer = QMessageBox.question(
             self,
-            "????? ??? ???????? ?????????",
-            "?? ???? ??? ???????? ????????? ?????? ?? ?????\n\n"
-            "?????? ???? ???????? ???????? ??? ?????.\n"
-            "???? ???????? ??????? ?????????? ???????? ?????? ????????.\n"
-            "?? ???? ??????? ??? ??????? ???? ?????? ?????? ????????.",
+            "تأكيد مسح بيانات العرض التجريبي",
+            "هل أنت متأكد من مسح بيانات العرض التجريبي نهائياً؟\n\n"
+            "سيتم حذف كل سجلات العرض التجريبي من قاعدة البيانات.\n"
+            "ستؤخذ نسخة احتياطية تلقائية قبل بدء الحذف.\n"
+            "هل تريد المتابعة؟",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -2003,7 +2075,7 @@ class MainWindow(QMainWindow):
         try:
             admin_id = self.user.get("id")
             if admin_id is None:
-                raise PermissionError("???? ????? ???? ?????? ??????.")
+                raise PermissionError("تعذر تحديد المستخدم الحالي. أعد تسجيل الدخول ثم حاول مجدداً.")
 
             backup_path = db.clear_demo_data(admin_id)
 
@@ -2012,24 +2084,120 @@ class MainWindow(QMainWindow):
 
             QMessageBox.information(
                 self,
-                "?? ??? ???????? ?????????",
-                "?? ??? ???????? ????????? ?????.\n"
-                "???? ?????? ?????????? ???????? ??????.\n\n"
-                f"?????? ??????????:\n{backup_path}\n\n"
-                "????? ????? ????? ???????? ?????? ???? ???????."
+                "تم مسح بيانات العرض التجريبي",
+                "تم مسح بيانات العرض التجريبي بنجاح.\n"
+                "تم حفظ نسخة احتياطية قبل الحذف.\n\n"
+                f"مسار النسخة:\n{backup_path}\n\n"
+                "يمكنك استعادة البيانات من هذا الملف في أي وقت لاحقاً."
             )
         except Exception as exc:
             QMessageBox.critical(
                 self,
-                "??? ????? ?????",
-                f"?? ????? ????? ?????.\n\n{exc}"
+                "خطأ في عملية المسح",
+                f"فشلت عملية المسح.\n\n{exc}"
             )
+
+    def _refresh_bt_label(self):
+        if not hasattr(self, "bt_current"):
+            return
+        active = db.get_setting("active_specialty", "")
+        name = next(
+            (t["name_ar"] for t in getattr(self, "_bt_types", []) if t["id"] == active),
+            "",
+        )
+        self.bt_current.setText(
+            f"الاختصاص الحالي: {name}" if name else "الاختصاص الحالي: —"
+        )
+
+    def apply_business_type(self):
+        is_admin = bool(
+            self.user
+            and (
+                self.user.get("role") == "admin"
+                or self.user.get("username") == "admin"
+            )
+        )
+        if not is_admin:
+            QMessageBox.warning(self, "ALASIL POS", "هذا الإجراء متاح للمدير فقط.")
+            return
+        if not hasattr(self, "bt_combo") or self.bt_combo.count() == 0:
+            QMessageBox.warning(
+                self,
+                "ALASIL POS",
+                "لا توجد اختصاصات في ملف business_types.json.",
+            )
+            return
+        bt_id = self.bt_combo.currentData()
+        bt_name = self.bt_combo.currentText()
+        demo = db.is_demo_mode()
+        msg = (
+            f"تطبيق الاختصاص «{bt_name}»؟\n\n"
+            "• سيتم استبدال قائمة التصنيفات الحالية بقائمة الاختصاص\n"
+            "• ستؤخذ نسخة احتياطية تلقائية قبل التغيير\n"
+        )
+        if demo:
+            msg += "• وضع العرض التجريبي: ستُمسح بيانات العرض التجريبي أولاً\n"
+        msg += "\nهل تريد المتابعة؟"
+        answer = QMessageBox.question(
+            self,
+            "تغيير قاعدة البيانات",
+            msg,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            admin_id = self.user.get("id")
+            if admin_id is None:
+                raise PermissionError(
+                    "تعذر تحديد المستخدم الحالي. أعد تسجيل الدخول ثم حاول مجدداً."
+                )
+            stats = db.apply_business_type(bt_id, admin_id)
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "خطأ في تغيير قاعدة البيانات",
+                f"فشلت العملية.\n\n{exc}",
+            )
+            return
+
+        # refresh everything that reads categories
+        self.cat_id = 1
+        self.rebuild_cats()
+        if hasattr(self, "cat_table"):
+            self.reload_cats_table()
+        self.refresh_products()
+        if hasattr(self, "prod_table"):
+            self.reload_products_table()
+        if hasattr(self, "unit_table"):
+            self.reload_units_table()
+        if hasattr(self, "ws_page"):
+            self.ws_page.cat_id = 1
+            self.ws_page.rebuild_cats()
+            self.ws_page.reload()
+        if stats.get("demo_cleared") and hasattr(self, "clear_demo_group"):
+            self.clear_demo_group.hide()
+        self._refresh_bt_label()
+        extra = (
+            "\nتم مسح بيانات العرض التجريبي." if stats.get("demo_cleared") else ""
+        )
+        QMessageBox.information(
+            self,
+            "ALASIL POS",
+            f"تم تطبيق اختصاص «{bt_name}».{extra}\n\n"
+            f"تصنيفات مضافة: {stats['added']} — محذوفة: {stats['removed']}\n"
+            f"منتجات أُعيد تصنيفها: {stats['moved']}\n"
+            f"مسار النسخة الاحتياطية:\n{stats['backup']}",
+        )
 
     def on_font_slide(self, v):
         self.font_val.setText(str(v))
         self.apply_theme(v)
 
     def reload_settings(self):
+        self._rebuild_password_rows()
+        self._refresh_bt_label()
         self.set_store.setText(db.get_setting("store_name"))
         self.set_phone.setText(db.get_setting("store_phone"))
         self.set_city.setText(db.get_setting("store_city"))
@@ -2168,6 +2336,8 @@ class MainWindow(QMainWindow):
     def build_customers_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         top = QHBoxLayout()
         title = QLabel("عملاء يَدين")
         title.setObjectName("pageTitle")
@@ -2182,7 +2352,15 @@ class MainWindow(QMainWindow):
         self.cust_table.setHorizontalHeaderLabels(
             ["الرمز", "الاسم", "الهاتف", "الدين", "السقف", "بطاقة QR", "تسديد", "تعديل"]
         )
-        self.cust_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        chdr = self.cust_table.horizontalHeader()
+        chdr.setMinimumSectionSize(56)
+        chdr.setSectionResizeMode(QHeaderView.ResizeToContents)
+        chdr.setSectionResizeMode(1, QHeaderView.Stretch)
+        for c in (5, 6, 7):
+            chdr.setSectionResizeMode(c, QHeaderView.Interactive)
+        self.cust_table.setColumnWidth(5, 104)
+        self.cust_table.setColumnWidth(6, 84)
+        self.cust_table.setColumnWidth(7, 56)
         self.cust_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
         lay.addWidget(self.cust_table)
         self.led_table = QTableWidget(0, 4)
@@ -2289,6 +2467,8 @@ class MainWindow(QMainWindow):
     def build_specs_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
         top = QHBoxLayout()
         title = QLabel("اختصاصات المتجر")
         title.setObjectName("pageTitle")
@@ -2298,7 +2478,7 @@ class MainWindow(QMainWindow):
         top.addWidget(title); top.addStretch(); top.addWidget(add)
         lay.addLayout(top)
         hint = QLabel("كل اختصاص له مكتب صور خاص (غلاف + معرض). مثال: خرداوات، ملابس، مواد غذائية…")
-        hint.setStyleSheet("color:#64748b;")
+        hint.setStyleSheet("color:#9aa7b8;")
         lay.addWidget(hint)
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
         self.specs_host = QWidget()
@@ -2324,7 +2504,8 @@ class MainWindow(QMainWindow):
     def _spec_card(self, s):
         f = QFrame()
         f.setObjectName("productCard")
-        f.setFixedSize(210, 250)
+        fs = getattr(self, "font_size", 16)
+        f.setFixedSize(210 + max(0, fs - 16), 250 + max(0, fs - 16))
         v = QVBoxLayout(f)
         cover = QLabel(); cover.setAlignment(Qt.AlignCenter); cover.setFixedHeight(110)
         cover.setStyleSheet(f"background:{s.get('color') or '#0d3480'};border-radius:12px;color:white;font-size:36px;")
@@ -2338,7 +2519,7 @@ class MainWindow(QMainWindow):
         n.setStyleSheet("font-weight:800;color:#e8edf5;")
         v.addWidget(n)
         d = QLabel(s.get("notes") or s.get("name_fr") or "")
-        d.setStyleSheet("color:#64748b;")
+        d.setStyleSheet("color:#9aa7b8;")
         d.setWordWrap(True)
         v.addWidget(d)
         nimg = len(db.spec_images(s["id"]))
@@ -2402,6 +2583,63 @@ class MainWindow(QMainWindow):
         self.new_pin.clear()
         QMessageBox.information(self, "ALASIL", "تم تغيير كلمة السر")
 
+    def _rebuild_password_rows(self):
+        box = getattr(self, "pw_rows_box", None)
+        if box is None:
+            return
+        while box.count():
+            item = box.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        self.pw_rows = {}
+        for u in db.list_users():
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            role_icon = "👑" if u.get("role") == "admin" else "👤"
+            name = u.get("display_name") or u.get("username") or ""
+            who = QLabel(f"{role_icon} {name} ({u.get('username')})")
+            who.setMinimumWidth(200)
+            ed = QLineEdit()
+            ed.setEchoMode(QLineEdit.Password)
+            ed.setPlaceholderText("كلمة سر جديدة")
+            btn = QPushButton("تغيير")
+            btn.setStyleSheet(
+                "background:#f5b942;color:#1f2937;border:none;"
+                "border-radius:8px;padding:8px 16px;font-weight:800;"
+            )
+            btn.clicked.connect(
+                lambda _, uid=u["id"], f=ed, n=name: self._admin_change_password(uid, f, n)
+            )
+            h.addWidget(who)
+            h.addWidget(ed, 1)
+            h.addWidget(btn)
+            box.addWidget(row)
+            self.pw_rows[u.get("username")] = (ed, btn)
+
+    def _admin_change_password(self, uid, field, name):
+        is_admin = bool(
+            self.user
+            and (
+                self.user.get("role") == "admin"
+                or self.user.get("username") == "admin"
+            )
+        )
+        if not is_admin:
+            QMessageBox.warning(self, "ALASIL POS", "هذا الإجراء متاح للمدير فقط.")
+            return
+        if uid is None:
+            QMessageBox.warning(self, "ALASIL POS", "حساب غير معروف.")
+            return
+        pw = field.text().strip()
+        if len(pw) < 8:
+            QMessageBox.warning(self, "ALASIL POS", "أدخل 8 أحرف على الأقل")
+            return
+        db.set_user_password(uid, pw, must_change=False)
+        field.clear()
+        QMessageBox.information(self, "ALASIL POS", f"تم تغيير كلمة سر {name}")
+
     def set_lang(self, lg):
         self.lang = lg
         self.apply_dir()
@@ -2431,7 +2669,7 @@ class MainWindow(QMainWindow):
         self.stat_sales._lbl.setText(self.t("today_sales"))
         self.stat_inv._lbl.setText(self.t("today_count"))
         self.stat_stock._lbl.setText(self.t("stock"))
-        self.user_lbl.setText("●  " + self.user["display_name"] + "   |   " + self.t("online"))
+        self.user_lbl.setText("●  " + self.user["display_name"] + "\n●  " + self.t("online"))
         self.print_btn.setText("🖨\n" + ("طباعة F9" if lg == "ar" else "Print F9"))
         self.ret_btn.setText("↩\nإرجاع")
         self.rebuild_cats()
@@ -2439,6 +2677,7 @@ class MainWindow(QMainWindow):
         self.refresh_cart()
         self.refresh_stats()
         self.tick()
+        self._fit_top()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -2477,16 +2716,42 @@ class MainWindow(QMainWindow):
         if hasattr(self, "ticket_stack"):
             self.ticket_stack.update()
         self.refresh_cart()
+        self._fit_top()
         self.update()
+
+    def _fit_top(self):
+        """إخفاء تدريجي لعناصر زخرفية في الشريط العلوي عند ضيق العرض (عرض فقط)."""
+        if not hasattr(self, "top") or not hasattr(self, "page_chip"):
+            return
+        lay = self.top.layout()
+        if lay is None:
+            return
+        cands = [
+            self.page_chip,
+            getattr(self, "clock", None),
+            getattr(self, "logo_sub", None),
+            getattr(self, "user_lbl", None),
+        ]
+        for c in cands:
+            if c is not None:
+                c.show()
+        lay.activate()
+        avail = self.top.width() or self.width() or 1280
+        for c in cands:
+            if c is None:
+                continue
+            if self.top.minimumSizeHint().width() <= avail:
+                break
+            c.hide()
+            lay.activate()
 
     def tick(self):
         now = datetime.now()
         if self.lang == "ar":
             days = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
-            months = ["يناير", "فبراير", "مارس", "أبريل", "ماي", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
-            txt = f"📅  {days[now.weekday()]} {now.day} {months[now.month-1]} {now.year}   ⏱  {now.strftime('%H:%M:%S')}"
+            txt = f"📅 {days[now.weekday()]} {now:%d/%m}  ⏱ {now:%H:%M}"
         else:
-            txt = now.strftime("📅  %A %d %B %Y    ⏱  %H:%M:%S")
+            txt = now.strftime("📅 %a %d/%m  ⏱ %H:%M")
         self.clock.setText(txt)
 
 
