@@ -19,6 +19,8 @@ license.json
 activation_log.txt
 license_private.pem
 ALASIL ACTIV/license_private.pem
+*.pem
+*.pass
 
 # Local backups and generated files
 backups/

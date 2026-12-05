@@ -1,4 +1,4 @@
-﻿import base64
+import base64
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -12,7 +12,16 @@ ROOT = Path(__file__).resolve().parent
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "ALASIL"
 LICENSE_FILE = APP_DIR / "license.json"
 
-_PUBLIC_KEY_B64 = "0tM8wUGcJztZiBLGVFnKr3jszKCBbtcKPZWM2iWH7iA="
+# مفاتيح التحقق (Ed25519، base64 خام 32 بايت).
+# - النشط: يُوقَّع به التراخيص الجديدة؛ المفتاح الخاص في "ALASIL ACTIV/license_private.pem".
+# - القديم (التراث): محفوظ عمداً ليظل التراخيص المُصدَّة سابقاً صالحة.
+#   *** المفتاح الخاص المقابل له مفقود (لم يُرفع إلى git ولا يوجد على أي قرص ***
+#   *** في بيئة العمل)؛ لا يمكن إصدار تراخيص جديدة به، لكن التحقق منه مستمر ***
+#   *** حتى لا يُلغى ترخيص زبون قائم. راجع التقرير (قسم الأمان). ***
+_PUBLIC_KEYS_B64 = [
+    "Q82aykCQ+IwlB0DXBL/wRzvcNurNX4rYKeQ0yWlSWHI=",  # active — 2026-12-05
+    "0tM8wUGcJztZiBLGVFnKr3jszKCBbtcKPZWM2iWH7iA=",  # legacy — previously issued licenses
+]
 
 
 def machine_id():
@@ -35,9 +44,19 @@ def _verify_token(token):
         payload_bytes = _b64decode(parts[1])
         signature = _b64decode(parts[2])
 
-        public_bytes = base64.b64decode(_PUBLIC_KEY_B64)
-        public_key = Ed25519PublicKey.from_public_bytes(public_bytes)
-        public_key.verify(signature, payload_bytes)
+        last_error = None
+        verified = False
+        for key_b64 in _PUBLIC_KEYS_B64:
+            try:
+                public_bytes = base64.b64decode(key_b64)
+                public_key = Ed25519PublicKey.from_public_bytes(public_bytes)
+                public_key.verify(signature, payload_bytes)
+                verified = True
+                break
+            except Exception as exc:
+                last_error = exc
+        if not verified:
+            raise last_error or ValueError("no public key matched")
 
         payload = json.loads(payload_bytes.decode("utf-8"))
 
@@ -83,6 +102,11 @@ def _verify_token(token):
         return None, "فشل التحقق من توقيع الترخيص أو بياناته"
 
 
+def verify_token(token):
+    """Verify an AL2 token without touching disk. Returns (record, error)."""
+    return _verify_token(token)
+
+
 def activate(key):
     try:
         record, error = _verify_token(key)
@@ -104,6 +128,10 @@ def activate(key):
             encoding="utf-8"
         )
         temp_file.replace(LICENSE_FILE)
+        try:
+            LICENSE_FILE.chmod(0o600)
+        except Exception:
+            pass  # best-effort hardening (no-op on Windows)
 
         return True, "تم تفعيل ALASIL بنجاح"
 

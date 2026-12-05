@@ -224,6 +224,17 @@ class ActivationWindow(QWidget):
     def go(self):
         ok, msg = license_mod.activate(self.code.text())
         if ok:
+            rec = license_mod.current_license()
+            _days = int(rec.get("days") or 0)
+            _dur = "مدى الحياة" if _days == 0 else f"{_days} يوماً"
+            QMessageBox.information(
+                self,
+                "تم التفعيل",
+                f"{msg}\n\n"
+                f"الزبون: {rec.get('name') or '—'}\n"
+                f"المدة: {_dur}\n"
+                f"ينتهي: {rec.get('expiry')}"
+            )
             self.on_ok()
         else:
             self.err.setText(msg)
@@ -2225,8 +2236,11 @@ class MainWindow(QMainWindow):
         self.reload_units_table()
         rec = license_mod.current_license()
         if rec.get("valid") or rec.get("expired") or rec.get("mismatch") or rec.get("tampered"):
+            _days = int(rec.get("days") or 0)
+            _dur = "مدى الحياة" if _days == 0 else f"{_days} يوماً"
             self.lic_lbl.setText(
                 f"الترخيص: {'ساري' if rec.get('valid') else 'غير ساري'} — "
+                f"المدة: {_dur} — "
                 f"ينتهي: {rec.get('expiry')} — الزبون: {rec.get('name') or '—'}"
             )
         else:
