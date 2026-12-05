@@ -1,9 +1,9 @@
-﻿import sys
+import sys
 import json
 import base64
 import re
 from pathlib import Path
-from datetime import date
+from datetime import date, timedelta
 from getpass import getpass
 
 from PySide6.QtWidgets import (
@@ -15,6 +15,11 @@ from PySide6.QtCore import Qt
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+# الوصول إلى license.py في جذر المشروع: نفس خوارزمية machine_id()
+# ونفس دالة التحقق — توحيد كامل بين المولّد وبرنامج العميل.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import license as license_mod  # noqa: E402
 
 
 def app_folder():
@@ -62,9 +67,18 @@ class LicenseGenerator(QWidget):
         layout.addWidget(self.customer)
 
         layout.addWidget(QLabel("معرف الجهاز Machine ID"))
+        mrow = QHBoxLayout()
         self.machine = QLineEdit()
         self.machine.setPlaceholderText("16 characters, e.g. A1B2C3D4E5F60718")
-        layout.addWidget(self.machine)
+        mrow.addWidget(self.machine, 1)
+        mid_btn = QPushButton("هذا الجهاز")
+        mid_btn.setToolTip(
+            "ملء Machine ID الخاص بهذا الجهاز — نفس خوارزمية "
+            "license.machine_id() المستخدمة في ALASIL POS"
+        )
+        mid_btn.clicked.connect(self.fill_local_machine)
+        mrow.addWidget(mid_btn)
+        layout.addLayout(mrow)
 
         layout.addWidget(QLabel("مدة الترخيص"))
         self.period = QComboBox()
@@ -93,6 +107,11 @@ class LicenseGenerator(QWidget):
         self.output.setReadOnly(True)
         self.output.setPlaceholderText("AL2 token")
         layout.addWidget(self.output)
+
+        layout.addWidget(QLabel("تاريخ انتهاء الترخيص"))
+        self.expiry = QLabel("—")
+        self.expiry.setStyleSheet("font-weight:bold; color:#1a7f37;")
+        layout.addWidget(self.expiry)
 
         buttons = QHBoxLayout()
         copy_button = QPushButton("نسخ الرمز")
@@ -181,15 +200,27 @@ class LicenseGenerator(QWidget):
                 + b64url(signature)
             )
 
+            # تحقق ذاتي: نفس دالة التحقق المستخدمة في ALASIL POS
+            record, error = license_mod.verify_token(token)
+            if error:
+                raise ValueError(f"فشل التحقق الذاتي بعد الإنشاء: {error}")
+
+            if int(days) == 0:
+                self.expiry.setText("مدى الحياة (Lifetime)")
+            else:
+                exp = date.today() + timedelta(days=int(days))
+                self.expiry.setText(exp.isoformat())
+
             self.output.setText(token)
             QApplication.clipboard().setText(token)
             self.status.setText(
-                "تم إنشاء الترخيص ونسخه إلى الحافظة بنجاح."
+                "تم إنشاء الترخيص والتحقق منه ونسخه إلى الحافظة. "
+                f"العميل: {record['customer']} — انتهاء: {record['expiry']}."
             )
 
             QMessageBox.information(
                 self, "نجاح",
-                "تم إنشاء رمز التفعيل ونسخه إلى الحافظة."
+                "تم إنشاء رمز التفعيل والتحقق منه ونسخه إلى الحافظة."
             )
 
         except Exception as exc:
@@ -199,6 +230,13 @@ class LicenseGenerator(QWidget):
                 "تحقق من كلمة المرور وملف المفتاح الخاص.\n\n"
                 + str(exc)
             )
+
+    def fill_local_machine(self):
+        self.machine.setText(license_mod.machine_id())
+        self.status.setText(
+            "تم إدخال Machine ID الخاص بهذا الجهاز "
+            "(نفس القيمة التي يعرضها إعدادات ALASIL)."
+        )
 
     def copy_token(self):
         token = self.output.text().strip()
@@ -213,6 +251,7 @@ class LicenseGenerator(QWidget):
         self.customer.clear()
         self.machine.clear()
         self.output.clear()
+        self.expiry.setText("—")
         self.status.setText("تم مسح الحقول.")
 
 
