@@ -6,7 +6,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QPA_FONTDIR", "/usr/share/fonts/truetype/dejavu")
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "ALASIL ACTIV"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ALASIL ACTIV"))
+ROOT = Path(__file__).resolve().parents[1]  # repo root
 
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
@@ -19,8 +20,8 @@ win = keygen.KeyGenWindow()
 win.resize(640, 520)
 win.show()
 app.processEvents()
-os.makedirs("_shots", exist_ok=True)
-p1 = "_shots/keygen_initial.png"
+os.makedirs(ROOT / "_shots", exist_ok=True)
+p1 = str(ROOT / "_shots" / "keygen_initial.png")
 win.grab().save(p1)
 
 # --- state 2: result panel filled (SAFE: temp folder, non-blocking dialogs)
@@ -53,7 +54,7 @@ keygen.QMessageBox = FakeMB
 win.do_generate()
 win.resize(640, 760)
 app.processEvents()
-p2 = "_shots/keygen_result.png"
+p2 = str(ROOT / "_shots" / "keygen_result.png")
 win.grab().save(p2)
 
 print("saved:", p1, p2)

@@ -4,8 +4,10 @@
 
 ## التشغيل
 ```
-cd alasil_pos
-python3 main.py
+cd ALasil
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt   # ويندوز: .venv\Scripts\pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
 ## الدخول
@@ -25,9 +27,22 @@ python3 main.py
 - اختصاصات جاهزة من ملف `business_types.json`: مواد غذائية، خرداوات، ملابس، عطور، قطع غيار، خياطة… تُطبَّق من الإعدادات (تغيير قاعدة البيانات)
 - تخطيط يتكيّف مع حجم الشاشة
 
-## التفعيل
-المولّد للبائع فقط: `license_gen.py` أو `dist/ALASIL_License_Gen`  
-لا يُوزَّع مع نسخة الزبون. غيّر `SECRET` في `license.py` قبل البيع.
+## التفعيل والتراخيص
+- مولّد رموز الترخيص (للبائع فقط): `ALASIL ACTIV/license_gen.py` أو `dist/ALASIL_License_Gen`
+- مولّد أزواج المفاتيح (مستقل): `ALASIL ACTIV/keygen.py` → `ALASIL_KeyGen.exe`.
+- المفتاح الخاص `ALASIL ACTIV/license_private.pem` مشفّر ومُستثنى من git —
+  لا يدخل حزمة الزبون ولا GitHub أبداً. التوقيع Ed25519 والتحقق في `license.py`
+  (مفاتيح متعددة: النشط للتوقيع، والقديمة للتحقق فقط).
+
+## بنية الملفات
+خريطة كاملة في `FILE_MAP.md`: أي ملف يخص أي برنامج (POS / أدوات البائع /
+الاختبارات `tests/` / أدوات التطوير `tools/`).
+
+## الاختبارات
+```
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py
+```
+بقية الاختبارات في `tests/` — التفاصيل في `PACKAGING.md`.
 
 ## الهاتف كقارئ / فاتورة QR
 الجهاز والهاتف على نفس الواي فاي. الرابط يظهر من زر الماسح في الصندوق.

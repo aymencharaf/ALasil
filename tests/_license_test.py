@@ -25,7 +25,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 _TMP = Path(tempfile.mkdtemp(prefix="alasil_lic_"))
 os.environ["APPDATA"] = str(_TMP)
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]  # repo root (this file lives in tests/)
 sys.path.insert(0, str(ROOT))
 
 errors = []

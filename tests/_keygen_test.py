@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "ALASIL ACTIV"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ALASIL ACTIV"))
 
 import keygen  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402

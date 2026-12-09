@@ -14,7 +14,7 @@ import sys
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]  # repo root (this file lives in tools/)
 KEY = ROOT / "ALASIL ACTIV" / "license_private.pem"
 PASS = ROOT / "ALASIL ACTIV" / "license_private.pem.pass"
 
