@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]  # repo root (this file lives in tools/)
 SITE = ROOT / ".venv/lib/python3.11/site-packages/PySide6/Qt"
 OUT = ROOT / "_stubs"
 OUT.mkdir(exist_ok=True)

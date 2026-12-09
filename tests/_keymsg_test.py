@@ -3,7 +3,7 @@ import os
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "ALASIL ACTIV"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ALASIL ACTIV"))
 
 import license_gen as lg  # noqa: E402
 

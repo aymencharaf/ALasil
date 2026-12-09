@@ -54,7 +54,7 @@ grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراج
 - البناء (ويندوز): `pyinstaller --noconfirm ALASIL_KeyGen.spec`
   → `dist\ALASIL_KeyGen.exe`.
 - **لا تُرفق مع حزمة الزبون أبداً** — تُسلَّم يدوياً للبائع فقط.
-- الاختبار: `.venv/bin/python _keygen_test.py` (يتحقق من التشفير، رفض
+- الاختبار: `.venv/bin/python tests/_keygen_test.py` (يتحقق من التشفير، رفض
   الاستبدال الصامت، النسخ الاحتياطي، وتدفّق الواجهة).
 
 ## قاعدة البيانات
@@ -64,9 +64,9 @@ grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراج
 
 ## الاختبارات
 ```
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python _license_test.py   # 81 فحص
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python _login_test.py
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python _ui_smoke.py
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 81 فحص
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_login_test.py
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_ui_smoke.py
 ```
 - فشل توليد الترخيص سابقاً كان لغياب `license_private.pem` (وليس خللاً في الكود).
 
