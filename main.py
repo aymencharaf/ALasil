@@ -5,6 +5,7 @@
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from PySide6.QtCore import Qt, QTimer, QSize, QLocale, QDate
 from PySide6.QtGui import QFont, QColor, QPalette, QIcon, QPixmap, QPainter, QLinearGradient, QShortcut, QKeySequence, QCursor
@@ -228,6 +229,105 @@ class ActivationWindow(QWidget):
             self.on_ok()
         else:
             self.err.setText(msg)
+
+
+def open_whatsapp(url):
+    """يفتح رابط واتساب wa.me في المتصفح أو تطبيق واتساب."""
+    import webbrowser
+    webbrowser.open(url)
+
+
+class ActivationRequestDialog(QDialog):
+    """نموذج طلب تفعيل — يرسل بيانات الجهاز إلى البائع عبر واتساب."""
+
+    WHATSAPP_NUMBER = "213772874722"  # 0772874722 بالصيغة الدولية (+213)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("طلب تفعيل برنامج ALASIL POS")
+        self.setMinimumWidth(480)
+        lay = QVBoxLayout(self)
+
+        intro = QLabel(
+            "املأ معلوماتك واضغط «إرسال الطلب» — تُفتح واتساب برسالة جاهزة "
+            "للبائع (تضغط أنت زر الإرسال داخل واتساب لإتمام الطلب)."
+        )
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+
+        form = QFormLayout()
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText("الاسم الكامل (مطلوب)")
+        self.phone_edit = QLineEdit()
+        self.phone_edit.setPlaceholderText("رقم الهاتف (مثال: 0770123456)")
+        self.email_edit = QLineEdit()
+        self.email_edit.setPlaceholderText("الأيميل (اختياري)")
+        self.machine_edit = QLineEdit(license_mod.machine_id())
+        self.machine_edit.setReadOnly(True)
+        self.machine_edit.setStyleSheet(
+            "font-family:monospace;font-weight:bold;color:#7ea0e0;"
+        )
+        form.addRow("الاسم الكامل:", self.name_edit)
+        form.addRow("رقم الهاتف:", self.phone_edit)
+        form.addRow("الأيميل:", self.email_edit)
+        form.addRow("رقم الجهاز (تلقائي):", self.machine_edit)
+        lay.addLayout(form)
+
+        self.err = QLabel("")
+        self.err.setStyleSheet("color:#fca5a5;")
+        lay.addWidget(self.err)
+
+        row = QHBoxLayout()
+        send_btn = QPushButton("إرسال الطلب")
+        send_btn.setStyleSheet(
+            "background:#22c55e;color:white;font-weight:bold;"
+            "border:none;border-radius:6px;padding:9px 22px;"
+        )
+        send_btn.clicked.connect(self.send_request)
+        cancel_btn = QPushButton("إلغاء")
+        cancel_btn.clicked.connect(self.reject)
+        row.addWidget(send_btn)
+        row.addWidget(cancel_btn)
+        lay.addLayout(row)
+
+    def build_message(self):
+        st = license_mod.activation_status()
+        if st["activated"]:
+            state = "مفعّل — تفعيل دائم"
+        elif st["expired"]:
+            state = "انتهت الفترة التجريبية — بانتظار كود التفعيل"
+        else:
+            state = (f"فترة تجريبية — {st['days_left']} من "
+                     f"{license_mod.TRIAL_DAYS} أيام متبقية")
+        return "\n".join([
+            "طلب تفعيل برنامج ALASIL POS",
+            f"الاسم الكامل: {self.name_edit.text().strip()}",
+            f"رقم الهاتف: {self.phone_edit.text().strip()}",
+            f"الأيميل: {self.email_edit.text().strip() or '—'}",
+            f"رقم الجهاز: {self.machine_edit.text().strip()}",
+            f"الحالة الحالية: {state}",
+        ])
+
+    def send_request(self):
+        name = self.name_edit.text().strip()
+        phone = self.phone_edit.text().strip()
+        phone_digits = "".join(ch for ch in phone if ch.isdigit())
+        if not name:
+            self.err.setText("أدخل اسمك الكامل.")
+            return
+        if len(phone_digits) < 6:
+            self.err.setText("أدخل رقم هاتف صحيحاً (6 أرقام على الأقل).")
+            return
+        msg = self.build_message()
+        url = f"https://wa.me/{self.WHATSAPP_NUMBER}?text={quote(msg)}"
+        QApplication.clipboard().setText(msg)  # نسخة احتياطية للصق يدوياً
+        open_whatsapp(url)
+        QMessageBox.information(
+            self, "تم فتح واتساب",
+            "تم فتح واتساب برسالة الطلب الجاهزة (وُنسخ النص أيضاً).\n"
+            "اضغط إرسال داخل واتساب لإتمام الطلب."
+        )
+        self.accept()
 
 
 class LoginWindow(QWidget):
@@ -1979,6 +2079,13 @@ class MainWindow(QMainWindow):
         self.lic_lbl.setWordWrap(True)
         self.lic_lbl.setStyleSheet("background:#32363e;border-radius:4px;padding:12px;color:#e8edf5;")
         v5.addWidget(self.lic_lbl)
+        self.req_act_btn = QPushButton("📩 طلب تفعيل البرنامج")
+        self.req_act_btn.setStyleSheet(
+            "background:#f59e0b;color:#1f2937;font-weight:bold;"
+            "border:none;border-radius:6px;padding:8px 18px;"
+        )
+        self.req_act_btn.clicked.connect(self.open_activation_request)
+        v5.addWidget(self.req_act_btn)
         if is_admin:
             act_hint = QLabel(
                 "التفعيل الدائم: أدخل كود التفعيل الذي وصلك من البائع "
@@ -2269,6 +2376,10 @@ class MainWindow(QMainWindow):
         else:
             QMessageBox.warning(self, "التفعيل", msg)
         self.reload_settings()
+
+    def open_activation_request(self):
+        dlg = ActivationRequestDialog(self)
+        dlg.exec()
 
     def reload_units_table(self):
         if not hasattr(self, "unit_table"):

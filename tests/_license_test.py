@@ -47,6 +47,22 @@ def sha256_file(path):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def db_snapshot(path):
+    """محتوى كل الجداول منطقياً — مقارنة مستقلة عن توقيت ملفات WAL."""
+    import sqlite3
+    con = sqlite3.connect(str(path))
+    out = {}
+    for (t,) in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+        try:
+            out[t] = con.execute(
+                f"SELECT * FROM '{t}' ORDER BY 1").fetchall()
+        except Exception:
+            out[t] = None
+    con.close()
+    return out
+
+
 def set_first_run(days_ago):
     data = json.loads(lic.LICENSE_FILE.read_text(encoding="utf-8"))
     data["first_run"] = (date.today() - timedelta(days=days_ago)).isoformat()
@@ -234,8 +250,8 @@ try:
 
     db.init_db()
     db_file = ROOT / "alasil.db"
-    h1 = sha256_file(db_file)
-    check(h1 is not None, "db: database file present")
+    check(db_file.exists(), "db: database file present")
+    snap1 = db_snapshot(db_file)
 
     # back to a clean trial state so the settings label shows trial info
     reset_state()
@@ -298,8 +314,57 @@ try:
     check(db.authenticate_user("admin", "wrong") is None,
           "login: wrong password still rejected")
 
-    h2 = sha256_file(db_file)
-    check(h1 == h2, "db: alasil.db hash unchanged by activation operations")
+    snap2 = db_snapshot(db_file)
+    check(snap1 == snap2,
+          "db: alasil.db content unchanged by activation operations")
+
+    # ================================================================= H. activation request (WhatsApp)
+    reset_state()  # trial again so the request message shows trial status
+    check(hasattr(win, "req_act_btn"),
+          "settings: طلب تفعيل button present")
+
+    orig_open = main_mod.open_whatsapp
+    urls = []
+    main_mod.open_whatsapp = urls.append  # never open a real browser in tests
+    dlg = main_mod.ActivationRequestDialog()
+    dlg.show()
+    app.processEvents()
+    check(dlg.machine_edit.text() == lic.machine_id()
+          and dlg.machine_edit.isReadOnly(),
+          "request dialog: machine id auto-filled and read-only")
+
+    dlg.name_edit.setText("")
+    dlg.phone_edit.setText("0770123456")
+    dlg.send_request()
+    check(bool(dlg.err.text()) and not urls,
+          "request: empty name rejected, nothing sent")
+
+    dlg.name_edit.setText("أحمد بن محمد")
+    dlg.phone_edit.setText("12")
+    dlg.send_request()
+    check(bool(dlg.err.text()) and not urls,
+          "request: short phone rejected, nothing sent")
+
+    dlg.err.setText("")
+    dlg.email_edit.setText("ahmed@example.com")
+    dlg.phone_edit.setText("0770123456")
+    dlg.send_request()
+    check(len(urls) == 1, "request: valid data opens WhatsApp exactly once")
+    if urls:
+        u = urls[0]
+        check(u.startswith("https://wa.me/213772874722?text="),
+              "request: wa.me link uses 0772874722 in international form")
+        from urllib.parse import unquote
+        decoded = unquote(u)
+        check("أحمد بن محمد" in decoded and "ahmed@example.com" in decoded
+              and lic.machine_id() in decoded,
+              "request: message carries name, email and machine id")
+        check("فترة تجريبية" in decoded,
+              "request: message carries current license status")
+    check("أحمد بن محمد" in QApplication.clipboard().text(),
+          "request: message also copied to clipboard as fallback")
+    main_mod.open_whatsapp = orig_open
+    dlg.close()
 
     main_mod.QMessageBox = QMB
     win.close()

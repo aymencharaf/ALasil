@@ -64,7 +64,7 @@ grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراج
 
 ## الاختبارات
 ```
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 54 فحص: الفترة التجريبية + كود التفعيل
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 63 فحصاً: الفترة التجريبية + الكود + طلب التفعيل
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_login_test.py
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_ui_smoke.py
 ```
