@@ -526,26 +526,19 @@ class AdminHub(QWidget):
 
     def reload_sec(self):
         import license as lic
-        rec = lic.current_license()
+        st = lic.activation_status()
         fails = db.failed_logins(60)
         txt = f"معرف الجهاز: {lic.machine_id()}\n"
         txt += f"محاولات دخول فاشلة (آخر ساعة): {fails}\n"
-        if rec.get("valid") or rec.get("expired") or rec.get("mismatch") or rec.get("tampered"):
-            status = "ساري" if rec.get("valid") else "غير ساري"
-            customer = rec.get("customer") or rec.get("name") or "—"
-            expiry = rec.get("expiry") or "—"
-            if rec.get("expired"):
-                status = "منتهي الصلاحية"
-            elif rec.get("mismatch"):
-                status = "غير مطابق للجهاز"
-            elif rec.get("tampered"):
-                status = "بيانات الترخيص غير سليمة"
-            txt += f"العميل: {customer}\n"
-            txt += f"حالة الترخيص: {status}\n"
-            txt += f"تاريخ الانتهاء: {expiry}\n"
+        if st["activated"]:
+            txt += "حالة الترخيص: مفعّل — تفعيل دائم\n"
+            txt += f"تاريخ التفعيل: {st.get('activated_at') or '—'}\n"
+        elif st["expired"]:
+            txt += "حالة الترخيص: انتهت الفترة التجريبية — بانتظار كود التفعيل\n"
         else:
-            txt += "لا ترخيص محفوظ\n"
-        txt += "حماية الترخيص: Ed25519 — المفتاح الخاص محفوظ لدى صاحب البرنامج."
+            txt += (f"حالة الترخيص: فترة تجريبية — "
+                    f"{st['days_left']} من {lic.TRIAL_DAYS} أيام متبقية\n")
+        txt += "الحماية: كود تفعيل ثابت لكل النسخ (بدون مفاتيح)."
         self.sec_lbl.setText(txt)
 
     def _zakat(self):

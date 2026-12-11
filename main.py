@@ -206,9 +206,6 @@ class ActivationWindow(QWidget):
         self.err = QLabel("")
         self.err.setStyleSheet("color:#fca5a5;")
         self.err.setAlignment(Qt.AlignCenter)
-        mid = QLabel("معرف هذا الجهاز: " + license_mod.machine_id())
-        mid.setStyleSheet("color:#7ea0e0;font-size:12px;")
-        mid.setAlignment(Qt.AlignCenter)
         btn = QPushButton("تفعيل")
         btn.setStyleSheet("background:#22c55e;color:white;border:none;border-radius:12px;padding:12px 28px;font-weight:800;")
         btn.clicked.connect(self.go)
@@ -218,22 +215,15 @@ class ActivationWindow(QWidget):
         lay.addWidget(self.code, 0, Qt.AlignCenter)
         lay.addWidget(self.err)
         lay.addWidget(btn, 0, Qt.AlignCenter)
-        lay.addWidget(mid)
         lay.addStretch()
 
     def go(self):
         ok, msg = license_mod.activate(self.code.text())
         if ok:
-            rec = license_mod.current_license()
-            _days = int(rec.get("days") or 0)
-            _dur = "مدى الحياة" if _days == 0 else f"{_days} يوماً"
             QMessageBox.information(
                 self,
                 "تم التفعيل",
-                f"{msg}\n\n"
-                f"الزبون: {rec.get('name') or '—'}\n"
-                f"المدة: {_dur}\n"
-                f"ينتهي: {rec.get('expiry')}"
+                f"{msg}\n\nالبرنامج مفتوح الآن بدون قيود."
             )
             self.on_ok()
         else:
@@ -1989,6 +1979,26 @@ class MainWindow(QMainWindow):
         self.lic_lbl.setWordWrap(True)
         self.lic_lbl.setStyleSheet("background:#32363e;border-radius:4px;padding:12px;color:#e8edf5;")
         v5.addWidget(self.lic_lbl)
+        if is_admin:
+            act_hint = QLabel(
+                "التفعيل الدائم: أدخل كود التفعيل الذي وصلك من البائع "
+                "(كود واحد لكل النسخ — بدون توقيع رقمي)."
+            )
+            act_hint.setWordWrap(True)
+            act_hint.setStyleSheet("color:#9aa3ad;")
+            v5.addWidget(act_hint)
+            act_row = QHBoxLayout()
+            self.act_code = QLineEdit()
+            self.act_code.setPlaceholderText("AL3-XXXX-XXXX-XXXX")
+            act_btn = QPushButton("تفعيل دائمة")
+            act_btn.setStyleSheet(
+                "background:#22c55e;color:white;font-weight:bold;"
+                "border:none;border-radius:6px;padding:8px 18px;"
+            )
+            act_btn.clicked.connect(self.activate_from_settings)
+            act_row.addWidget(self.act_code, 1)
+            act_row.addWidget(act_btn)
+            v5.addLayout(act_row)
         lay.addWidget(g5)
 
         if is_admin:
@@ -2234,17 +2244,31 @@ class MainWindow(QMainWindow):
         self.font_val.setText(str(fs))
         self.reload_holds()
         self.reload_units_table()
-        rec = license_mod.current_license()
-        if rec.get("valid") or rec.get("expired") or rec.get("mismatch") or rec.get("tampered"):
-            _days = int(rec.get("days") or 0)
-            _dur = "مدى الحياة" if _days == 0 else f"{_days} يوماً"
+        st = license_mod.activation_status()
+        if st["activated"]:
             self.lic_lbl.setText(
-                f"الترخيص: {'ساري' if rec.get('valid') else 'غير ساري'} — "
-                f"المدة: {_dur} — "
-                f"ينتهي: {rec.get('expiry')} — الزبون: {rec.get('name') or '—'}"
+                "✅ التفعيل: دائم — البرنامج مفتوح بالكامل (بدون قيود)."
+            )
+        elif st["expired"]:
+            self.lic_lbl.setText(
+                "⚠️ انتهت الفترة التجريبية (3 أيام) — أدخل كود التفعيل "
+                "أدناه (للمدير) أو عند تسجيل الدخول."
             )
         else:
-            self.lic_lbl.setText("لا يوجد ترخيص مفعّل")
+            self.lic_lbl.setText(
+                f"🧪 الفترة التجريبية: {st['days_left']} من "
+                f"{license_mod.TRIAL_DAYS} أيام متبقية — بدأت {st['first_run']}. "
+                "البرنامج يعمل بشكل كامل بدون تفعيل حتى الانتهاء."
+            )
+
+    def activate_from_settings(self):
+        ok, msg = license_mod.activate(self.act_code.text())
+        if ok:
+            QMessageBox.information(self, "التفعيل", msg)
+            self.act_code.clear()
+        else:
+            QMessageBox.warning(self, "التفعيل", msg)
+        self.reload_settings()
 
     def reload_units_table(self):
         if not hasattr(self, "unit_table"):
@@ -2875,11 +2899,17 @@ def main():
             lg.close()
 
     def after_login(user):
-        if license_mod.is_activated():
+        # الفترة التجريبية3 أيام: البرنامج يفتح بدون تفعيل،
+        # وبعد انتهائها تظهر صفحة التفعيل (للمدير فقط).
+        if not license_mod.activation_required():
             start(user)
             return
         if user.get("role") != "admin":
-            QMessageBox.warning(None, "تفعيل", "البرنامج غير مفعّل. سجّل دخول المدير (admin) لتفعيل الترخيص.")
+            QMessageBox.warning(
+                None, "انتهت الفترة التجريبية",
+                "انتهت الفترة التجريبية (3 أيام). "
+                "اطلب من المدير (admin) إدخال كود التفعيل."
+            )
             return
         def after_act():
             if holder.get("act"):

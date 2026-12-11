@@ -1,11 +1,11 @@
-# تغليف ALASIL (POS + مولّد التراخيص)
+# تغليف ALASIL (POS + أدوات البائع)
 
 ## التشغيل من المصدر
 ```
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt   # (لينكس: .venv/bin/pip)
 .venv/bin/python main.py                        # الواجهة
-.venv/bin/python "ALASIL ACTIV/license_gen.py"  # مولّد التراخيص (للبائع فقط)
+.venv/bin/python "ALASIL ACTIV/license_gen.py"  # أداة كود التفعيل (للبائع فقط)
 ```
 
 ## بناء الملف التنفيذيين (ويندوز)
@@ -30,26 +30,26 @@ LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/pyinstaller --noconfirm "ALASIL_License_Ge
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs timeout 6 "dist/ALASIL POS/ALASIL POS"
 ```
 
-## أمن التراخيص
-- الصيغة: `AL2.<payload b64url>.<signature b64url>` — توقيع Ed25519، payload يحوي
-  `{v, customer, machine, issued, days}` و`days=0` = Lifetime.
-- **المفتاح الخاص**: `ALASIL ACTIV/license_private.pem` (+ `license_private.pem.pass`)
-  — أذونات 600، مُستثناة في `.gitignore` (`*.pem` / `*.pass`).
-  **لا يدخل أبداً حزمة الزبون** ولا GitHub.
-- **المفتاح العام**: `license_public.txt` و`license.py` (`_PUBLIC_KEYS_B64`) — التحقق فيه
-  يقبل المفتاح الحالي + المفتاح القديم (المُوثّق في `license.py`) ليبقى التراخيص السابقة سارية.
-- حزمة الزبون (`ALASIL POS`) تحتوي المفتاح العام فقط. تحقّق قبل التسليم:
+## التفعيل (بدون Ed25519)
+- **الفترة التجريبية:** 3 أيام من أول تشغيل — تُحفظ `first_run` في
+  `%APPDATA%/ALASIL/license.json` (أذونات 600، مُستثنى في `.gitignore`).
+  البرنامج يعمل كاملاً خلالها بدون أي تفعيل.
+- **الكود الثابت:** `AL3-3BV6-NU7P-9P77` — كود واحد لكل النسخ، غير حساس لحالة
+  الأحرف، يُدخل من شاشة التفعيل (بعد انتهاء المدة) أو من الإعدادات ← 5) الحساب
+  والترخيص (تفعيل مبكر من عند المدير).
+- **حالة الملف:** `{first_run, activated, activated_at}` — الملفات التالفة أو القديمة
+  (صيغة AL2) تُصلَح تلقائياً إلى فترة تجريبية جديدة.
+- **لا مفاتيح ولا توقيع:** `license.py` لا يستورد `cryptography` ولا يحمل مفاتيح
+  عامة. الملفات القديمة (`license_private.pem` + `.pass`) محفوظة للتطوير فقط.
+- تحقّق قبل التسليم:
 ```
 grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراجع عامة كاذبة في مكتبات Qt)
 ```
-- المولّد يوقّع ثم **يتحقق من التوقيع فوراً** قبل عرضه للمستخدم، ويقرأ المفتاح من
-  `license_private.pem` بجواره (أو `ALASIL ACTIV/`) ويطلب كلمة المرور.
-
 ## أداة توليد المفاتيح (ALASIL_KeyGen)
 - المصدر: `ALASIL ACTIV/keygen.py` — **مستقلة تماماً** (لا تستورد `license.py`
   ولا تقرأ أي ملفات المشروع؛ تعمل من أي مجلد مثل USB).
 - تولّد `license_private.pem` (مشفّر) + `license_private.pem.pass` بجانبها،
-  تعرض المفتاح العام جاهزاً للنسخ إلى `license.py` و`license_public.txt`،
+  تعرض المفتاح العام جاهزاً للنسخ (أداة قديمة — التفعيل لا يستخدم المفاتيح الآن)،
   وتنسخ الملف القديم إلى `.bak_<timestamp>` تلقائياً قبل أي استبدال.
 - البناء (ويندوز): `pyinstaller --noconfirm ALASIL_KeyGen.spec`
   → `dist\ALASIL_KeyGen.exe`.
@@ -64,11 +64,11 @@ grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراج
 
 ## الاختبارات
 ```
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 81 فحص
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 54 فحص: الفترة التجريبية + كود التفعيل
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_login_test.py
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_ui_smoke.py
 ```
-- فشل توليد الترخيص سابقاً كان لغياب `license_private.pem` (وليس خللاً في الكود).
+- `_license_test` يغطي: دورة الفترة التجريبية، الكود (صحيح/خاطئ)، شاشة التفعيل، الإعدادات، وسلامة DB.
 
 ## شاشات
 الواجهة تتكيف مع حجم النافذة (تخطيط مرن). حجم الخط الافتراضي ≥ 15 من الإعدادات.
