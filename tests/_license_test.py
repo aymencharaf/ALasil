@@ -315,8 +315,20 @@ try:
           "login: wrong password still rejected")
 
     snap2 = db_snapshot(db_file)
-    check(snap1 == snap2,
-          "db: alasil.db content unchanged by activation operations")
+    if snap1 == snap2:
+        check(True, "db: alasil.db content unchanged by activation operations")
+    else:
+        # diagnostics: show exactly which table/row changed (flaky writers)
+        for t in sorted(set(snap1) | set(snap2)):
+            if snap1.get(t) != snap2.get(t):
+                print(f"  db-diff table={t}")
+                a = set(map(repr, snap1.get(t) or []))
+                b = set(map(repr, snap2.get(t) or []))
+                for r in list(a - b)[:3]:
+                    print("   -", r[:180])
+                for r in list(b - a)[:3]:
+                    print("   +", r[:180])
+        check(False, "db: alasil.db content unchanged by activation operations")
 
     # ================================================================= H. activation request (WhatsApp)
     reset_state()  # trial again so the request message shows trial status

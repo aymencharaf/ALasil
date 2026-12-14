@@ -40,22 +40,11 @@ QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs timeout 6 "dist/ALASIL POS
 - **حالة الملف:** `{first_run, activated, activated_at}` — الملفات التالفة أو القديمة
   (صيغة AL2) تُصلَح تلقائياً إلى فترة تجريبية جديدة.
 - **لا مفاتيح ولا توقيع:** `license.py` لا يستورد `cryptography` ولا يحمل مفاتيح
-  عامة. الملفات القديمة (`license_private.pem` + `.pass`) محفوظة للتطوير فقط.
+  عامة. حُذفت الملفات القديمة (لم تعد مطلوبة).
 - تحقّق قبل التسليم:
 ```
 grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراجع عامة كاذبة في مكتبات Qt)
 ```
-## أداة توليد المفاتيح (ALASIL_KeyGen)
-- المصدر: `ALASIL ACTIV/keygen.py` — **مستقلة تماماً** (لا تستورد `license.py`
-  ولا تقرأ أي ملفات المشروع؛ تعمل من أي مجلد مثل USB).
-- تولّد `license_private.pem` (مشفّر) + `license_private.pem.pass` بجانبها،
-  تعرض المفتاح العام جاهزاً للنسخ (أداة قديمة — التفعيل لا يستخدم المفاتيح الآن)،
-  وتنسخ الملف القديم إلى `.bak_<timestamp>` تلقائياً قبل أي استبدال.
-- البناء (ويندوز): `pyinstaller --noconfirm ALASIL_KeyGen.spec`
-  → `dist\ALASIL_KeyGen.exe`.
-- **لا تُرفق مع حزمة الزبون أبداً** — تُسلَّم يدوياً للبائع فقط.
-- الاختبار: `.venv/bin/python tests/_keygen_test.py` (يتحقق من التشفير، رفض
-  الاستبدال الصامت، النسخ الاحتياطي، وتدفّق الواجهة).
 
 ## قاعدة البيانات
 - الوضع: SQLite WAL + busy_timeout.
