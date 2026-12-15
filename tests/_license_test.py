@@ -249,8 +249,10 @@ try:
     import database as db
 
     db.init_db()
-    db_file = ROOT / "alasil.db"
+    db_file = db.DB_PATH  # الآن في %APPDATA% (أو مسار الاختبار المعزول)
     check(db_file.exists(), "db: database file present")
+    check(str(db_file).startswith(str(_TMP)),
+          f"db: stored in isolated APPDATA, not install dir ({db_file})")
     snap1 = db_snapshot(db_file)
 
     # back to a clean trial state so the settings label shows trial info

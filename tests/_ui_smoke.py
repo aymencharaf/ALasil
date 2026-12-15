@@ -3,6 +3,7 @@
 """Smoke test: open MainWindow, visit every page, capture screenshots, exercise core flows."""
 import os
 import sys
+import tempfile
 import traceback
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -11,6 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]  # repo root (this file lives in tests/)
 sys.path.insert(0, str(ROOT))
+
+# isolate ALL user data (DB, receipts, cards) into a temp APPDATA
+os.environ["APPDATA"] = str(Path(tempfile.mkdtemp(prefix="alasil_smoke_")))
 
 OUT = ROOT / "_shots"
 OUT.mkdir(exist_ok=True)

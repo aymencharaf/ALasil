@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 import secrets
 from pathlib import Path
@@ -7,13 +8,65 @@ from datetime import datetime
 import security as sec
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = ROOT / "alasil.db"
-DEMO_DB_PATH = ROOT / "alasil_demo.db"
+# بيانات المستخدم تُحفظ في مكان قابل للكتابة دائماً (%APPDATA%) — لا داخل
+# مجلد التثبيت/PyInstaller (تطابق شرط6: مسارات آمنة + عدم فقدان البيانات).
+APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "ALASIL"
+DB_PATH = APP_DIR / "alasil.db"
+DEMO_DB_PATH = APP_DIR / "alasil_demo.db"
+_DEFAULT_DB = APP_DIR / "alasil.db"
 
 
 def set_db_path(path):
     global DB_PATH
     DB_PATH = Path(path)
+
+
+def _migrate_legacy_db():
+    """ينقل القاعدة القديمة (الكائنة بجانب البرنامج) إلى %APPDATA%\\ALASIL
+    مع الحفاظ على البيانات: نسخ عبر sqlite backup + فحص سلامة.
+    - لا يُحذف الأصل أبداً.
+    - يُتخطى إن الهدف موجود أصلاً أو إن مساراً مخصّضاً (set_db_path) مستخدم.
+    - عند فشل النقل يستمر البرنامج على المسار القديم (البيانات أولاً)."""
+    global DB_PATH, DEMO_DB_PATH
+    if DB_PATH != _DEFAULT_DB:
+        return  # مسار مخصّص (اختبارات/وضع خاص) — لا نُهاجر شيء
+    try:
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return
+    for legacy_name, target in (("alasil.db", DB_PATH),
+                                ("alasil_demo.db", DEMO_DB_PATH)):
+        legacy = ROOT / legacy_name
+        try:
+            if not legacy.exists() or legacy.stat().st_size == 0:
+                continue
+            if target.exists() and target.stat().st_size > 0:
+                continue  # الهدف فيه بيانات — نحترم الموجود
+            src = sqlite3.connect(str(legacy), timeout=10)
+            try:
+                src.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                dst = sqlite3.connect(str(target))
+                try:
+                    src.backup(dst)
+                finally:
+                    dst.close()
+            finally:
+                src.close()
+            ok, _msg = integrity_ok(target)
+            if not ok:
+                target.unlink(missing_ok=True)
+                continue
+        except Exception:
+            # نقل فاشل: ننظّف الجزئي ونستخدم القديم مباشرة
+            try:
+                if target.exists() and target.stat().st_size == 0:
+                    target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if legacy_name == "alasil.db":
+                DB_PATH = legacy
+            else:
+                DEMO_DB_PATH = legacy
 
 
 def get_conn():
@@ -59,6 +112,7 @@ def backup_db(dest):
 
 
 def init_db():
+    _migrate_legacy_db()
     db_was_new = (not DB_PATH.exists()) or DB_PATH.stat().st_size == 0
     conn = get_conn()
     cur = conn.cursor()

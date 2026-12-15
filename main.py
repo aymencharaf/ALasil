@@ -2968,8 +2968,18 @@ class SplashWindow(QWidget):
             if self.bar.value() in (22, 40):
                 try:
                     db.init_db()
-                except Exception:
-                    pass
+                except Exception as ex:
+                    # خطأ قاعدة البيانات لا يُبتلع بصمت (شرط10.9)
+                    self._timer.stop()
+                    self.msg.setText(f"خطأ في قاعدة البيانات: {ex}")
+                    self.msg.setStyleSheet("color:#fca5a5;")
+                    QMessageBox.critical(
+                        self, "ALASIL",
+                        f"تعذّر فتح قاعدة البيانات:\n{ex}\n\n"
+                        f"المجلد: {db.APP_DIR}\n"
+                        "تأكد من صلاحية الكتابة ثم أعد التشغيل."
+                    )
+                    return
             return
         if self._i < len(self.STEPS) - 1:
             self._i += 1
@@ -3035,8 +3045,14 @@ def main():
     def after_splash():
         try:
             db.init_db()
-        except Exception:
-            pass
+        except Exception as ex:
+            QMessageBox.critical(
+                None, "ALASIL",
+                f"تعذّر فتح قاعدة البيانات:\n{ex}\n\n"
+                f"المجلد: {db.APP_DIR}\n"
+                "لن يبدأ البرنامج بدون قاعدة بيانات سليمة."
+            )
+            sys.exit(1)
         login = LoginWindow(after_login)
         holder["login"] = login
         login.showMaximized()

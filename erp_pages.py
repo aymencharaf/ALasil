@@ -14,8 +14,11 @@ from PySide6.QtWidgets import (
 import database as db
 
 ROOT = Path(__file__).resolve().parent
-BACKUPS = ROOT / "backups"
-BACKUPS.mkdir(exist_ok=True)
+def _backups_dir():
+    """مجلد النسخ الاحتياطي — بجانب قاعدة البيانات في %APPDATA% (لا في مجلد التثبيت)."""
+    d = db.DB_PATH.parent / "backups"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 TBL = "QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}"
 
 
@@ -467,7 +470,7 @@ class AdminHub(QWidget):
         return w
 
     def do_backup(self):
-        dest = BACKUPS / f"alasil_{datetime.now():%Y%m%d_%H%M%S}.db"
+        dest = _backups_dir() / f"alasil_{datetime.now():%Y%m%d_%H%M%S}.db"
         try:
             db.backup_db(dest)
             QMessageBox.information(self, "ALASIL", f"تم الحفظ والتحقق:\n{dest}")
@@ -476,7 +479,7 @@ class AdminHub(QWidget):
         self.reload_bak()
 
     def do_restore(self):
-        path, _ = QFileDialog.getOpenFileName(self, "استعادة", str(BACKUPS), "DB (*.db)")
+        path, _ = QFileDialog.getOpenFileName(self, "استعادة", str(_backups_dir()), "DB (*.db)")
         if not path:
             return
         if QMessageBox.question(self, "استعادة", "سيتم استبدال البيانات الحالية. متابعة؟") != QMessageBox.Yes:
@@ -488,7 +491,7 @@ class AdminHub(QWidget):
             QMessageBox.critical(self, "ALASIL", str(e))
 
     def reload_bak(self):
-        files = sorted(BACKUPS.glob("*.db"), reverse=True)
+        files = sorted(_backups_dir().glob("*.db"), reverse=True)
         self.bak_t.setRowCount(len(files))
         for i, p in enumerate(files):
             self.bak_t.setItem(i, 0, QTableWidgetItem(p.name))
@@ -563,6 +566,10 @@ class AdminHub(QWidget):
             self.zk_gold.setValue(float(db.get_setting("zakat_gold_gram", "15000") or 15000))
         except Exception:
             self.zk_gold.setValue(15000)
+        # الحفظ عند تغيير المستخدم فقط — لا كتابة عند فتح الصفحة (سبب جذري
+        # لكتابة الإعدادات أثناء القراءة التي كانت تُفسد فحص سلامة DB)
+        self.zk_gold.valueChanged.connect(
+            lambda v: db.set_setting("zakat_gold_gram", str(v)))
         self.zk_cash = QDoubleSpinBox()
         self.zk_cash.setRange(0, 1e12)
         self.zk_cash.setSuffix(" د.ج")
@@ -590,7 +597,6 @@ class AdminHub(QWidget):
         if not hasattr(self, "zk_lbl"):
             return
         gold = self.zk_gold.value()
-        db.set_setting("zakat_gold_gram", str(gold))
         r = db.zakat_calc(gold, self.zk_cash.value(), self.zk_sale.isChecked())
         status = (
             f"<span style='color:#15803d;font-weight:800'>تجب الزكاة: {r['zakat']:,.2f} د.ج</span>"

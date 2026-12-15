@@ -13,9 +13,21 @@ from PySide6.QtWidgets import (
 import database as db
 
 ROOT = Path(__file__).resolve().parent
-ASSETS = ROOT / "assets"
-SPECDIR = ASSETS / "specs"
+ASSETS = ROOT / "assets"  # صور مضمّنة (bundled) — تبقى بجانب الكود
+# صور الاختصاصات التي يرفعها المستخدم — بيانات فعلية تذهب إلى %APPDATA%
+import os as _os
+SPECDIR = Path(_os.getenv("APPDATA", str(Path.home()))) / "ALASIL" / "spec_images"
 SPECDIR.mkdir(parents=True, exist_ok=True)
+# نقل الصور القديمة (assets/specs) — بيانات لا تُعاد توليدها
+_legacy_specs = ASSETS / "specs"
+try:
+    if _legacy_specs.is_dir():
+        import shutil as _shutil
+        for _f in _legacy_specs.iterdir():
+            if _f.is_file() and not (SPECDIR / _f.name).exists():
+                _shutil.copy2(_f, SPECDIR / _f.name)
+except OSError as _ex:
+    print(f"spec_images migration skipped: {_ex}")
 
 
 def resolve_img(path: str) -> Path:
