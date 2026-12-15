@@ -54,10 +54,12 @@ grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراج
 ## الاختبارات
 ```
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 63 فحصاً: الفترة التجريبية + الكود + طلب التفعيل
+QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_db_test.py        # 51 فحصاً وظيفياً
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_login_test.py
 QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_ui_smoke.py
 ```
 - `_license_test` يغطي: دورة الفترة التجريبية، الكود (صحيح/خاطئ)، شاشة التفعيل، الإعدادات، وسلامة DB.
+- مسارات بيانات المستخدم: كلها في `%APPDATA%/ALASIL` (alasil.db، receipts، cards، spec_images، backups، license.json) — القاعدة القديمة بجانب البرنامج تُنقل تلقائياً عند أول تشغيل دون فقدان بيانات.
 
 ## شاشات
 الواجهة تتكيف مع حجم النافذة (تخطيط مرن). حجم الخط الافتراضي ≥ 15 من الإعدادات.

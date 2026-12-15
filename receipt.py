@@ -1,4 +1,5 @@
 """نماذج الفاتورة مع QR يفتح الفاتورة على الهاتف."""
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -7,8 +8,9 @@ from PySide6.QtGui import QPageSize, QPageLayout, QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QPushButton, QTextBrowser
 
-ASSETS = Path(__file__).resolve().parent / "receipts"
-ASSETS.mkdir(exist_ok=True)
+# ملفات الفاتورة تُولَّد في %APPDATA% (قابل للكتابة) — لا في مجلد التثبيت.
+ASSETS = Path(os.getenv("APPDATA", str(Path.home()))) / "ALASIL" / "receipts"
+ASSETS.mkdir(parents=True, exist_ok=True)
 
 TEMPLATES = [
     {"id": "teal", "name": "فواتير Teal", "desc": "رأس تركوازي — Bill To"},

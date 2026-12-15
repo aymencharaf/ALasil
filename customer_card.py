@@ -1,4 +1,5 @@
 """بطاقة أمان للعميل مع QR."""
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QRect, QRectF
@@ -11,8 +12,9 @@ from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 import qrlib
 import database as db
 
-CARDS = Path(__file__).resolve().parent / "cards"
-CARDS.mkdir(exist_ok=True)
+# بطاقات العملاء تُولَّد في %APPDATA% (قابل للكتابة) — لا في مجلد التثبيت.
+CARDS = Path(os.getenv("APPDATA", str(Path.home()))) / "ALASIL" / "cards"
+CARDS.mkdir(parents=True, exist_ok=True)
 
 W, H = 1012, 638  # نسبة بطاقة ائتمان تقريباً
 

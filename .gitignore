@@ -44,3 +44,4 @@ ALASIL_KeyGen
 # Test artifacts (local acceptance runs)
 _shots/
 _stubs/
+ALASIL_RELEASE/
