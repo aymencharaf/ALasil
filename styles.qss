@@ -235,3 +235,16 @@ QTextBrowser {{
 QWidget#posAronium {{ background: #2b2f36; }}
 QTableWidget#posTicket {{ border: none; font-size: {base}px; }}
 QLabel#emptyPos {{ color: #dce3ec; font-size: {md}px; font-weight: 700; }}
+QWidget#sideBar {{ background: #1a1d22; }}
+QPushButton#navBtn {{
+  background: transparent;
+  color: #c5ccd6;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 10px;
+  font-size: {md}px;
+  font-weight: 700;
+  min-height: 44px;
+}}
+QPushButton#navBtn:hover {{ background: #252830; color: #ffffff; }}
+QPushButton#navBtn:checked {{ background: #2c5282; color: #ffffff; font-weight: 800; }}

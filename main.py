@@ -543,6 +543,20 @@ class MainWindow(QMainWindow):
     def can(self, key):
         return db.user_can(self.user, key)
 
+    _NAV_ICONS = {"pos": "\U0001f6d2", "wholesale": "\U0001f4e6",
+                  "products": "\U0001f3f7\ufe0f", "cats": "\U0001f5c2\ufe0f",
+                  "sales": "\U0001f9fe", "reports": "\U0001f4ca",
+                  "customers": "\U0001f465", "specs": "\U0001f3a8",
+                  "admin": "\U0001f6e0\ufe0f", "settings": "\u2699\ufe0f"}
+
+    def _nav_icon(self, key):
+        return self._NAV_ICONS.get(key, "•")
+
+    def rebuild_sidebar(self):
+        """تحديث نصوص الشريط الجانبي عند تغيير اللغة."""
+        for b, key, _page in getattr(self, "_nav_btns", []):
+            b.setText(self._nav_icon(key) + "  " + self.nav_label(key))
+
     def rebuild_nav_menu(self):
         if not hasattr(self, "nav_menu"):
             return
@@ -658,6 +672,28 @@ class MainWindow(QMainWindow):
         wrap.setSpacing(0)
         self.body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
+        # شريط تنقل جانبي بأسلوب Aronium — يظهر في كل الصفحات ما عدا نقطة البيع
+        # (صفحة POS تبقى بعرضها الكامل وشكلها تماماً كما هي)
+        self.side_bar = QWidget()
+        self.side_bar.setObjectName("sideBar")
+        side_lay = QVBoxLayout(self.side_bar)
+        side_lay.setContentsMargins(8, 14, 8, 14)
+        side_lay.setSpacing(6)
+        self._nav_btns = []
+        for key, page in self._nav_map:
+            if not self.can(key):
+                continue
+            b = QPushButton(self._nav_icon(key) + "  " + self.nav_label(key))
+            b.setObjectName("navBtn")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _, p=page: self.goto_page(p))
+            side_lay.addWidget(b)
+            self._nav_btns.append((b, key, page))
+        side_lay.addStretch()
+        self.side_bar.setFixedWidth(200)
+        wrap.addWidget(self.side_bar)
+
         self.pages = QStackedWidget()
         self.pages.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         wrap.addWidget(self.pages, 1)
@@ -682,6 +718,8 @@ class MainWindow(QMainWindow):
         self.cart_panel.setObjectName("cartPanel")
         self.cart_panel.hide()
         self.build_cart()
+        # الحالة الأولى: نقطة البيع مختارة → الشريط الجانبي مخفي (سلوك Aronium)
+        self.on_page(self.pages.currentIndex())
 
     def _aronium_btn(self, title, key="", accent="#3a3f48", bar="#6b7380", icon=""):
         b = QPushButton()
@@ -1231,6 +1269,12 @@ class MainWindow(QMainWindow):
 
     def on_page(self, p):
         self.cart_panel.hide()
+        # شريط الجانبي: إخفاؤه داخل نقطة البيع (شاشة بيع كاملة مثل Aronium)
+        # وتمييز الصفحة الحالية في بقية الصفحات
+        if hasattr(self, "side_bar"):
+            self.side_bar.setVisible(p != 0)
+        for b, _key, page in getattr(self, "_nav_btns", []):
+            b.setChecked(page == p)
 
     def do_return(self):
         self.goto_page(3)
@@ -2810,6 +2854,7 @@ class MainWindow(QMainWindow):
         self.clr_btn.setText("🗑\nإلغاء")
         self.menu_btn.setText("☰   القائمة" if lg == "ar" else "☰  Menu")
         self.rebuild_nav_menu()
+        self.rebuild_sidebar()
         cur = self.pages.currentIndex() if hasattr(self, "pages") else 0
         for key, pg in self._nav_map:
             if pg == cur:
