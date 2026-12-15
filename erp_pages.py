@@ -19,14 +19,12 @@ def _backups_dir():
     d = db.DB_PATH.parent / "backups"
     d.mkdir(parents=True, exist_ok=True)
     return d
-TBL = "QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}"
-
-
 def _table(cols, headers):
     t = QTableWidget(0, cols)
     t.setHorizontalHeaderLabels(headers)
     t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-    t.setStyleSheet(TBL)
+    t.setObjectName("erpTable")
+    t.setAlternatingRowColors(True)
     return t
 
 

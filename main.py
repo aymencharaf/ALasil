@@ -679,6 +679,9 @@ class MainWindow(QMainWindow):
         side_lay = QVBoxLayout(self.side_bar)
         side_lay.setContentsMargins(8, 14, 8, 14)
         side_lay.setSpacing(6)
+        _st = QLabel("MENU")
+        _st.setObjectName("sideTitle")
+        side_lay.addWidget(_st)
         self._nav_btns = []
         for key, page in self._nav_map:
             if not self.can(key):
@@ -720,6 +723,12 @@ class MainWindow(QMainWindow):
         self.build_cart()
         # الحالة الأولى: نقطة البيع مختارة → الشريط الجانبي مخفي (سلوك Aronium)
         self.on_page(self.pages.currentIndex())
+        # جداول كل الصفحات = مظهر ERP موحّد (باستثناء جدول تذكرة POS المحمي)
+        for _t in self.findChildren(QTableWidget):
+            if _t.objectName() != "posTicket":
+                _t.setObjectName("erpTable")
+                _t.setAlternatingRowColors(True)
+                _t.setStyleSheet("")  # التنسيقات القديمة المضمنة تتفوّق على القوالب — نزيلها
 
     def _aronium_btn(self, title, key="", accent="#3a3f48", bar="#6b7380", icon=""):
         b = QPushButton()
@@ -1875,6 +1884,7 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         title = QLabel("التصنيفات")
         title.setObjectName("pageTitle")
+        title.setObjectName("pageTitle")
         add = QPushButton("+ تصنيف جديد")
         add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_category())
@@ -1944,6 +1954,7 @@ class MainWindow(QMainWindow):
         lay.setSpacing(10)
         self.rep_title = QLabel(self.t("reports"))
         self.rep_title.setObjectName("pageTitle")
+        self.rep_title.setObjectName("pageTitle")
         lay.addWidget(self.rep_title)
         self.rep_summary = QLabel()
         self.rep_summary.setWordWrap(True)
@@ -1995,6 +2006,7 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(16, 12, 16, 14)
         outer.setSpacing(10)
         title = QLabel(self.t("settings"))
+        title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         outer.addWidget(title)
         sub = QLabel("كل إعدادات التطبيق في مكان واحد — تُحفظ محلياً على هذا الجهاز")
@@ -2534,6 +2546,7 @@ class MainWindow(QMainWindow):
         top = QHBoxLayout()
         title = QLabel("عملاء يَدين")
         title.setObjectName("pageTitle")
+        title.setObjectName("pageTitle")
         add = QPushButton("+ إنشاء بطاقة عميل")
         add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_customer())
@@ -2664,6 +2677,7 @@ class MainWindow(QMainWindow):
         lay.setSpacing(10)
         top = QHBoxLayout()
         title = QLabel("اختصاصات المتجر")
+        title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ اختصاص جديد")
         add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
