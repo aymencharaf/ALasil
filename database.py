@@ -1744,6 +1744,16 @@ def low_stock(limit=10):
     return q("SELECT * FROM products WHERE active=1 AND stock<=? ORDER BY stock", (limit,))
 
 
+def expiry_soon(days=30):
+    """منتجات قربت انتهاء صالتها (أو انتهت) خلال N يوم."""
+    return q(
+        "SELECT * FROM products WHERE active=1 AND expiry_date IS NOT NULL "
+        "AND TRIM(expiry_date)!='' AND date(expiry_date) <= date('now', ?) "
+        "ORDER BY date(expiry_date)",
+        (f"+{int(days)} days",),
+    )
+
+
 def profit_report(period="day"):
     conn = get_conn()
     if period == "day":

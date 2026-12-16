@@ -4,6 +4,7 @@
 
 import sys
 from datetime import datetime
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -729,6 +730,8 @@ class MainWindow(QMainWindow):
                 _t.setObjectName("erpTable")
                 _t.setAlternatingRowColors(True)
                 _t.setStyleSheet("")  # التنسيقات القديمة المضمنة تتفوّق على القوالب — نزيلها
+        # تنبيهات المخزون/الصلاحية عند الفتح — نافذة صغيرة غير حاجبة
+        QTimer.singleShot(700, self._startup_alerts)
 
     def _aronium_btn(self, title, key="", accent="#3a3f48", bar="#6b7380", icon=""):
         b = QPushButton()
@@ -847,8 +850,13 @@ class MainWindow(QMainWindow):
         self.stat_inv = self._stat_card("عدد الفواتير", "0", "green")
         self.stat_stock = self._stat_card("المنتجات المباعة", "0", "purple")
         self.stat_profit = self._stat_card("الأرباح اليومية", "0", "orange")
+        # بطاقات الإحصائيات ظاهرة في أعلى نقطة البيع (كما في تصميم المستخدم)
+        stats_row = QHBoxLayout()
+        stats_row.setSpacing(8)
         for w in (self.stat_sales, self.stat_inv, self.stat_stock, self.stat_profit):
-            w.hide()
+            w.setMinimumWidth(140)
+            stats_row.addWidget(w, 1)
+        ll.insertLayout(0, stats_row)
         self.print_btn = QPushButton("طباعة")
         self.ret_btn = QPushButton("إرجاع")
         self.print_btn.hide(); self.ret_btn.hide()
@@ -902,6 +910,10 @@ class MainWindow(QMainWindow):
         root.addWidget(self.pos_split, 1)
         self.update_cust_label()
         self.rebuild_cats()
+        try:
+            self.refresh_stats()
+        except Exception:
+            pass
 
     def _stat_card(self, label, value, role=""):
         f = QFrame()
@@ -1413,6 +1425,52 @@ class MainWindow(QMainWindow):
     def clear_cart(self):
         self.cart = []
         self.refresh_cart()
+
+    def _startup_alerts(self):
+        """تنبيهات المخزون المنخفض وقرب انتهاء الصلاحية عند فتح البرنامج.
+
+        نافذة صغيرة غير حاجبة (show وليس exec) حتى لا تعطّل التشغيل التلقائي
+        أو الاختبارات — تُغلق نفسها بعد12 ثانية أو بزر «فهمت».
+        """
+        try:
+            low = db.low_stock(10)
+            exp = db.expiry_soon(30)
+            if not low and not exp:
+                return
+            lines = []
+            if low:
+                names = "، ".join(str(p["name_ar"] or p.get("sku") or "?") for p in low[:4])
+                lines.append(f"🔴 مخزون منخفض ({len(low)} منتج): {names}{'…' if len(low) > 4 else ''}")
+            if exp:
+                names = "، ".join(str(p["name_ar"] or "?") for p in exp[:4])
+                lines.append(f"🟠 قربت الصلاحية ({len(exp)} منتج): {names}{'…' if len(exp) > 4 else ''}")
+            self.statusBar().showMessage(
+                f"تنبيهات: مخزون {len(low)} · صلاحية {len(exp)} — التفاصيل في صفحة التقارير", 15000)
+            d = QDialog(self)
+            d.setWindowTitle("تنبيهات المخزون")
+            d.setModal(False)
+            v = QVBoxLayout(d)
+            t = QLabel("⚠️  تنبيهات عند فتح البرنامج")
+            t.setStyleSheet("font-weight:900;font-size:16px;color:#fbbf24;")
+            v.addWidget(t)
+            body = QLabel("\n".join(lines))
+            body.setWordWrap(True)
+            body.setStyleSheet("color:#e8edf5;font-size:14px;")
+            v.addWidget(body)
+            hint = QLabel("التفاصيل الكاملة في صفحة التقارير.")
+            hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+            v.addWidget(hint)
+            ok = QPushButton("فهمت")
+            ok.setStyleSheet(
+                "background:#059f5a;color:white;border:none;border-radius:8px;"
+                "padding:8px 26px;font-weight:800;")
+            ok.clicked.connect(d.close)
+            v.addWidget(ok, 0, Qt.AlignCenter)
+            d.resize(470, 190)
+            d.show()
+            QTimer.singleShot(12000, d.close)
+        except Exception:
+            pass
 
     def refresh_stats(self):
         n, s = db.sales_today()
@@ -2006,8 +2064,18 @@ class MainWindow(QMainWindow):
         lay.setSpacing(10)
         self.rep_title = QLabel(self.t("reports"))
         self.rep_title.setObjectName("pageTitle")
-        self.rep_title.setObjectName("pageTitle")
-        lay.addWidget(self.rep_title)
+        rep_head = QHBoxLayout()
+        rep_head.addWidget(self.rep_title)
+        rep_head.addStretch()
+        csv_btn = QPushButton("📥  تصدير CSV")
+        pdf_btn = QPushButton("📄  تصدير PDF")
+        csv_btn.setStyleSheet("background:#0268ea;color:white;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
+        pdf_btn.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
+        csv_btn.clicked.connect(self.export_reports_csv)
+        pdf_btn.clicked.connect(self.export_reports_pdf)
+        rep_head.addWidget(csv_btn)
+        rep_head.addWidget(pdf_btn)
+        lay.addLayout(rep_head)
         self.rep_summary = QLabel()
         self.rep_summary.setWordWrap(True)
         self.rep_summary.setStyleSheet("background:#32363e;border-radius:4px;padding:16px;color:#e8edf5;")
@@ -2042,6 +2110,106 @@ class MainWindow(QMainWindow):
             self.rep_low.setItem(i, 0, QTableWidgetItem(p["name_ar"]))
             self.rep_low.setItem(i, 1, QTableWidgetItem(str(p["stock"])))
             self.rep_low.setItem(i, 2, QTableWidgetItem(f"{p['price']:.2f}"))
+
+    # ------------------------------------------------------------------
+    # تصدير التقارير (CSV / PDF) — P0
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _table_matrix(t):
+        """تحويل جدول QTableWidget إلى (عناوين، صفوف) نصية."""
+        headers = []
+        for c in range(t.columnCount()):
+            it = t.horizontalHeaderItem(c)
+            headers.append(it.text() if it else "")
+        rows = []
+        for r in range(t.rowCount()):
+            rows.append([(t.item(r, c).text() if t.item(r, c) else "") for c in range(t.columnCount())])
+        return headers, rows
+
+    def _report_bundles(self):
+        """مقاطع التقرير: [(عنوان، جدول)] + ملخص نصي."""
+        return [
+            ("المبيعات حسب التصنيف", self.rep_cat),
+            ("المخزون المنخفض", self.rep_low),
+        ]
+
+    def export_reports_csv(self):
+        """حفظ تقارير الصفحة كملف CSV (UTF-8+BOM ليقرأه Excel بالعربية)."""
+        try:
+            from PySide6.QtWidgets import QFileDialog
+            import csv as csv_mod
+            default = str(Path.home() / "alasil_reports.csv")
+            path, _ = QFileDialog.getSaveFileName(
+                self, "تصدير التقارير CSV", default, "CSV (*.csv)")
+            if not path:
+                return
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv_mod.writer(f)
+                w.writerow(["ALASIL POS — تقرير", time.strftime("%Y-%m-%d %H:%M")])
+                w.writerow([])
+                summary = (self.rep_summary.text()
+                           .replace("<br>", "\n").replace("<b>", "").replace("</b>", ""))
+                w.writerow(["الملخص"])
+                for line in summary.splitlines():
+                    w.writerow([line])
+                w.writerow([])
+                for title, tbl in self._report_bundles():
+                    headers, rows = self._table_matrix(tbl)
+                    w.writerow([title])
+                    w.writerow(headers)
+                    w.writerows(rows)
+                    w.writerow([])
+            self.statusBar().showMessage(f"تم حفظ ملف CSV: {path}", 8000)
+        except Exception as e:
+            QMessageBox.warning(self, "تصدير CSV", f"تعذّر التصدير:\n{e}")
+
+    def export_reports_pdf(self):
+        """حفظ تقارير الصفحة كملف PDF (جدول منسّق)."""
+        try:
+            from PySide6.QtWidgets import QFileDialog
+            from PySide6.QtPrintSupport import QPrinter
+            from PySide6.QtGui import QTextDocument
+            default = str(Path.home() / "alasil_reports.pdf")
+            path, _ = QFileDialog.getSaveFileName(
+                self, "تصدير التقارير PDF", default, "PDF (*.pdf)")
+            if not path:
+                return
+
+            def sec_html(title, tbl):
+                headers, rows = self._table_matrix(tbl)
+                out = [f"<h3>{title}</h3>",
+                       "<table border='1' cellspacing='0' cellpadding='5' "
+                       "style='border-collapse:collapse;width:100%;font-size:12px;'>",
+                       "<tr style='background:#016fef;color:white;'>"]
+                out += [f"<th>{h}</th>" for h in headers]
+                out.append("</tr>")
+                for i, row in enumerate(rows):
+                    bg = "#f2f6ff" if i % 2 else "#ffffff"
+                    out.append(f"<tr style='background:{bg};'>")
+                    out += [f"<td>{c}</td>" for c in row]
+                    out.append("</tr>")
+                out.append("</table><br>")
+                return "".join(out)
+
+            summary = (self.rep_summary.text()
+                       .replace("<br>", "\n").replace("<b>", "<b>").replace("</b>", "</b>"))
+            html = (
+                "<div style='font-family:Arial;direction:rtl;'>"
+                f"<h2 style='color:#0c2653;'>ALASIL POS — التقارير "
+                f"<span style='font-size:12px;color:#666;'>{time.strftime('%Y-%m-%d %H:%M')}</span></h2>"
+                f"<p>{summary}</p>"
+                + "".join(sec_html(title, tbl) for title, tbl in self._report_bundles())
+                + "</div>"
+            )
+            doc = QTextDocument()
+            doc.setHtml(html)
+            pr = QPrinter(QPrinter.HighResolution)
+            pr.setOutputFormat(QPrinter.PdfFormat)
+            pr.setOutputFileName(path)
+            doc.print_(pr)
+            self.statusBar().showMessage(f"تم حفظ ملف PDF: {path}", 8000)
+        except Exception as e:
+            QMessageBox.warning(self, "تصدير PDF", f"تعذّر التصدير:\n{e}")
 
     def _settings_group(self, title, accent="#7ec8ff"):
         g = QGroupBox(title)
