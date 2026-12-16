@@ -445,6 +445,133 @@ class LoginWindow(QWidget):
         f.addRow(ok)
         return dlg.exec() == QDialog.Accepted
 
+
+class LockScreen(QDialog):
+    """شاشة قفل البرنامج — خلفية الصورة الرسمية + فتح بـPIN أو كلمة السر.
+
+    لا تُغلق الجلسة تلقائياً: الزر «إغلاق البرنامج» يحافظ على السلوك القديم.
+    """
+
+    def __init__(self, user=None, parent=None):
+        super().__init__(parent)
+        self.user = user or {}
+        self.setWindowTitle("ALASIL POS — قفل الشاشة")
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.Dialog)
+        self.setMinimumSize(960, 600)
+        self._bg = QPixmap(
+            str(Path(__file__).resolve().parent / "assets" / "lock_bg.png"))
+        root = QVBoxLayout(self)
+        root.setContentsMargins(24, 24, 24, 24)
+        root.addStretch()
+        panel = QWidget()
+        panel.setMaximumWidth(500)
+        panel.setStyleSheet(
+            "background:rgba(8,12,20,0.84);"
+            "border:1px solid rgba(255,215,0,0.45);"
+            "border-radius:18px;padding:28px;")
+        v = QVBoxLayout(panel)
+        v.setSpacing(12)
+        ic = QLabel("🔒")
+        ic.setAlignment(Qt.AlignCenter)
+        ic.setStyleSheet("font-size:44px;background:transparent;border:none;")
+        v.addWidget(ic)
+        t = QLabel("الشاشة مقفلة")
+        t.setAlignment(Qt.AlignCenter)
+        t.setStyleSheet(
+            "color:#ffd700;font-size:26px;font-weight:900;"
+            "background:transparent;border:none;")
+        v.addWidget(t)
+        s = QLabel("أدخل رمزك (PIN أو كلمة سر الموظف) لفتح القفل")
+        s.setAlignment(Qt.AlignCenter)
+        s.setStyleSheet(
+            "color:#cfd8ea;font-size:14px;background:transparent;border:none;")
+        v.addWidget(s)
+        self.pin = QLineEdit()
+        self.pin.setEchoMode(QLineEdit.Password)
+        self.pin.setPlaceholderText("••••••")
+        self.pin.setAlignment(Qt.AlignCenter)
+        self.pin.setStyleSheet(
+            "QLineEdit{background:#0d1524;"
+            "border:1px solid rgba(255,215,0,0.55);border-radius:10px;"
+            "color:#ffd700;font-size:22px;letter-spacing:6px;padding:12px;"
+            "selection-background-color:#b8860b;}")
+        self.pin.setMinimumHeight(48)
+        self.pin.returnPressed.connect(self.try_unlock)
+        v.addWidget(self.pin)
+        self.status = QLabel("")
+        self.status.setAlignment(Qt.AlignCenter)
+        self.status.setStyleSheet(
+            "color:#ff7b7b;font-size:13px;background:transparent;border:none;")
+        self.status.setMinimumHeight(18)
+        v.addWidget(self.status)
+        row = QHBoxLayout()
+        self.ok_btn = QPushButton("🔓  فتح القفل")
+        self.ok_btn.setStyleSheet(
+            "QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+            "stop:0 #ffe27a,stop:1 #d4af37);color:#1b1405;border:none;"
+            "border-radius:10px;padding:12px 26px;font-size:16px;font-weight:900;}"
+            "QPushButton:hover{background:#ffe9a3;}")
+        self.ok_btn.clicked.connect(self.try_unlock)
+        self.close_btn = QPushButton("إغلاق البرنامج")
+        self.close_btn.setStyleSheet(
+            "QPushButton{background:#232a36;color:#c9d2e0;"
+            "border:1px solid #39414f;border-radius:10px;"
+            "padding:12px 20px;font-size:14px;}"
+            "QPushButton:hover{background:#2c3546;}")
+        self.close_btn.clicked.connect(self.reject)
+        row.addWidget(self.ok_btn)
+        row.addWidget(self.close_btn)
+        v.addLayout(row)
+        hint = QLabel(
+            "لا يوجد رمز بعد؟ اطلب من المدير ضبطه، أو أغلق البرنامج "
+            "وأعد الدخول بكلمة السر.")
+        hint.setWordWrap(True)
+        hint.setAlignment(Qt.AlignCenter)
+        hint.setStyleSheet(
+            "color:#8b95a9;font-size:12px;background:transparent;border:none;")
+        v.addWidget(hint)
+        root.addWidget(panel, 0, Qt.AlignCenter)
+        root.addStretch()
+        self.pin.setFocus()
+
+    def paintEvent(self, ev):
+        p = QPainter(self)
+        try:
+            if self._bg.isNull():
+                p.fillRect(self.rect(), QColor("#0a1b3d"))
+            else:
+                cov = self._bg.scaled(
+                    self.size(), Qt.KeepAspectRatioByExpanding,
+                    Qt.SmoothTransformation)
+                p.drawPixmap((self.width() - cov.width()) // 2,
+                             (self.height() - cov.height()) // 2, cov)
+                # تعتيم خفيف خلف اللوحة لوضوح النص
+                p.fillRect(self.rect(), QColor(0, 0, 0, 70))
+        finally:
+            p.end()
+
+    def try_unlock(self):
+        code = self.pin.text().strip()
+        if not code:
+            self.status.setText("أدخل الرمز أولاً")
+            return
+        ok = False
+        try:
+            if db.authenticate_pin(code):
+                ok = True
+            elif self.user.get("username") and db.authenticate_user(
+                    self.user["username"], code):
+                ok = True
+        except Exception:
+            ok = False
+        if ok:
+            self.accept()
+            return
+        self.status.setText("رمز غير صحيح — حاول مجدداً")
+        self.pin.clear()
+        self.pin.setFocus()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
@@ -1414,8 +1541,19 @@ class MainWindow(QMainWindow):
         self._force_pay_method = None
 
     def lock_pos(self):
-        QMessageBox.information(self, "قفل", "تم قفل الصندوق. أدخل PIN من شاشة الدخول للمتابعة.")
-        self.close()
+        """قفل الشاشة: الصورة الرسمية في الخلفية + فتح بـPIN/كلمة السر.
+
+        الجلسة تبقى حيّة (السلة محفوظة) — وإغلاق البرنامج خيار صريح من الشاشة.
+        """
+        self.hide()
+        dlg = LockScreen(self.user)
+        if dlg.exec() == QDialog.Accepted:
+            self.show()
+            self.raise_()
+            self.activateWindow()
+            self.statusBar().showMessage("🔓 تم فتح القفل", 5000)
+        else:
+            self.close()
 
     def open_pos_more(self):
         m = QMenu(self)
