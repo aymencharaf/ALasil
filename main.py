@@ -6,6 +6,8 @@ import sys
 from datetime import datetime
 import time
 from pathlib import Path
+
+import wa_reminder as wa
 from urllib.parse import quote
 
 from PySide6.QtCore import Qt, QTimer, QSize, QLocale, QDate
@@ -548,7 +550,7 @@ class MainWindow(QMainWindow):
                   "products": "\U0001f3f7\ufe0f", "cats": "\U0001f5c2\ufe0f",
                   "sales": "\U0001f9fe", "reports": "\U0001f4ca",
                   "customers": "\U0001f465", "specs": "\U0001f3a8",
-                  "admin": "\U0001f6e0\ufe0f", "settings": "\u2699\ufe0f"}
+                  "admin": "\U0001f6e0\ufe0f", "settings": "\u2699\ufe0f", "reminders": "\U0001f7e2"}
 
     def _nav_icon(self, key):
         return self._NAV_ICONS.get(key, "•")
@@ -576,13 +578,13 @@ class MainWindow(QMainWindow):
             "pos": "نقطة البيع", "wholesale": "الجملة", "products": "المنتجات",
             "cats": "التصنيفات", "sales": "الفواتير", "reports": "التقارير",
             "customers": "عملاء يَدين", "specs": "اختصاصات", "admin": "الإدارة",
-            "settings": "الإعدادات",
+            "settings": "الإعدادات", "reminders": "تذكيرات الديون",
         }
         fr = {
             "pos": "Caisse", "wholesale": "Gros", "products": "Produits",
             "cats": "Catégories", "sales": "Factures", "reports": "Rapports",
             "customers": "Crédit", "specs": "Métiers", "admin": "Admin",
-            "settings": "Paramètres",
+            "settings": "Paramètres", "reminders": "Rappels dettes",
         }
         return (ar if self.lang == "ar" else fr).get(key, key)
 
@@ -618,6 +620,7 @@ class MainWindow(QMainWindow):
         self._nav_map = [
             ("pos", 0), ("wholesale", 9), ("products", 1), ("cats", 2),
             ("sales", 3), ("reports", 4), ("customers", 5), ("specs", 6), ("admin", 7), ("settings", 8),
+            ("reminders", 10),
         ]
         self.menu_btn = QToolButton()
         self.menu_btn.setText("☰  القائمة")
@@ -716,6 +719,7 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.build_settings_page())
         self.ws_page = WholesalePage(self)
         self.pages.addWidget(self.ws_page)
+        self.pages.addWidget(self.build_reminders_page())
         self.pages.currentChanged.connect(self.on_page)
 
         self.cart_panel = QWidget()
@@ -732,6 +736,8 @@ class MainWindow(QMainWindow):
                 _t.setStyleSheet("")  # التنسيقات القديمة المضمنة تتفوّق على القوالب — نزيلها
         # تنبيهات المخزون/الصلاحية عند الفتح — نافذة صغيرة غير حاجبة
         QTimer.singleShot(700, self._startup_alerts)
+        # فحص الديون المستحقة لتذكيرات واتساب (مرة واحدة يومياً — بلا تكرار)
+        QTimer.singleShot(1100, self._check_debt_reminders)
 
     def _aronium_btn(self, title, key="", accent="#3a3f48", bar="#6b7380", icon=""):
         b = QPushButton()
@@ -1216,6 +1222,13 @@ class MainWindow(QMainWindow):
             db.add_debt(self.current_customer["id"], total, f"فاتورة {inv}", sale["id"] if sale else None)
             self.current_customer = db.get_customer(self.current_customer["id"])
             self.update_cust_label()
+            try:
+                db.auto_reminder_for_credit(self.current_customer["id"], total, inv)
+                self.statusBar().showMessage(
+                    "🟢 أُنشئ تذكير واتساب لهذا الدين (موعد +7 أيام) — عدّله من صفحة «تذكيرات الديون»",
+                    10000)
+            except Exception:
+                pass
         self.last_invoice = inv
         QMessageBox.information(self, self.t("success"), f"{self.t('invoice')}: {inv}\n{self.t('change')}: {money(change, self.lang)}")
         sale, items = db.get_sale_by_invoice(inv)
@@ -2211,6 +2224,404 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.warning(self, "تصدير PDF", f"تعذّر التصدير:\n{e}")
 
+    # ==================================================================
+    # صفحة تذكيرات الديون عبر WhatsApp (لوحة تحكم المدير)
+    # ==================================================================
+    def build_reminders_page(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
+        head = QHBoxLayout()
+        title = QLabel("تذكيرات الديون")
+        title.setObjectName("pageTitle")
+        head.addWidget(title)
+        head.addStretch()
+        add_btn = QPushButton("➕  دين جديد + تذكير")
+        add_btn.setStyleSheet(
+            "background:#0268ea;color:white;border:none;border-radius:10px;"
+            "padding:8px 16px;font-weight:700;")
+        add_btn.clicked.connect(self.add_reminder_dialog)
+        ref_btn = QPushButton("🔄  تحديث")
+        ref_btn.setStyleSheet(
+            "background:#22304a;color:#dbe7fb;border:1px solid #14233f;"
+            "border-radius:10px;padding:8px 16px;font-weight:700;")
+        ref_btn.clicked.connect(self.reload_reminders)
+        head.addWidget(add_btn)
+        head.addWidget(ref_btn)
+        lay.addLayout(head)
+        sub = QLabel(
+            "التذكير يفتح محادثة واتساب بالرسالة الجاهزة — الإرسال النهائي بيد المدير "
+            "داخل واتساب (لا إرسال تلقائي).")
+        sub.setStyleSheet("color:#8b95a9;font-size:13px;")
+        lay.addWidget(sub)
+        self.rem_summary = QLabel("")
+        self.rem_summary.setStyleSheet(
+            "background:#171c26;border:1px solid rgba(255,255,255,0.08);"
+            "border-radius:8px;padding:8px 12px;color:#e8edf5;font-weight:700;")
+        lay.addWidget(self.rem_summary)
+        self.rem_table = QTableWidget(0, 9)
+        self.rem_table.setHorizontalHeaderLabels(
+            ["العميل", "الهاتف", "المتبقي", "الاستحقاق", "موعد التذكير",
+             "الحالة", "🟢 واتساب", "تأجيل", "إيقاف"])
+        rh = self.rem_table.horizontalHeader()
+        rh.setSectionResizeMode(QHeaderView.ResizeToContents)
+        rh.setSectionResizeMode(0, QHeaderView.Stretch)
+        self.rem_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.rem_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.rem_table.itemSelectionChanged.connect(self.load_reminder_log)
+        lay.addWidget(self.rem_table, 3)
+        lay.addWidget(QLabel("📋 سجل التذكيرات السابقة (للتذكير المحدد)"))
+        self.rem_log_table = QTableWidget(0, 3)
+        self.rem_log_table.setHorizontalHeaderLabels(["التاريخ", "الإجراء", "التفاصيل"])
+        self.rem_log_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.rem_log_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        lay.addWidget(self.rem_log_table, 1)
+        self._rem_ids = {}
+        self.reload_reminders()
+        return w
+
+    def reload_reminders(self):
+        if not hasattr(self, "rem_table"):
+            return
+        rows = db.list_debt_reminders()
+        today = datetime.now().strftime("%Y-%m-%d")
+        self._rem_ids = {}
+        self.rem_table.setRowCount(len(rows))
+        due_n = over_n = 0
+        total = 0.0
+
+        def cell(txt, color=None):
+            it = QTableWidgetItem(str(txt))
+            if color:
+                it.setForeground(QColor(color))
+            return it
+
+        for i, r in enumerate(rows):
+            rid = int(r["id"])
+            self._rem_ids[i] = rid
+            rem = float(r["remaining"] or 0)
+            enabled = int(r.get("enabled") or 0)
+            due = str(r["due_date"] or "")
+            rd = str(r["remind_date"] or "")
+            st = str(r.get("status") or "")
+            opted = int(r.get("opt_out") or 0)
+            overdue = bool(enabled) and rem > 0.009 and due < today
+            due_now = bool(enabled) and rem > 0.009 and rd <= today
+            if rem > 0.009:
+                total += rem
+                if overdue:
+                    over_n += 1
+                elif due_now:
+                    due_n += 1
+            self.rem_table.setItem(i, 0, cell(r.get("cust_name") or ""))
+            self.rem_table.setItem(i, 1, cell(r.get("cust_phone") or "—"))
+            self.rem_table.setItem(
+                i, 2, cell(f"{rem:,.2f}",
+                           "#f87171" if overdue else ("#fbbf24" if due_now else "#e8edf5")))
+            self.rem_table.setItem(
+                i, 3, cell(due + ("  ⏰" if overdue else ""),
+                           "#f87171" if overdue else None))
+            self.rem_table.setItem(
+                i, 4, cell(rd + ("  📌" if due_now and not overdue else ""),
+                           "#fbbf24" if due_now else None))
+            if rem <= 0.009:
+                s_txt, s_col = "✅ مسدد", "#34d399"
+            elif not enabled:
+                s_txt, s_col = ("⛔ لا رسائل (رغبة العميل)" if opted else "⏸ موقوف"), "#94a3b8"
+            elif st == "sent":
+                s_txt, s_col = "🟢 أُرسلت", "#34d399"
+            elif st == "postponed":
+                s_txt, s_col = "🗓 مؤجل", "#60a5fa"
+            elif overdue:
+                s_txt, s_col = "⏰ متأخر", "#f87171"
+            elif due_now:
+                s_txt, s_col = "📌 حان الموعد", "#fbbf24"
+            elif st == "notified":
+                s_txt, s_col = "🔔 مُشعَر", "#a78bfa"
+            else:
+                s_txt, s_col = "مجدول", "#94a3b8"
+            self.rem_table.setItem(i, 5, cell(s_txt, s_col))
+
+            wa_btn = QPushButton("🟢  واتساب")
+            wa_btn.setStyleSheet(
+                "background:#25d366;color:white;border:none;border-radius:8px;"
+                "padding:6px 10px;font-weight:800;")
+            wa_btn.setEnabled(bool(enabled) and rem > 0.009)
+            wa_btn.clicked.connect(lambda _=False, x=rid: self.send_reminder_wa(x))
+            self.rem_table.setCellWidget(i, 6, wa_btn)
+
+            post_btn = QPushButton("🗓 تأجيل")
+            post_btn.setStyleSheet(
+                "background:#f59e0b;color:#1f2328;border:none;border-radius:8px;"
+                "padding:6px 10px;font-weight:800;")
+            post_btn.setEnabled(bool(enabled) and rem > 0.009)
+            post_btn.clicked.connect(lambda _=False, x=rid: self.postpone_reminder(x))
+            self.rem_table.setCellWidget(i, 7, post_btn)
+
+            stop_btn = QPushButton("⛔ إيقاف")
+            stop_btn.setStyleSheet(
+                "background:#dc2626;color:white;border:none;border-radius:8px;"
+                "padding:6px 10px;font-weight:800;")
+            stop_btn.setEnabled(bool(enabled))
+            stop_btn.clicked.connect(lambda _=False, x=rid: self.stop_reminder(x))
+            self.rem_table.setCellWidget(i, 8, stop_btn)
+
+        self.rem_summary.setText(
+            f"⏰ متأخرة: {over_n}    ·    📌 حان موعد التذكير: {due_n}    ·    "
+            f"💰 إجمالي المتبقي: {total:,.2f} د.ج    ·    عدد التذكيرات: {len(rows)}")
+        if self.rem_table.currentRow() >= 0:
+            self.load_reminder_log()
+
+    def load_reminder_log(self):
+        row = self.rem_table.currentRow()
+        rid = self._rem_ids.get(row)
+        if not rid:
+            self.rem_log_table.setRowCount(0)
+            return
+        logs = db.get_reminder_log(rid)
+        names = {
+            "created": "إنشاء تذكير", "auto_credit": "بيع آجل (تلقائي)",
+            "notified": "إشعار المدير", "sent": "إرسال مؤكد",
+            "opened": "فتح المحادثة", "postponed": "تأجيل",
+            "stopped": "إيقاف", "paid_auto": "تسديد كامل",
+        }
+        self.rem_log_table.setRowCount(len(logs))
+        for i, lg in enumerate(logs):
+            self.rem_log_table.setItem(i, 0, QTableWidgetItem(str(lg["created_at"] or "")))
+            self.rem_log_table.setItem(
+                i, 1, QTableWidgetItem(names.get(lg["action"], lg["action"])))
+            self.rem_log_table.setItem(i, 2, QTableWidgetItem(str(lg["detail"] or "")))
+
+    def add_reminder_dialog(self):
+        """تسجيل دين جديد + تذكير: الاسم/الهاتف/المبلغ تلقائياً + تاريخا استحقاق وتذكير."""
+        customers = db.list_customers("")
+        debtors = [c for c in customers if float(c.get("debt") or 0) > 0]
+        pool = debtors or customers
+        if not pool:
+            QMessageBox.warning(self, "تذكيرات الديون",
+                                "لا يوجد عملاء بعد — أنشئ بطاقة عميل أولاً.")
+            return
+        d = QDialog(self)
+        d.setWindowTitle("دين جديد + تذكير واتساب")
+        d.resize(470, 360)
+        f = QFormLayout(d)
+        combo = QComboBox()
+        for c in pool:
+            ph = c.get("phone") or "بدون هاتف"
+            combo.addItem(f"{c.get('name')} — {ph}", c)
+        f.addRow("العميل:", combo)
+        phone_lbl = QLabel("")
+        phone_lbl.setStyleSheet("color:#7ec8ff;font-weight:700;")
+        f.addRow("الهاتف (تلقائي):", phone_lbl)
+        amount = QDoubleSpinBox()
+        amount.setRange(0, 1e12)
+        amount.setDecimals(2)
+        amount.setSuffix(" د.ج")
+        f.addRow("المبلغ:", amount)
+        due = QDateEdit()
+        due.setCalendarPopup(True)
+        due.setDisplayFormat("yyyy-MM-dd")
+        due.setDate(QDate.currentDate().addDays(7))
+        f.addRow("تاريخ الاستحقاق:", due)
+        remind = QDateEdit()
+        remind.setCalendarPopup(True)
+        remind.setDisplayFormat("yyyy-MM-dd")
+        remind.setDate(due.date())
+        f.addRow("موعد التذكير (قابل للتعديل):", remind)
+        wa_box = QCheckBox("تفعيل التذكير عبر WhatsApp ✅")
+        wa_box.setChecked(True)
+        f.addRow("", wa_box)
+        new_debt_box = QCheckBox("تسجيل المبلغ كدين جديد في حساب العميل")
+        new_debt_box.setChecked(False)
+        f.addRow("", new_debt_box)
+        hint = QLabel("يُحترم رغبة العميل: إن كان موقوفاً عن التلقي يُنشأ التذكير موقوفاً.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+        f.addRow(hint)
+
+        def sync():
+            c = combo.currentData() or {}
+            phone_lbl.setText(str(c.get("phone") or "— (لا يوجد رقم)"))
+            amount.setValue(float(c.get("debt") or 0))
+
+        combo.currentIndexChanged.connect(sync)
+        sync()
+        btns = QHBoxLayout()
+        btns.addStretch()
+        ok = QPushButton("حفظ التذكير")
+        ok.setStyleSheet(
+            "background:#25d366;color:white;border:none;border-radius:10px;"
+            "padding:10px 24px;font-weight:800;")
+        cancel = QPushButton("إلغاء")
+        cancel.clicked.connect(d.reject)
+        btns.addWidget(ok)
+        btns.addWidget(cancel)
+        f.addRow(btns)
+
+        def save():
+            c = combo.currentData() or {}
+            cid = int(c["id"])
+            amt = float(amount.value())
+            if amt <= 0 and not new_debt_box.isChecked():
+                QMessageBox.warning(d, "تذكيرات", "أدخل مبلغاً أكبر من صفر.")
+                return
+            try:
+                if new_debt_box.isChecked() and amt > 0:
+                    db.add_debt(cid, amt, "دين يدوي (صفحة تذكيرات)")
+                if wa_box.isChecked():
+                    db.add_debt_reminder(
+                        cid, amt, due.date().toString("yyyy-MM-dd"),
+                        remind_date=remind.date().toString("yyyy-MM-dd"),
+                        note="تسجيل يدوي")
+            except Exception as e:
+                QMessageBox.warning(d, "تذكيرات", f"تعذّر الحفظ:\n{e}")
+                return
+            d.accept()
+            self.reload_reminders()
+            self.statusBar().showMessage("🟢 حُفظ التذكير", 5000)
+
+        ok.clicked.connect(save)
+        d.exec()
+
+    def send_reminder_wa(self, rid):
+        """فتح محادثة واتساب بالرسالة الجاهزة — ثم سؤال المدير هل أرسلها فعلاً."""
+        rem = db.get_debt_reminder(rid)
+        if not rem:
+            return
+        remaining = float(rem["remaining"] or 0)
+        if remaining <= 0.009:
+            db.settle_paid_reminders()
+            self.reload_reminders()
+            QMessageBox.information(self, "تذكيرات الديون",
+                                    "الدين مسدد بالكامل — أُوقف التذكير تلقائياً.")
+            return
+        phone = rem.get("cust_phone") or ""
+        if not wa.valid_phone(phone):
+            QMessageBox.warning(
+                self, "رقم غير صالح",
+                f"رقم هاتف العميل لا يمكن تحويله إلى صيغة +213:\n{phone!r}\n"
+                "صحّح الرقم من بطاقة العميل ثم أعد المحاولة.")
+            return
+        store = db.get_setting("store_name") or "ALASIL POS"
+        msg = wa.reminder_message(
+            rem.get("cust_name") or "", remaining, rem.get("due_date") or "", store)
+        link = wa.wa_link(phone, msg)
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl(link))
+        r = QMessageBox.question(
+            self, "تأكيد الإرسال",
+            "تم فتح محادثة واتساب بالرسالة الجاهزة.\n\n"
+            "هل أرسلت الرسالة فعلاً للعميل؟\n"
+            "(نعم = نُسجّل «أُرسلت» — التطبيق لا يرسل أي رسالة بنفسه)",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if r == QMessageBox.Yes:
+            db.mark_reminder_sent(rid)
+        else:
+            db.log_reminder_opened(rid)
+        self.reload_reminders()
+
+    def postpone_reminder(self, rid):
+        rem = db.get_debt_reminder(rid)
+        if not rem:
+            return
+        d = QDialog(self)
+        d.setWindowTitle("تأجيل التذكير")
+        v = QVBoxLayout(d)
+        info = QLabel(
+            f"العميل: {rem.get('cust_name')}\n"
+            f"الموعد الحالي: {rem.get('remind_date')} — الاستحقاق: {rem.get('due_date')}")
+        info.setStyleSheet("color:#e8edf5;")
+        v.addWidget(info)
+        v.addWidget(QLabel("موعد التذكير الجديد:"))
+        ed = QDateEdit()
+        ed.setCalendarPopup(True)
+        ed.setDisplayFormat("yyyy-MM-dd")
+        ed.setDate(QDate.currentDate().addDays(3))
+        v.addWidget(ed)
+        row = QHBoxLayout()
+        row.addStretch()
+        ok = QPushButton("🗓  تأجيل")
+        ok.setStyleSheet(
+            "background:#f59e0b;color:#1f2328;border:none;border-radius:8px;"
+            "padding:9px 22px;font-weight:800;")
+        cancel = QPushButton("إلغاء")
+        cancel.clicked.connect(d.reject)
+        row.addWidget(ok)
+        row.addWidget(cancel)
+        v.addLayout(row)
+
+        def go():
+            db.postpone_debt_reminder(rid, ed.date().toString("yyyy-MM-dd"))
+            d.accept()
+            self.reload_reminders()
+            self.statusBar().showMessage("🗓 أُجّل التذكير", 5000)
+
+        ok.clicked.connect(go)
+        d.exec()
+
+    def stop_reminder(self, rid):
+        r = QMessageBox.question(
+            self, "إيقاف التذكير",
+            "إيقاف التذكير لهذا العميل نهائياً؟\n"
+            "(لن يُنشأ أي تذكير واتساب مستقبلاً له — رغبة العميل محفوظة)",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if r == QMessageBox.Yes:
+            db.stop_debt_reminder(rid, opt_out=True)
+            self.reload_reminders()
+            self.statusBar().showMessage("⛔ أُوقف التذكير", 5000)
+
+    def _check_debt_reminders(self):
+        """فحص الديون المستحقة عند التشغيل — إشعار مرة واحدة يومياً (بلا تكرار)."""
+        if getattr(self, "_suppress_rem_check", False):
+            return
+        try:
+            db.settle_paid_reminders()
+            due = db.due_debt_reminders()
+            if not due:
+                return
+            db.mark_reminders_notified([int(r["id"]) for r in due])
+            today = datetime.now().strftime("%Y-%m-%d")
+            lines = []
+            for r in due[:6]:
+                rem = float(r["remaining"] or 0)
+                late = str(r["due_date"] or "") < today
+                mark = "⏰ متأخر" if late else "📌 حان الموعد"
+                lines.append(
+                    f"{mark} | {r.get('cust_name')} — {rem:,.2f} د.ج "
+                    f"— استحقاق {r.get('due_date')}")
+            more = f"\n… و{len(due) - 6} تذكيرات أخرى" if len(due) > 6 else ""
+            self.statusBar().showMessage(
+                f"🟢 {len(due)} تذكير دين حان موعده — صفحة «تذكيرات الديون»", 20000)
+            dlg = QDialog(self)
+            dlg.setWindowTitle("تذكيرات الديون المستحقة")
+            dlg.setModal(False)
+            v = QVBoxLayout(dlg)
+            t = QLabel("🟢  ديون حان موعد تذكيرها اليوم")
+            t.setStyleSheet("font-weight:900;font-size:16px;color:#25d366;")
+            v.addWidget(t)
+            body = QLabel("\n".join(lines) + more)
+            body.setWordWrap(True)
+            body.setStyleSheet("color:#e8edf5;font-size:14px;")
+            v.addWidget(body)
+            hint = QLabel(
+                "افتح صفحة «تذكيرات الديون» للإرسال عبر واتساب أو التأجيل.\n"
+                "يُمنع تكرار هذا الإشعار لنفس التذكير خلال اليوم.")
+            hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+            v.addWidget(hint)
+            ok = QPushButton("فهمت")
+            ok.setStyleSheet(
+                "background:#25d366;color:white;border:none;border-radius:8px;"
+                "padding:8px 26px;font-weight:800;")
+            ok.clicked.connect(dlg.close)
+            v.addWidget(ok, 0, Qt.AlignCenter)
+            dlg.resize(500, 230)
+            dlg.show()
+            QTimer.singleShot(15000, dlg.close)
+        except Exception:
+            pass
+
     def _settings_group(self, title, accent="#7ec8ff"):
         g = QGroupBox(title)
         g.setStyleSheet(
@@ -2846,6 +3257,11 @@ class MainWindow(QMainWindow):
         def go():
             db.pay_debt(cid, sp.value())
             dlg.accept()
+            try:
+                db.settle_paid_reminders()
+                self.reload_reminders()
+            except Exception:
+                pass
             self.reload_customers()
             if self.current_customer and self.current_customer["id"] == cid:
                 self.current_customer = db.get_customer(cid)

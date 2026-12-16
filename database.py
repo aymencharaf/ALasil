@@ -231,6 +231,32 @@ def init_db():
         cur.execute("ALTER TABLE sales ADD COLUMN channel TEXT DEFAULT 'retail'")
     if "customer_id" not in scols:
         cur.execute("ALTER TABLE sales ADD COLUMN customer_id INTEGER")
+    # ---- تذكيرات الديون عبر WhatsApp (ترحيل آمن: جداول جديدة فقط) ----
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS debt_reminders (
+            id INTEGER PRIMARY KEY,
+            customer_id INTEGER NOT NULL,
+            amount REAL NOT NULL DEFAULT 0,
+            due_date TEXT NOT NULL,
+            remind_date TEXT NOT NULL,
+            enabled INTEGER DEFAULT 1,
+            opt_out INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending',
+            last_notify_date TEXT DEFAULT '',
+            last_sent_at TEXT,
+            note TEXT DEFAULT '',
+            created_at TEXT
+        )"""
+    )
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS debt_reminder_log (
+            id INTEGER PRIMARY KEY,
+            reminder_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            detail TEXT DEFAULT '',
+            created_at TEXT
+        )"""
+    )
     ccols = [r[1] for r in cur.execute("PRAGMA table_info(categories)").fetchall()]
     if "emoji" not in ccols:
         cur.execute("ALTER TABLE categories ADD COLUMN emoji TEXT DEFAULT ''")
@@ -1423,6 +1449,185 @@ def pay_debt(customer_id, amount, note="تسديد"):
         _cash_on_conn(conn, "in", abs(amount), f"تسديد عميل #{customer_id} {note}", 1)
         conn.commit()
         conn.close()
+
+
+# ==========================================================================
+# تذكيرات الديون عبر WhatsApp (إضافات جديدة — لا تعدّل جداول العملاء/الديون)
+# ==========================================================================
+def _now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def log_debt_reminder(rid, action, detail=""):
+    q(
+        "INSERT INTO debt_reminder_log (reminder_id, action, detail, created_at) VALUES (?,?,?,?)",
+        (int(rid), action, detail or "", _now()),
+        commit=True,
+    )
+
+
+def add_debt_reminder(customer_id, amount, due_date, remind_date=None, note="", enabled=1):
+    """إنشاء تذكير دين جديد (لا يمسّ جدول العملاء — قراءة فقط لبيانات العميل)."""
+    row = q("SELECT id, phone FROM customers WHERE id=?", (int(customer_id),), one=True)
+    if not row:
+        raise ValueError("عميل غير موجود")
+    # رغبة العميل في عدم التلقي تُحترم دائماً: opt_out يمنع إعادة الإنشاء مفعّلاً
+    opted_out = q(
+        "SELECT 1 AS x FROM debt_reminders WHERE customer_id=? AND opt_out=1 LIMIT 1",
+        (int(customer_id),),
+        one=True,
+    )
+    if opted_out:
+        enabled = 0
+    remind = remind_date or due_date
+    rid = q(
+        """INSERT INTO debt_reminders
+           (customer_id, amount, due_date, remind_date, enabled, opt_out, status, note, created_at)
+           VALUES (?,?,?,?,?,0,'pending',?,?)""",
+        (int(customer_id), float(amount or 0), str(due_date), str(remind),
+         1 if enabled else 0, note or "", _now()),
+        commit=True,
+    )
+    new_id = rid if isinstance(rid, int) else int(rid or 0)
+    log_debt_reminder(new_id, "created", f"مبلغ={amount} استحقاق={due_date} تذكير={remind}")
+    return new_id
+
+
+def auto_reminder_for_credit(customer_id, amount, invoice_no=""):
+    """تذكير تلقائي عند تسجيل بيع آجل: موعد +7 أيام، قابل للتعديل، يحترم opt_out."""
+    from datetime import timedelta
+    due = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
+    return add_debt_reminder(
+        customer_id, amount, due, remind_date=due,
+        note=f"بيع آجل {invoice_no}".strip(), enabled=1,
+    )
+
+
+def list_debt_reminders():
+    """كل التذكيرات مع اسم العميل وهاتفه ورصيد دينه الحالي (مباشر)."""
+    return q(
+        """SELECT r.*, c.name AS cust_name, c.phone AS cust_phone,
+                  COALESCE(c.debt,0) AS remaining, c.code AS cust_code
+           FROM debt_reminders r
+           JOIN customers c ON c.id = r.customer_id
+           ORDER BY date(r.remind_date) ASC, r.id DESC""",
+    )
+
+
+def get_debt_reminder(rid):
+    return q(
+        """SELECT r.*, c.name AS cust_name, c.phone AS cust_phone,
+                  COALESCE(c.debt,0) AS remaining
+           FROM debt_reminders r JOIN customers c ON c.id=r.customer_id
+           WHERE r.id=?""",
+        (int(rid),),
+        one=True,
+    )
+
+
+def due_debt_reminders():
+    """التي حان موعد تذكيرها ولم تُسدَّد ولم تُوقف ولم تُشعَر بها اليوم."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    return q(
+        """SELECT r.*, c.name AS cust_name, c.phone AS cust_phone,
+                  COALESCE(c.debt,0) AS remaining
+           FROM debt_reminders r JOIN customers c ON c.id=r.customer_id
+           WHERE r.enabled=1 AND r.opt_out=0
+             AND date(r.remind_date) <= date('now','localtime')
+             AND COALESCE(c.debt,0) > 0.009
+             AND r.last_notify_date != ?
+           ORDER BY date(r.remind_date)""",
+        (today,),
+    )
+
+
+def mark_reminders_notified(rids):
+    """منع تكرار الإشعار: يُسجَّل تاريخ اليوم لكل تذكير مُشعَر به."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    conn = get_conn()
+    for rid in rids:
+        conn.execute(
+            "UPDATE debt_reminders SET last_notify_date=?, "
+            "status=CASE WHEN status='pending' THEN 'notified' ELSE status END WHERE id=?",
+            (today, int(rid)),
+        )
+        conn.execute(
+            "INSERT INTO debt_reminder_log (reminder_id, action, detail, created_at) VALUES (?,?,?,?)",
+            (int(rid), "notified", "إشعار المدير عند تشغيل البرنامج", _now()),
+        )
+    conn.commit()
+    conn.close()
+
+
+def settle_paid_reminders():
+    """إيقاف التذكيرات تلقائياً عند تسديد الدين بالكامل (تسجيل مرة واحدة)."""
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT r.id FROM debt_reminders r JOIN customers c ON c.id=r.customer_id
+           WHERE r.enabled=1 AND COALESCE(c.debt,0) <= 0.009"""
+    ).fetchall()
+    n = 0
+    for row in rows:
+        rid = int(row[0] if not hasattr(row, "keys") else row["id"])
+        cur = conn.execute(
+            "UPDATE debt_reminders SET enabled=0, status='paid' WHERE id=? AND status!='paid'",
+            (rid,),
+        )
+        if cur.rowcount:
+            conn.execute(
+                "INSERT INTO debt_reminder_log (reminder_id, action, detail, created_at) VALUES (?,?,?,?)",
+                (rid, "paid_auto", "سُدِّد الدين بالكامل — أُوقف التذكير", _now()),
+            )
+            n += 1
+    conn.commit()
+    conn.close()
+    return n
+
+
+def postpone_debt_reminder(rid, new_date):
+    conn = get_conn()
+    conn.execute(
+        "UPDATE debt_reminders SET remind_date=?, status='postponed' WHERE id=?",
+        (str(new_date), int(rid)),
+    )
+    conn.commit()
+    conn.close()
+    log_debt_reminder(rid, "postponed", f"موعد جديد={new_date}")
+
+
+def stop_debt_reminder(rid, opt_out=True):
+    """إيقاف التذكير (opt_out=1 يحترم رغبة العميل ويمنع أي تذكير مستقبلي)."""
+    conn = get_conn()
+    conn.execute(
+        "UPDATE debt_reminders SET enabled=0, opt_out=?, status='stopped' WHERE id=?",
+        (1 if opt_out else 0, int(rid)),
+    )
+    conn.commit()
+    conn.close()
+    log_debt_reminder(rid, "stopped", "إيقاف التذكير" + (" — لا رسائل مستقبلية" if opt_out else ""))
+
+
+def mark_reminder_sent(rid):
+    """تأكيد المدير أنه أرسل الرسالة فعلاً داخل واتساب (لا ادعاء قبل التأكيد)."""
+    conn = get_conn()
+    conn.execute(
+        "UPDATE debt_reminders SET status='sent', last_sent_at=?, enabled=0 WHERE id=?",
+        (_now(), int(rid)),
+    )
+    conn.commit()
+    conn.close()
+    log_debt_reminder(rid, "sent", "أكّد المدير الإرسال داخل واتساب")
+
+
+def log_reminder_opened(rid):
+    log_debt_reminder(rid, "opened", "فُتحت المحادثة دون تأكيد الإرسال")
+
+
+def get_reminder_log(rid):
+    return q(
+        "SELECT * FROM debt_reminder_log WHERE reminder_id=? ORDER BY id DESC LIMIT 60",
+        (int(rid),),
+    )
 
 
 def customer_ledger(cid):
