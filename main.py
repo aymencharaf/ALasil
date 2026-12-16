@@ -1415,8 +1415,12 @@ class MainWindow(QMainWindow):
         add = QPushButton("+  " + self.t("add_product"))
         add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_product())
+        lbls = QPushButton("🏷  " + self.t("labels"))
+        lbls.setStyleSheet("background:#0d9488;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        lbls.clicked.connect(self.open_labels_dialog)
         top.addWidget(title)
         top.addStretch()
+        top.addWidget(lbls)
         top.addWidget(add)
         lay.addLayout(top)
         self.prod_table = QTableWidget(0, 12)
@@ -1445,6 +1449,21 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.prod_totals)
         self.reload_products_table()
         return w
+
+    def open_labels_dialog(self):
+        """فتح نافذة طباعة ملصقات الباركود (50×20مم) للمنتج المحدد أو للكل."""
+        import database as db
+        from barcode_label import open_label_dialog
+        products = db.fetch_products()
+        if not products:
+            return
+        sel = None
+        row = self.prod_table.currentRow()
+        if row >= 0:
+            it = self.prod_table.item(row, 1)  # عمود الباركود
+            if it and it.text().strip():
+                sel = it.text().strip()
+        open_label_dialog(self, products, selected_barcode=sel)
 
     def reload_products_table(self):
         rows = db.all_products()
