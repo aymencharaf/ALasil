@@ -365,7 +365,7 @@ class LoginWindow(QWidget):
         self.err.setStyleSheet("color:#fca5a5;font-size:15px;")
         btn = QPushButton("دخول")
         btn.setMinimumHeight(48)
-        btn.setStyleSheet("background:#2ea44f;color:white;border:none;border-radius:8px;font-size:18px;font-weight:800;")
+        btn.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:8px;font-size:18px;font-weight:800;")
         btn.clicked.connect(self.try_login)
         self.pass_ed.returnPressed.connect(self.try_login)
         self.user_ed.returnPressed.connect(self.pass_ed.setFocus)
@@ -820,13 +820,19 @@ class MainWindow(QMainWindow):
         self.v_tot.setMinimumHeight(64)
         glow = QGraphicsDropShadowEffect(self.v_tot)
         glow.setBlurRadius(28)
-        glow.setColor(QColor(57, 255, 20, 220))
+        glow.setColor(QColor(1, 111, 239, 220))
         glow.setOffset(0, 0)
         self.v_tot.setGraphicsEffect(glow)
         tot_row.addWidget(self.l_tot)
         tot_row.addStretch()
         tot_row.addWidget(self.v_tot)
-        sl.addLayout(tot_row)
+        total_bar = QFrame()
+        total_bar.setObjectName("totalBar")
+        total_bar.setStyleSheet("background:#016fef;border-radius:10px;")
+        tbar_lay = QHBoxLayout(total_bar)
+        tbar_lay.setContentsMargins(12, 4, 12, 4)
+        tbar_lay.addLayout(tot_row)
+        sl.addWidget(total_bar)
         ll.addWidget(self.sum_box)
 
         # hidden catalog used by F3
@@ -837,10 +843,10 @@ class MainWindow(QMainWindow):
         self.prod_scroll = QScrollArea()
         self.prod_scroll.setWidgetResizable(True)
         self.prod_scroll.setWidget(self.grid_host)
-        self.stat_sales = self._stat_card("مبيعات اليوم", "0")
-        self.stat_inv = self._stat_card("عدد الفواتير", "0")
-        self.stat_stock = self._stat_card("المنتجات المباعة", "0")
-        self.stat_profit = self._stat_card("الأرباح اليومية", "0")
+        self.stat_sales = self._stat_card("مبيعات اليوم", "0", "blue")
+        self.stat_inv = self._stat_card("عدد الفواتير", "0", "green")
+        self.stat_stock = self._stat_card("المنتجات المباعة", "0", "purple")
+        self.stat_profit = self._stat_card("الأرباح اليومية", "0", "orange")
         for w in (self.stat_sales, self.stat_inv, self.stat_stock, self.stat_profit):
             w.hide()
         self.print_btn = QPushButton("طباعة")
@@ -852,7 +858,7 @@ class MainWindow(QMainWindow):
         right = QWidget()
         right.setObjectName("posKeys")
         right.setMinimumWidth(200)
-        right.setStyleSheet("background:#2a2e35;")
+        right.setStyleSheet("background:#0e2854;")
         rg = QGridLayout(right)
         rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
@@ -867,7 +873,7 @@ class MainWindow(QMainWindow):
         tile(0, 1, "بحث", "F3", self.focus_pos_search, "🔍", "#5dade2")
         tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#5dade2")
         tile(0, 3, "بيع جديد", "F8", self.clear_cart, "＋", "#5dade2")
-        tile(1, 0, "نقداً", "F12", lambda: self.do_pay_method("cash"), "💵", "#2ea44f")
+        tile(1, 0, "نقداً", "F12", lambda: self.do_pay_method("cash"), "💵", "#059f5a")
         tile(1, 1, "بطاقة", "", lambda: self.do_pay_method("card"), "💳", "#3b82f6")
         tile(1, 2, "خصم بطاقة", "", lambda: self.do_pay_method("card"), "🏧", "#3b82f6")
         tile(2, 0, "شيك", "", lambda: self.do_pay_method("mixed"), "📄", "#94a3b8")
@@ -877,7 +883,7 @@ class MainWindow(QMainWindow):
         tile(3, 2, "درج النقود", "", lambda: QMessageBox.information(self, "ALASIL", "تم إرسال أمر فتح درج النقود"), "🖨", "#94a3b8", "#3a3f48", 1, 2)
         self.hold_btn = tile(4, 0, "حفظ", "F9", self.do_hold, "💾", "#94a3b8")
         self.ret_btn = tile(4, 1, "إرجاع", "", self.do_return, "↩", "#f59e0b")
-        self.pay_btn = tile(4, 2, "دفع", "F10", self.do_pay, "✓", "#ffffff", "#2ea44f", 1, 2)
+        self.pay_btn = tile(4, 2, "دفع", "F10", self.do_pay, "✓", "#ffffff", "#059f5a", 1, 2)
         tile(5, 0, "قفل", "", self.lock_pos, "🔒", "#94a3b8")
         tile(5, 1, "تعليق", "F7", self.do_hold, "⏸", "#94a3b8")
         self.clr_btn = tile(5, 2, "إلغاء", "", self.clear_cart, "🗑", "#ffffff", "#c0392b")
@@ -897,13 +903,17 @@ class MainWindow(QMainWindow):
         self.update_cust_label()
         self.rebuild_cats()
 
-    def _stat_card(self, label, value):
+    def _stat_card(self, label, value, role=""):
         f = QFrame()
         f.setObjectName("statCard")
+        if role:
+            f.setProperty("role", role)
         l = QVBoxLayout(f)
         l.setContentsMargins(14, 10, 14, 10)
         v = QLabel(value)
         v.setObjectName("statVal")
+        if role:
+            v.setProperty("role", role)
         lb = QLabel(label)
         lb.setObjectName("statLbl")
         l.addWidget(v)
@@ -925,9 +935,9 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#2ea44f;color:white;border:1px solid #1f2328;border-radius:4px;padding:8px 12px;font-weight:800;"
+                "background:#0267e5;color:white;border:1px solid #14233f;border-radius:6px;padding:8px 12px;font-weight:800;"
                 if on else
-                "background:#3d434c;color:#e8edf5;border:1px solid #1f2328;border-radius:4px;padding:8px 12px;font-weight:800;"
+                "background:#22304a;color:#dbe7fb;border:1px solid #14233f;border-radius:6px;padding:8px 12px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"]: self.set_cat(i))
             self.cat_row.addWidget(b)
@@ -936,6 +946,7 @@ class MainWindow(QMainWindow):
     def set_cat(self, i):
         self.cat_id = i
         self.rebuild_cats()
+        self._sync_cat_box()
         self.refresh_products()
 
     def refresh_products(self):
@@ -1106,7 +1117,7 @@ class MainWindow(QMainWindow):
         st = QLabel("")
         st.setWordWrap(True)
         usb_btn = QPushButton("ربط الهاتف عبر USB (ADB)")
-        usb_btn.setStyleSheet("background:#0d3480;color:white;border:none;border-radius:10px;padding:10px;font-weight:800;")
+        usb_btn.setStyleSheet("background:#016fef;color:white;border:none;border-radius:10px;padding:10px;font-weight:800;")
 
         def do_adb():
             ok, msg = scanner_server.adb_reverse()
@@ -1303,6 +1314,14 @@ class MainWindow(QMainWindow):
         self._cat_box = row
         for c in db.fetch_categories():
             b = QPushButton(c["name_ar"])
+            b.setProperty("cat_id", c["id"])
+            b.setCursor(Qt.PointingHandCursor)
+            on = c["id"] == self.cat_id
+            b.setStyleSheet(
+                "background:#0267e5;color:white;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                if on else
+                "background:#22304a;color:#dbe7fb;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+            )
             b.clicked.connect(lambda _, i=c["id"], d=dlg: (self.set_cat(i), None))
             row.addWidget(b)
         row.addStretch()
@@ -1313,6 +1332,20 @@ class MainWindow(QMainWindow):
         dlg.exec()
         self.prod_scroll.setParent(self.pos_page)
         self.prod_scroll.hide()
+
+    def _sync_cat_box(self):
+        """تحديث تمييز الشريحة النشطة في نافذة F3 عند تغيير التصنيف."""
+        if not hasattr(self, "_cat_box"):
+            return
+        for i in range(self._cat_box.count()):
+            w = self._cat_box.itemAt(i).widget()
+            if isinstance(w, QPushButton) and w.property("cat_id") is not None:
+                on = int(w.property("cat_id")) == self.cat_id
+                w.setStyleSheet(
+                    "background:#0267e5;color:white;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                    if on else
+                    "background:#22304a;color:#dbe7fb;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                )
 
     def delete_selected_cart(self):
         r = self.cart_table.currentRow()
@@ -1444,7 +1477,7 @@ class MainWindow(QMainWindow):
         self.prod_totals = QLabel()
         self.prod_totals.setWordWrap(True)
         self.prod_totals.setStyleSheet(
-            "background:#0d3480;color:white;border-radius:14px;padding:12px 16px;font-weight:800;"
+            "background:#016fef;color:white;border-radius:14px;padding:12px 16px;font-weight:800;"
         )
         lay.addWidget(self.prod_totals)
         self.reload_products_table()
@@ -1607,7 +1640,7 @@ class MainWindow(QMainWindow):
 
         ws_box = QGroupBox("البيع بالجملة — السعر ووحدة الجملة")
         ws_box.setStyleSheet(
-            "QGroupBox{font-weight:800;color:#e8edf5;border:2px solid #2ea44f;"
+            "QGroupBox{font-weight:800;color:#e8edf5;border:2px solid #059f5a;"
             "border-radius:10px;margin-top:10px;padding:12px;}"
             "QGroupBox::title{subcontrol-origin:margin;right:12px;padding:0 6px;color:#39ff14;}"
         )
@@ -2734,7 +2767,7 @@ class MainWindow(QMainWindow):
         f.setFixedSize(210 + max(0, fs - 16), 250 + max(0, fs - 16))
         v = QVBoxLayout(f)
         cover = QLabel(); cover.setAlignment(Qt.AlignCenter); cover.setFixedHeight(110)
-        cover.setStyleSheet(f"background:{s.get('color') or '#0d3480'};border-radius:12px;color:white;font-size:36px;")
+        cover.setStyleSheet(f"background:{s.get('color') or '#016fef'};border-radius:12px;color:white;font-size:36px;")
         p = resolve_img(s.get("cover") or "")
         if p.is_file():
             cover.setPixmap(QPixmap(str(p)).scaled(190, 105, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
@@ -2871,8 +2904,8 @@ class MainWindow(QMainWindow):
         self.apply_dir()
         self.btn_ar.setProperty("active", "true" if lg == "ar" else "false")
         self.btn_fr.setProperty("active", "true" if lg == "fr" else "false")
-        self.btn_ar.setStyleSheet("background:#2ea44f;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "ar" else "background:#3d434c;color:#e8edf5;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
-        self.btn_fr.setStyleSheet("background:#2ea44f;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "fr" else "background:#3d434c;color:#e8edf5;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
+        self.btn_ar.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "ar" else "background:#3d434c;color:#e8edf5;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
+        self.btn_fr.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "fr" else "background:#3d434c;color:#e8edf5;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
         # refresh labels
         self.search.setPlaceholderText(self.t("search"))
         self.cart_title.setText(self.t("cart"))
