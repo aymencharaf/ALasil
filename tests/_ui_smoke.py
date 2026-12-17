@@ -79,14 +79,14 @@ def main():
 
     # Settings: business-types (specialty) section — presence only, never apply here
     try:
-        from PySide6.QtWidgets import QComboBox
         win.goto_page(8)
         app.processEvents()
         page8 = win.pages.widget(8)
         groups = [g for g in page8.findChildren(QGroupBox) if "تغيير قاعدة البيانات" in g.title()]
         assert groups, "admin should see business-types section"
-        combo = groups[0].findChild(QComboBox)
-        assert combo and combo.count() >= 7, "specialty combo should list >=7 types"
+        load_btn = groups[0].findChild(QPushButton, "loadDbBtn")
+        assert load_btn and "تحميل قاعدة البيانات" in load_btn.text(), \
+            "load-database button should exist"
         scr = page8.findChild(QScrollArea)
         if scr:
             scr.verticalScrollBar().setValue(0)

@@ -2811,30 +2811,28 @@ class MainWindow(QMainWindow):
             g_bt = self._settings_group("📦 تغيير قاعدة البيانات (اختصاص النشاط)")
             vbt = QVBoxLayout(g_bt)
             bt_hint = QLabel(
-                "اختر اختصاص نشاطك — تُستبدل قائمة التصنيفات بقائمة الاختصاص المختارة. "
-                "تُؤخذ نسخة احتياطية تلقائية قبل التغيير، وفي وضع العرض التجريبي "
-                "تُمسح بيانات العرض التجريبي أولاً."
+                "اضغط «تحميل قاعدة البيانات» لعرض محتوى ملف top data واختيار "
+                "النشاط (مواد غذائية، خرداوات، ملابس…) — تُستبدل قائمة التصنيفات "
+                "بقائمة النشاط المختار. تُؤخذ نسخة احتياطية تلقائية قبل التغيير، "
+                "وفي وضع العرض التجريبي تُمسح بيانات العرض التجريبي أولاً."
             )
             bt_hint.setWordWrap(True)
             bt_hint.setStyleSheet("color:#9aa3ad;")
             vbt.addWidget(bt_hint)
             bt_row = QHBoxLayout()
-            self.bt_combo = QComboBox()
-            self._bt_types = db.load_business_types()
-            for t in self._bt_types:
-                self.bt_combo.addItem(f"{t['emoji']} {t['name_ar']}", t["id"])
-            bt_row.addWidget(self.bt_combo, 1)
             self.bt_current = QLabel()
             self.bt_current.setStyleSheet("color:#7ec8ff;font-weight:700;")
             bt_row.addWidget(self.bt_current)
+            bt_row.addStretch()
             vbt.addLayout(bt_row)
-            bt_apply = QPushButton("تطبيق الاختصاص")
-            bt_apply.setStyleSheet(
+            bt_load = QPushButton("⬇  تحميل قاعدة البيانات")
+            bt_load.setObjectName("loadDbBtn")
+            bt_load.setStyleSheet(
                 "background:#f5b942;color:#1f2328;border:none;"
                 "border-radius:10px;padding:10px 18px;font-weight:800;"
             )
-            bt_apply.clicked.connect(self.apply_business_type)
-            vbt.addWidget(bt_apply)
+            bt_load.clicked.connect(self.open_load_db_dialog)
+            vbt.addWidget(bt_load)
             lay.addWidget(g_bt)
             self._refresh_bt_label()
 
@@ -3062,7 +3060,9 @@ class MainWindow(QMainWindow):
             f"الاختصاص الحالي: {name}" if name else "الاختصاص الحالي: —"
         )
 
-    def apply_business_type(self):
+    def open_load_db_dialog(self):
+        """زر «تحميل قاعدة البيانات»: يعرض محتوى ملف top data — اختر النشاط
+        (خرداوات، ملابس،…) ثم يُحمّل قاعدته. مع زر لفتح الملف نفسه."""
         is_admin = bool(
             self.user
             and (
@@ -3073,15 +3073,111 @@ class MainWindow(QMainWindow):
         if not is_admin:
             QMessageBox.warning(self, "ALASIL POS", "هذا الإجراء متاح للمدير فقط.")
             return
-        if not hasattr(self, "bt_combo") or self.bt_combo.count() == 0:
+        types = db.load_business_types()
+        if not types:
             QMessageBox.warning(
-                self,
-                "ALASIL POS",
-                "لا توجد اختصاصات في ملف «top data.json».",
-            )
+                self, "ALASIL POS",
+                "لا توجد اختصاصات في ملف «top data.json».")
             return
-        bt_id = self.bt_combo.currentData()
-        bt_name = self.bt_combo.currentText()
+        active = db.get_setting("active_specialty", "")
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("تحميل قاعدة البيانات — ملف top data")
+        dlg.setMinimumWidth(580)
+        v = QVBoxLayout(dlg)
+        info = QLabel(
+            "اختر النشاط الذي تريد تحميل قاعدته — القائمة مقروءة من ملف "
+            "«top data.json» (كل نشاط له قاعدة مستقلة):")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#9aa3ad;")
+        v.addWidget(info)
+        lw = QListWidget()
+        lw.setStyleSheet(
+            "QListWidget{background:#0d1524;border:1px solid #22304a;"
+            "border-radius:10px;font-size:15px;}"
+            "QListWidget::item{padding:10px 12px;}"
+            "QListWidget::item:selected{background:#1e5cff;color:white;}")
+        v.addWidget(lw)
+
+        def fill_list():
+            lw.clear()
+            select_row = -1
+            for i, t in enumerate(types):
+                n = len(t["categories"])
+                label = f"{t['emoji']}   {t['name_ar']}   —   {n} تصنيفات"
+                if t["id"] == active:
+                    label += "   ✅ الحالي"
+                    select_row = i
+                it = QListWidgetItem(label)
+                it.setData(Qt.UserRole, t["id"])
+                it.setData(Qt.UserRole + 1, t["name_ar"])
+                lw.addItem(it)
+            if select_row >= 0:
+                lw.setCurrentRow(select_row)
+
+        fill_list()
+        v.addWidget(lw)
+        status = QLabel("")
+        status.setStyleSheet("color:#7ec8ff;font-size:12px;")
+        v.addWidget(status)
+        row = QHBoxLayout()
+        open_btn = QPushButton("📂  فتح ملف top data")
+        open_btn.setStyleSheet(
+            "background:#22304a;color:#dbe7fb;border:1px solid #14233f;"
+            "border-radius:9px;padding:8px 14px;font-weight:700;")
+        ref_btn = QPushButton("🔄  تحديث القائمة")
+        ref_btn.setStyleSheet(
+            "background:#22304a;color:#dbe7fb;border:1px solid #14233f;"
+            "border-radius:9px;padding:8px 14px;font-weight:700;")
+        row.addWidget(open_btn)
+        row.addWidget(ref_btn)
+        row.addStretch()
+        v.addLayout(row)
+
+        def open_file():
+            from PySide6.QtGui import QDesktopServices
+            from PySide6.QtCore import QUrl
+            path = db.ROOT / "top data.json"
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+            status.setText(
+                "فُتح الملف — عدّله ثم اضغط «تحديث القائمة».")
+
+        def refresh_list():
+            types[:] = db.load_business_types()
+            fill_list()
+            status.setText("حُدّثت القائمة من ملف top data.")
+
+        open_btn.clicked.connect(open_file)
+        ref_btn.clicked.connect(refresh_list)
+
+        btns = QHBoxLayout()
+        btns.addStretch()
+        cancel = QPushButton("إلغاء")
+        cancel.clicked.connect(dlg.reject)
+        load = QPushButton("⬇  تحميل القاعدة المختارة")
+        load.setStyleSheet(
+            "background:#f5b942;color:#1f2328;border:none;"
+            "border-radius:10px;padding:11px 26px;font-weight:900;font-size:15px;")
+        btns.addWidget(cancel)
+        btns.addWidget(load)
+        v.addLayout(btns)
+
+        def do_load():
+            it = lw.currentItem()
+            if not it:
+                QMessageBox.warning(dlg, "تحميل قاعدة البيانات",
+                                    "اختر نشاطاً من القائمة أولاً.")
+                return
+            bt_id = it.data(Qt.UserRole)
+            bt_name = it.data(Qt.UserRole + 1)
+            dlg.accept()
+            self._confirm_and_apply(bt_id, bt_name)
+
+        load.clicked.connect(do_load)
+        lw.itemDoubleClicked.connect(lambda _: do_load())
+        dlg.exec()
+
+    def _confirm_and_apply(self, bt_id, bt_name):
         demo = db.is_demo_mode()
         msg = (
             f"تطبيق الاختصاص «{bt_name}»؟\n\n"
