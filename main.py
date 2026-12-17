@@ -1206,7 +1206,7 @@ class MainWindow(QMainWindow):
         self.v_tax.setText(money(tax, self.lang))
         self.v_tot.setText(money(total, self.lang))
 
-    def apply_scanned_code(self, code):
+    def apply_scanned_code(self, code, from_scan=False):
         code = (code or "").strip()
         if not code:
             return
@@ -1214,9 +1214,17 @@ class MainWindow(QMainWindow):
         if p:
             self.add_to_cart(p)
             self.statusBar().showMessage(f"باركود {code} → {p['name_ar']}", 2500)
+            return
+        self.search.setText(code)
+        self.refresh_products()
+        # باركود غير مسجّل: افتح «إضافة منتج» والباركود جاهزاً
+        # (مسح الهاتف دائماً؛ مربع البحث فقط إذا بدا الباركود رقماً)
+        looks_barcode = code.isdigit() and len(code) >= 4
+        if (from_scan or looks_barcode) and self.can("products"):
+            self.statusBar().showMessage(
+                f"باركود {code} غير مسجّل — نافذة إضافة المنتج مفتوحة", 4000)
+            self.edit_product(None, initial_barcode=code)
         else:
-            self.search.setText(code)
-            self.refresh_products()
             self.statusBar().showMessage(f"غير موجود: {code}", 2500)
 
     def try_barcode(self):
@@ -1231,7 +1239,7 @@ class MainWindow(QMainWindow):
 
     def poll_phone_scans(self):
         for code in scanner_server.poll_codes():
-            self.apply_scanned_code(code)
+            self.apply_scanned_code(code, from_scan=True)
 
     def open_phone_scanner(self):
         url = scanner_server.scan_url()
@@ -1751,16 +1759,16 @@ class MainWindow(QMainWindow):
                 f"قيمة المخزون بالتكلفة: {val_cost:,.2f} د.ج"
             )
 
-    def edit_product(self, p=None):
+    def edit_product(self, p=None, initial_barcode=None):
         if not self.can("products"):
             QMessageBox.warning(self, "صلاحيات", "الموظف لا يعدّل المنتجات. اطلب من المدير.")
             return
         try:
-            self._edit_product_dialog(p)
+            self._edit_product_dialog(p, initial_barcode)
         except Exception as e:
             QMessageBox.critical(self, "منتج", f"تعذر فتح نافذة المنتج:\n{e}")
 
-    def _edit_product_dialog(self, p=None):
+    def _edit_product_dialog(self, p=None, initial_barcode=None):
         dlg = QDialog(self)
         dlg.setWindowTitle(self.t("add_product") if not p else "تعديل منتج")
         geo = self.screen().availableGeometry() if self.screen() else None
@@ -1780,6 +1788,8 @@ class MainWindow(QMainWindow):
         outer.addLayout(f)
         sku = QLineEdit("" if not p else str(p.get("sku") or ""))
         bar = QLineEdit("" if not p else str(p.get("barcode") or ""))
+        if initial_barcode and not p:
+            bar.setText(str(initial_barcode))
         na = QLineEdit("" if not p else str(p.get("name_ar") or ""))
         nf = QLineEdit("" if not p else str(p.get("name_fr") or ""))
         cat = QComboBox()
