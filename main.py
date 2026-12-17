@@ -3077,7 +3077,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self,
                 "ALASIL POS",
-                "لا توجد اختصاصات في ملف business_types.json.",
+                "لا توجد اختصاصات في ملف «top data.json».",
             )
             return
         bt_id = self.bt_combo.currentData()

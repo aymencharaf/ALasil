@@ -594,58 +594,141 @@ def clear_demo_data(admin_user_id):
     return backup_path
 
 
-def load_business_types():
-    """Read specialty templates from business_types.json (missing/invalid file → [])."""
+def _top_data_candidates():
+    """مرشّحات ملف «top data» — الاسم المطلوب أولاً مع بدائل شائعة."""
+    return (
+        ROOT / "top data.json",
+        ROOT / "top_data.json",
+        ROOT / "top data",
+    )
+
+
+def _normalize_specialty(tid, t):
+    """توحيد قاعدة نشاط واحدة: تحقق من الحقول + التنظيف (نفس قواعد القديم)."""
+    if not isinstance(t, dict):
+        return None
+    tid = str(tid or t.get("id") or "").strip()
+    name = str(t.get("name_ar") or "").strip()
+    if not tid or not name:
+        return None
+    cats = []
+    for c in (t.get("categories") or []):
+        if not isinstance(c, dict):
+            continue
+        ca = str(c.get("name_ar") or "").strip()
+        if not ca:
+            continue
+        cats.append({
+            "name_ar": ca,
+            "name_fr": str(c.get("name_fr") or ca).strip(),
+            "color": str(c.get("color") or "#1A4B8C").strip() or "#1A4B8C",
+            "emoji": str(c.get("emoji") or "").strip(),
+        })
+    if not cats:
+        return None
+    units = []
+    for u in (t.get("units") or []):
+        if not isinstance(u, dict):
+            continue
+        ua = str(u.get("name_ar") or "").strip()
+        if not ua:
+            continue
+        units.append({
+            "name_ar": ua,
+            "name_fr": str(u.get("name_fr") or ua).strip(),
+            "decimal": 1 if u.get("decimal") else 0,
+        })
+    return {
+        "id": tid,
+        "name_ar": name,
+        "name_fr": str(t.get("name_fr") or name).strip(),
+        "emoji": str(t.get("emoji") or "").strip(),
+        "categories": cats,
+        "units": units,
+    }
+
+
+def _write_top_data(items):
+    """كتابة «top data»: كل نشاط = قاعدة مستقلة داخل databases (ذرّي)."""
+    dbs = {}
+    for t in items:
+        dbs[t["id"]] = {
+            "name_ar": t["name_ar"],
+            "name_fr": t["name_fr"],
+            "emoji": t["emoji"],
+            "categories": t["categories"],
+            "units": t["units"],
+        }
+    path = ROOT / "top data.json"
+    tmp = path.with_name("top data.json.tmp")
+    tmp.write_text(
+        json.dumps({"version": 1, "databases": dbs},
+                   ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
+
+
+def _load_legacy_business_types():
+    """المصدر القديم business_types.json (احتفاظ — لا يُحذف أبداً)."""
     path = ROOT / "business_types.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return []
-    items = data.get("specialties", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    items = (
+        data.get("specialties", [])
+        if isinstance(data, dict)
+        else (data if isinstance(data, list) else [])
+    )
     out = []
     for t in items:
         if not isinstance(t, dict):
             continue
-        tid = str(t.get("id") or "").strip()
-        name = str(t.get("name_ar") or "").strip()
-        if not tid or not name:
-            continue
-        cats = []
-        for c in (t.get("categories") or []):
-            if not isinstance(c, dict):
-                continue
-            ca = str(c.get("name_ar") or "").strip()
-            if not ca:
-                continue
-            cats.append({
-                "name_ar": ca,
-                "name_fr": str(c.get("name_fr") or ca).strip(),
-                "color": str(c.get("color") or "#1A4B8C").strip() or "#1A4B8C",
-                "emoji": str(c.get("emoji") or "").strip(),
-            })
-        if not cats:
-            continue
-        units = []
-        for u in (t.get("units") or []):
-            if not isinstance(u, dict):
-                continue
-            ua = str(u.get("name_ar") or "").strip()
-            if not ua:
-                continue
-            units.append({
-                "name_ar": ua,
-                "name_fr": str(u.get("name_fr") or ua).strip(),
-                "decimal": 1 if u.get("decimal") else 0,
-            })
-        out.append({
-            "id": tid,
-            "name_ar": name,
-            "name_fr": str(t.get("name_fr") or name).strip(),
-            "emoji": str(t.get("emoji") or "").strip(),
-            "categories": cats,
-            "units": units,
-        })
+        item = _normalize_specialty(t.get("id"), t)
+        if item:
+            out.append(item)
     return out
+
+
+def load_business_types():
+    """قراءة قواعد بيانات «اختصاص النشاط» من ملف top data.
+
+    كل نشاط فيه قاعدة مستقلة (مواد غذائية قاعدة، خرداوات قاعدة، …).
+    الملف الرئيسي: «top data.json» (يقبل top_data.json و«top data»).
+    غائب → يُنشأ تلقائياً من business_types.json (ترحيل آمن بلا حذف).
+    تالف → يُحفظ كأرشيف ثم يُعاد الترحيل (بلا فقدان).
+    """
+    path = next((p for p in _top_data_candidates() if p.is_file()), None)
+    if path is not None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            dbs = data.get("databases") if isinstance(data, dict) else None
+            if not isinstance(dbs, dict):
+                raise ValueError("صيغة غير متوقعة (لا يوجد databases)")
+            out = []
+            for tid, t in dbs.items():
+                item = _normalize_specialty(tid, t)
+                if item:
+                    out.append(item)
+            return out
+        except Exception:
+            # تالف أو صيغة خاطئة: أرشيف محفوظ ثم ترحيل من المصدر القديم
+            try:
+                if path.is_file():
+                    path.replace(path.with_name(
+                        path.stem + ".corrupt-"
+                        + datetime.now().strftime("%Y%m%d%H%M%S")
+                        + path.suffix))
+            except Exception:
+                pass
+    legacy = _load_legacy_business_types()
+    if legacy:
+        try:
+            _write_top_data(legacy)
+        except Exception:
+            pass
+    return legacy
 
 
 def apply_business_type(bt_id, admin_user_id=None):
@@ -667,7 +750,7 @@ def apply_business_type(bt_id, admin_user_id=None):
 
     bt = next((t for t in load_business_types() if t["id"] == bt_id), None)
     if not bt:
-        raise ValueError("اختصاص غير معروف في ملف business_types.json.")
+        raise ValueError("اختصاص غير معروف في ملف top data.json.")
 
     stats = {"added": 0, "updated": 0, "removed": 0, "moved": 0,
              "demo_cleared": False, "backup": None}
