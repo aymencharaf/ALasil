@@ -2927,11 +2927,11 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
-    def _settings_group(self, title, accent="#ffd76a"):
+    def _settings_group(self, title, accent="#1e63d8"):
         g = QGroupBox(title)
         g.setStyleSheet(
-            "QGroupBox{background:#2f333b;border:1px solid #2e63bd;border-radius:14px;margin-top:18px;"
-            "padding:18px 14px 14px 14px;font-weight:800;color:#eaf2ff;}"
+            "QGroupBox{background:#ffffff;border:1px solid #d5deeb;border-radius:14px;margin-top:18px;"
+            "padding:18px 14px 14px 14px;font-weight:800;color:#12305e;}"
             "QGroupBox::title{subcontrol-origin: margin; subcontrol-position: top right; padding: 0 10px; color:" + accent + ";}"
         )
         return g
@@ -2940,19 +2940,7 @@ class MainWindow(QMainWindow):
         w = QWidget()
         outer = QVBoxLayout(w)
         outer.setContentsMargins(16, 12, 16, 14)
-        outer.setSpacing(10)
-        title = QLabel(self.t("settings"))
-        title.setObjectName("pageTitle")
-        title.setObjectName("pageTitle")
-        outer.addWidget(title)
-        sub = QLabel("كل إعدادات التطبيق في مكان واحد — تُحفظ محلياً على هذا الجهاز")
-        sub.setStyleSheet("color:#9dbcec;")
-        outer.addWidget(sub)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        inner = QWidget()
-        lay = QVBoxLayout(inner)
-        lay.setSpacing(10)
+        outer.setSpacing(12)
 
         is_admin = bool(
             self.user
@@ -2962,7 +2950,67 @@ class MainWindow(QMainWindow):
             )
         )
 
-        g1 = self._settings_group("🏪 1) بيانات المتجر")
+        # ===== ترويسة زرقاء كما في الصورة المرجعية =====
+        head = QFrame()
+        head.setObjectName("setHeader")
+        hl = QHBoxLayout(head)
+        hl.setContentsMargins(26, 14, 26, 14)
+        hl.setSpacing(14)
+        hico = QLabel("\U0001f6e0\ufe0f")
+        hico.setObjectName("setHeaderIcon")
+        hl.addWidget(hico)
+        hcol = QVBoxLayout()
+        hcol.setSpacing(2)
+        htitle = QLabel("الإعدادات العامة")
+        htitle.setObjectName("setHeaderTitle")
+        hsub = QLabel("إعدادات البرنامج وتهيئته حسب احتياجاتك")
+        hsub.setObjectName("setHeaderSub")
+        hcol.addWidget(htitle)
+        hcol.addWidget(hsub)
+        hl.addLayout(hcol)
+        hl.addStretch()
+        deco = QLabel("\u2699")
+        deco.setObjectName("setHeaderDeco")
+        hl.addWidget(deco)
+        outer.addWidget(head)
+
+        # ===== صف التبويبات كما في الصورة =====
+        tabs_row = QHBoxLayout()
+        tabs_row.setSpacing(8)
+        self.set_tabs = []
+        tab_defs = [
+            ("\u2699  عام", 0, True),
+            ("\U0001f9fe  الفواتير", 1, True),
+            ("%  الفوائد", 2, True),
+            ("\U0001f4e6  المخزون", 3, True),
+            ("\U0001f465  المستخدمون", 4, is_admin),
+            ("\u2601  الاتصال", 5, True),
+        ]
+        for label, idx, show in tab_defs:
+            if not show:
+                continue
+            tb = QPushButton(label)
+            tb.setObjectName("setTab")
+            tb.setCheckable(True)
+            tb.setCursor(Qt.PointingHandCursor)
+            tb.clicked.connect(lambda _=False, i=idx: self._switch_settings_tab(i))
+            tabs_row.addWidget(tb)
+            self.set_tabs.append((tb, idx))
+        tabs_row.addStretch()
+        outer.addLayout(tabs_row)
+
+        # ===== محتوى التبويبات =====
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        self.set_stack = QStackedWidget()
+
+        # --- التبويب0: عام (متجر + قاعدة بيانات + مظهر + أمان) ---
+        gen = QWidget()
+        grid = QGridLayout(gen)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(12)
+
+        g1 = self._settings_group("\U0001f3ea معلومات المتجر")
         f1 = QFormLayout(g1)
         self.set_store = QLineEdit()
         self.set_phone = QLineEdit()
@@ -2972,10 +3020,10 @@ class MainWindow(QMainWindow):
         f1.addRow("الهاتف", self.set_phone)
         f1.addRow("المدينة", self.set_city)
         f1.addRow("نسبة الضريبة", self.set_tax)
-        lay.addWidget(g1)
+        grid.addWidget(g1, 0, 0)
 
         if is_admin:
-            g_bt = self._settings_group("📦 تغيير قاعدة البيانات (اختصاص النشاط)")
+            g_bt = self._settings_group("\U0001f5c4 معلومات قاعدة البيانات — تغيير قاعدة البيانات")
             vbt = QVBoxLayout(g_bt)
             bt_hint = QLabel(
                 "اضغط «تحميل قاعدة البيانات» لعرض محتوى ملف top data واختيار "
@@ -2984,41 +3032,26 @@ class MainWindow(QMainWindow):
                 "وفي وضع العرض التجريبي تُمسح بيانات العرض التجريبي أولاً."
             )
             bt_hint.setWordWrap(True)
-            bt_hint.setStyleSheet("color:#9dbcec;")
+            bt_hint.setStyleSheet("color:#5b6f96;")
             vbt.addWidget(bt_hint)
             bt_row = QHBoxLayout()
             self.bt_current = QLabel()
-            self.bt_current.setStyleSheet("color:#ffd76a;font-weight:700;")
+            self.bt_current.setStyleSheet("color:#b8791a;font-weight:700;")
             bt_row.addWidget(self.bt_current)
             bt_row.addStretch()
             vbt.addLayout(bt_row)
-            bt_load = QPushButton("⬇  تحميل قاعدة البيانات")
+            bt_load = QPushButton("\u2b07  تحميل قاعدة البيانات")
             bt_load.setObjectName("loadDbBtn")
             bt_load.setStyleSheet(
-                "background:#f5b942;color:#0a2452;border:none;"
+                "background:#f5b942;color:#3b2a05;border:none;"
                 "border-radius:10px;padding:10px 18px;font-weight:800;"
             )
             bt_load.clicked.connect(self.open_load_db_dialog)
             vbt.addWidget(bt_load)
-            lay.addWidget(g_bt)
+            grid.addWidget(g_bt, 0, 1)
             self._refresh_bt_label()
 
-        g2 = self._settings_group("🌐 2) ربط جهازين (شبكة)")
-        f2 = QFormLayout(g2)
-        self.net_mode = QComboBox()
-        self.net_mode.addItems(["مستقل (جهاز واحد)", "خادم (يستقبل الجهاز الآخر)", "عميل (يتصل بالخادم)"])
-        self.net_host = QLineEdit()
-        self.net_host.setPlaceholderText("IP الخادم مثل 192.168.1.20")
-        self.net_port = QSpinBox(); self.net_port.setRange(1024, 65535); self.net_port.setValue(9876)
-        self.net_pw = QLineEdit(); self.net_pw.setEchoMode(QLineEdit.Password)
-        self.net_pw.setPlaceholderText("كلمة سر الشبكة بين الجهازين")
-        f2.addRow("الوضع", self.net_mode)
-        f2.addRow("عنوان الخادم", self.net_host)
-        f2.addRow("المنفذ", self.net_port)
-        f2.addRow("كلمة سر الشبكة", self.net_pw)
-        lay.addWidget(g2)
-
-        g3 = self._settings_group("🎨 3) العرض وحجم الخط")
+        g3 = self._settings_group("\U0001f3a8 المظهر وحجم الخط")
         v3 = QVBoxLayout(g3)
         rowf = QHBoxLayout()
         self.font_slider = QSlider(Qt.Horizontal)
@@ -3035,44 +3068,79 @@ class MainWindow(QMainWindow):
         rowf.addWidget(self.font_val)
         v3.addLayout(rowf)
         self.font_preview = QLabel("معاينة: حجم الخط — ALASIL POS  مرحباً")
-        self.font_preview.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:14px;color:#1e3a6e;")
+        self.font_preview.setStyleSheet("background:#f5f8fd;border:1px solid #e2e9f5;border-radius:8px;padding:14px;color:#1e3a6e;")
         v3.addWidget(self.font_preview)
-        lay.addWidget(g3)
+        grid.addWidget(g3, 1, 0)
 
-        g4 = self._settings_group("📏 4) وحدات القياس")
-        v4 = QVBoxLayout(g4)
-        self.unit_table = QTableWidget(0, 4)
-        self.unit_table.setHorizontalHeaderLabels(["العربية", "Français", "كسور؟", "حذف"])
-        self.unit_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.unit_table.setMinimumHeight(140)
-        self.unit_table.setMaximumHeight(200)
-        v4.addWidget(self.unit_table)
-        urow = QHBoxLayout()
-        self.new_unit_ar = QLineEdit(); self.new_unit_ar.setPlaceholderText("وحدة جديدة مثلاً: دزينة")
-        self.new_unit_fr = QLineEdit(); self.new_unit_fr.setPlaceholderText("FR")
-        self.new_unit_dec = QComboBox(); self.new_unit_dec.addItems(["عدد صحيح", "كسور (وزن/طول)"])
-        ub = QPushButton("إضافة وحدة")
-        ub.clicked.connect(self.add_unit)
-        urow.addWidget(self.new_unit_ar); urow.addWidget(self.new_unit_fr); urow.addWidget(self.new_unit_dec); urow.addWidget(ub)
-        v4.addLayout(urow)
-        lay.addWidget(g4)
-
-        g5 = self._settings_group("🔐 5) الحساب والترخيص")
-        v5 = QVBoxLayout(g5)
+        g_sec = self._settings_group("\U0001f6e1 الأمان والصلاحيات")
+        vsec = QVBoxLayout(g_sec)
         pin_row = QHBoxLayout()
         self.new_pin = QLineEdit(); self.new_pin.setEchoMode(QLineEdit.Password); self.new_pin.setPlaceholderText("كلمة سر جديدة")
-        pinb = QPushButton("تغيير كلمة السر")
+        pinb = QPushButton("تغيير كلمة المرور")
         pinb.clicked.connect(self.change_pin)
         pin_row.addWidget(self.new_pin); pin_row.addWidget(pinb)
-        v5.addLayout(pin_row)
+        vsec.addLayout(pin_row)
+        if is_admin:
+            pw_hint2 = QLabel("تُحفظ كلمات المرور مشفّرة — لا يمكن استرجاعها، فقط تغييرها من تبويب «المستخدمون».")
+            pw_hint2.setWordWrap(True)
+            pw_hint2.setStyleSheet("color:#5b6f96;")
+            vsec.addWidget(pw_hint2)
+        # الأمان: أسفل قاعدة البيانات (مدير) أو أسفل المتجر (موظف)
+        grid.addWidget(g_sec, 1 if is_admin else 0, 1)
+
+        if is_admin and db.is_demo_mode():
+            self.clear_demo_group = self._settings_group("\U0001f5d1 مسح بيانات العرض التجريبي")
+            demo_layout = QVBoxLayout(self.clear_demo_group)
+            demo_info = QLabel(
+                "تحذير: مسح بيانات العرض التجريبي يحذف كل المنتجات والفواتير والعملاء "
+                "المضافة أثناء العرض التجريبي. لا يمكن التراجع بعد التنفيذ، وستؤخذ نسخة "
+                "احتياطية تلقائية قبل الحذف."
+            )
+            demo_info.setWordWrap(True)
+            demo_info.setStyleSheet("color:#b42318;")
+            demo_layout.addWidget(demo_info)
+            self.clear_demo_button = QPushButton("مسح بيانات العرض التجريبي نهائياً")
+            self.clear_demo_button.setStyleSheet(
+                "background:#dc2626;color:white;border:none;"
+                "border-radius:10px;padding:12px;font-weight:800;"
+            )
+            self.clear_demo_button.clicked.connect(self.clear_demo_data)
+            demo_layout.addWidget(self.clear_demo_button)
+            grid.addWidget(self.clear_demo_group, 2, 0, 1, 2)
+
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        self.set_stack.addWidget(gen)
+
+        # --- التبويب1: الفواتير المعلّقة ---
+        page_inv = QWidget()
+        lv = QVBoxLayout(page_inv)
+        lv.setContentsMargins(0, 0, 0, 0)
+        g6 = self._settings_group("\U0001f9fe الفواتير المعلّقة")
+        v6 = QVBoxLayout(g6)
+        self.hold_table = QTableWidget(0, 3)
+        self.hold_table.setHorizontalHeaderLabels(["#", "الوقت", "استعادة"])
+        self.hold_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.hold_table.setMinimumHeight(160)
+        v6.addWidget(self.hold_table)
+        lv.addWidget(g6)
+        lv.addStretch()
+        self.set_stack.addWidget(page_inv)
+
+        # --- التبويب2: الفوائد (الترخيص والتفعيل) ---
+        page_lic = QWidget()
+        ll2 = QVBoxLayout(page_lic)
+        ll2.setContentsMargins(0, 0, 0, 0)
+        g_lic = self._settings_group("\U0001f510 الحساب والترخيص")
+        v5 = QVBoxLayout(g_lic)
         self.lic_lbl = QLabel()
         self.lic_lbl.setWordWrap(True)
-        self.lic_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:12px;color:#1e3a6e;")
+        self.lic_lbl.setStyleSheet("background:#f5f8fd;border:1px solid #e2e9f5;border-radius:8px;padding:14px;color:#1e3a6e;")
         v5.addWidget(self.lic_lbl)
-        self.req_act_btn = QPushButton("📩 طلب تفعيل البرنامج")
+        self.req_act_btn = QPushButton("\U0001f4e9 طلب تفعيل البرنامج")
         self.req_act_btn.setStyleSheet(
             "background:#f59e0b;color:#1f2937;font-weight:bold;"
-            "border:none;border-radius:6px;padding:8px 18px;"
+            "border:none;border-radius:8px;padding:10px 18px;"
         )
         self.req_act_btn.clicked.connect(self.open_activation_request)
         v5.addWidget(self.req_act_btn)
@@ -3082,7 +3150,7 @@ class MainWindow(QMainWindow):
                 "(كود واحد لكل النسخ — بدون توقيع رقمي)."
             )
             act_hint.setWordWrap(True)
-            act_hint.setStyleSheet("color:#9dbcec;")
+            act_hint.setStyleSheet("color:#5b6f96;")
             v5.addWidget(act_hint)
             act_row = QHBoxLayout()
             self.act_code = QLineEdit()
@@ -3090,70 +3158,139 @@ class MainWindow(QMainWindow):
             act_btn = QPushButton("تفعيل دائمة")
             act_btn.setStyleSheet(
                 "background:#22c55e;color:white;font-weight:bold;"
-                "border:none;border-radius:6px;padding:8px 18px;"
+                "border:none;border-radius:8px;padding:10px 18px;"
             )
             act_btn.clicked.connect(self.activate_from_settings)
             act_row.addWidget(self.act_code, 1)
             act_row.addWidget(act_btn)
             v5.addLayout(act_row)
-        lay.addWidget(g5)
+        else:
+            self.act_code = QLineEdit()
+            self.act_code.hide()
+        ll2.addWidget(g_lic)
+        ll2.addStretch()
+        self.set_stack.addWidget(page_lic)
 
+        # --- التبويب3: المخزون (وحدات القياس) ---
+        page_stock = QWidget()
+        vs = QVBoxLayout(page_stock)
+        vs.setContentsMargins(0, 0, 0, 0)
+        g4 = self._settings_group("\U0001f4cf وحدات القياس")
+        v4 = QVBoxLayout(g4)
+        self.unit_table = QTableWidget(0, 4)
+        self.unit_table.setHorizontalHeaderLabels(["العربية", "Français", "كسور؟", "حذف"])
+        self.unit_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.unit_table.setMinimumHeight(180)
+        v4.addWidget(self.unit_table)
+        urow = QHBoxLayout()
+        self.new_unit_ar = QLineEdit(); self.new_unit_ar.setPlaceholderText("وحدة جديدة مثلاً: دزينة")
+        self.new_unit_fr = QLineEdit(); self.new_unit_fr.setPlaceholderText("FR")
+        self.new_unit_dec = QComboBox(); self.new_unit_dec.addItems(["عدد صحيح", "كسور (وزن/طول)"])
+        ub = QPushButton("إضافة وحدة")
+        ub.clicked.connect(self.add_unit)
+        urow.addWidget(self.new_unit_ar); urow.addWidget(self.new_unit_fr); urow.addWidget(self.new_unit_dec); urow.addWidget(ub)
+        v4.addLayout(urow)
+        vs.addWidget(g4)
+        vs.addStretch()
+        self.set_stack.addWidget(page_stock)
+
+        # --- التبويب4: المستخدمون (كلمات المرور) ---
+        page_users = QWidget()
         if is_admin:
-            g_pw = self._settings_group("🔑 كلمات مرور الحسابات (للمدير فقط)", accent="#f5b942")
-            vp = QVBoxLayout(g_pw)
+            vp = QVBoxLayout(page_users)
+            vp.setContentsMargins(0, 0, 0, 0)
+            g_pw = self._settings_group("\U0001f511 كلمات مرور الحسابات")
+            vpw = QVBoxLayout(g_pw)
             pw_hint = QLabel(
                 "اختر الحساب واكتب كلمة السر الجديدة (8 أحرف على الأقل). "
                 "تُحفظ مشفّرة — لا يمكن استرجاعها، فقط تغييرها من هنا."
             )
             pw_hint.setWordWrap(True)
-            pw_hint.setStyleSheet("color:#9dbcec;")
-            vp.addWidget(pw_hint)
+            pw_hint.setStyleSheet("color:#5b6f96;")
+            vpw.addWidget(pw_hint)
             self.pw_rows_box = QVBoxLayout()
-            vp.addLayout(self.pw_rows_box)
-            lay.addWidget(g_pw)
+            vpw.addLayout(self.pw_rows_box)
+            vp.addWidget(g_pw)
+            vp.addStretch()
             self._rebuild_password_rows()
+        self.set_stack.addWidget(page_users)
 
-        g6 = self._settings_group("🧾 6) الفواتير المعلّقة")
-        v6 = QVBoxLayout(g6)
-        self.hold_table = QTableWidget(0, 3)
-        self.hold_table.setHorizontalHeaderLabels(["#", "الوقت", "استعادة"])
-        self.hold_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.hold_table.setMinimumHeight(120)
-        v6.addWidget(self.hold_table)
-        lay.addWidget(g6)
+        # --- التبويب5: الاتصال (شبكة) ---
+        page_net = QWidget()
+        ln = QVBoxLayout(page_net)
+        ln.setContentsMargins(0, 0, 0, 0)
+        g2 = self._settings_group("\U0001f310 الاتصال (شبكة جهازين)")
+        f2 = QFormLayout(g2)
+        self.net_mode = QComboBox()
+        self.net_mode.addItems(["مستقل (جهاز واحد)", "خادم (يستقبل الجهاز الآخر)", "عميل (يتصل بالخادم)"])
+        self.net_host = QLineEdit()
+        self.net_host.setPlaceholderText("IP الخادم مثل 192.168.1.20")
+        self.net_port = QSpinBox(); self.net_port.setRange(1024, 65535); self.net_port.setValue(9876)
+        self.net_pw = QLineEdit(); self.net_pw.setEchoMode(QLineEdit.Password)
+        self.net_pw.setPlaceholderText("كلمة سر الشبكة بين الجهازين")
+        f2.addRow("الوضع", self.net_mode)
+        f2.addRow("عنوان الخادم", self.net_host)
+        f2.addRow("المنفذ", self.net_port)
+        f2.addRow("كلمة سر الشبكة", self.net_pw)
+        ln.addWidget(g2)
+        ln.addStretch()
+        self.set_stack.addWidget(page_net)
 
-        if is_admin and db.is_demo_mode():
-            self.clear_demo_group = self._settings_group("🗑️ 7) مسح بيانات العرض التجريبي")
-            demo_layout = QVBoxLayout(self.clear_demo_group)
-
-            demo_info = QLabel(
-                "تحذير: مسح بيانات العرض التجريبي يحذف كل المنتجات والفواتير والعملاء "
-                "المضافة أثناء العرض التجريبي. لا يمكن التراجع بعد التنفيذ، وستؤخذ نسخة "
-                "احتياطية تلقائية قبل الحذف."
-            )
-            demo_info.setWordWrap(True)
-            demo_layout.addWidget(demo_info)
-
-            self.clear_demo_button = QPushButton(
-                "مسح بيانات العرض التجريبي نهائياً"
-            )
-            self.clear_demo_button.setStyleSheet(
-                "background:#dc2626;color:white;border:none;"
-                "border-radius:10px;padding:12px;font-weight:800;"
-            )
-            self.clear_demo_button.clicked.connect(self.clear_demo_data)
-            demo_layout.addWidget(self.clear_demo_button)
-
-            lay.addWidget(self.clear_demo_group)
-
-        save = QPushButton("💾 حفظ كل الإعدادات")
-        save.setStyleSheet("background:#22c55e;color:white;border:none;border-radius:12px;padding:12px;font-weight:800;")
-        save.clicked.connect(self.save_settings)
-        lay.addWidget(save)
-        lay.addStretch()
-        scroll.setWidget(inner)
+        scroll.setWidget(self.set_stack)
         outer.addWidget(scroll, 1)
+
+        # ===== شريط الحفظ كما في الصورة =====
+        foot = QHBoxLayout()
+        foot.setSpacing(8)
+        self.save_status = QLabel("\u2713  تم حفظ الإعدادات بنجاح")
+        self.save_status.setObjectName("saveStatus")
+        self.save_status.hide()
+        foot.addWidget(self.save_status)
+        foot.addStretch()
+        reset_btn = QPushButton("\U0001f504  إعادة تعيين")
+        reset_btn.setCursor(Qt.PointingHandCursor)
+        reset_btn.clicked.connect(self._reset_settings)
+        save_btn = QPushButton("\U0001f4be  حفظ التغييرات")
+        save_btn.setCursor(Qt.PointingHandCursor)
+        save_btn.clicked.connect(self.save_settings)
+        cancel_btn = QPushButton("\u2715  إلغاء")
+        cancel_btn.setCursor(Qt.PointingHandCursor)
+        cancel_btn.clicked.connect(self.reload_settings)
+        foot.addWidget(reset_btn)
+        foot.addWidget(save_btn)
+        foot.addWidget(cancel_btn)
+        outer.addLayout(foot)
+
+        self._switch_settings_tab(0)
         return w
+
+    def _switch_settings_tab(self, idx):
+        if not hasattr(self, "set_stack"):
+            return
+        self.set_stack.setCurrentIndex(idx)
+        for b, i in getattr(self, "set_tabs", []):
+            b.setChecked(i == idx)
+
+    def _reset_settings(self):
+        """إعادة حقول الإعدادات إلى القيم الافتراضية (تُطبَّق عند الحفظ)."""
+        self.set_store.setText("ALASIL POS")
+        self.set_phone.setText("0550 00 00 00")
+        self.set_city.setText("الجزائر")
+        self.set_tax.setValue(19)
+        try:
+            self.font_slider.setValue(18)
+        except Exception:
+            pass
+        self.net_mode.setCurrentIndex(0)
+        self.net_host.clear()
+        self.net_port.setValue(9876)
+        self.net_pw.setText("123456")
+        if hasattr(self, "save_status"):
+            self.save_status.hide()
+        QMessageBox.information(
+            self, "ALASIL",
+            "أُعيدت الحقول إلى القيم الافتراضية — اضغط «حفظ التغييرات» للتأكيد.",
+        )
 
 
     def clear_demo_data(self):
@@ -3528,6 +3665,8 @@ class MainWindow(QMainWindow):
         self._apply_network()
         self.l_tax.setText(f"الضريبة {self.set_tax.value():.0f}%" if self.lang == "ar" else f"TVA {self.set_tax.value():.0f}%")
         self.refresh_cart()
+        if hasattr(self, "save_status"):
+            self.save_status.show()
         QMessageBox.information(self, "ALASIL", "تم حفظ الإعدادات — الضريبة تُطبَّق على الفواتير الجديدة")
 
     def update_cust_label(self):
