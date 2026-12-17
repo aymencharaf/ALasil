@@ -45,7 +45,7 @@ class AdminHub(QWidget):
         self.menu = QListWidget()
         self.menu.setMinimumWidth(140)
         self.menu.setMaximumWidth(260)
-        self.menu.setStyleSheet("QListWidget{background:#0a2452;color:#eaf2ff;border:1px solid #1b58c0;font-weight:700;padding:8px;} QListWidget::item{padding:10px;} QListWidget::item:selected{background:#0d3f8f;}")
+        self.menu.setStyleSheet("QListWidget{background:#ffffff;color:#12305e;border:1px solid #d5deeb;font-weight:700;padding:8px;} QListWidget::item{padding:10px;} QListWidget::item:selected{background:#fdeec4;color:#6b4a00;}")
         items = [
             "1. المشتريات", "2. الموردون", "3. المصاريف", "4. الصندوق",
             "5. المخزون المتقدم", "6. الموظفون", "7. الأرباح",
@@ -434,7 +434,7 @@ class AdminHub(QWidget):
             row.addWidget(b)
         v.addLayout(row)
         self.pr_lbl = QLabel()
-        self.pr_lbl.setStyleSheet("background:#0f3576;border-radius:4px;padding:16px;color:#eaf2ff;font-size:15px;")
+        self.pr_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;font-size:15px;")
         v.addWidget(self.pr_lbl)
         v.addStretch()
         self.reload_profit()
@@ -519,7 +519,7 @@ class AdminHub(QWidget):
         v.addWidget(QLabel("الأمان: الترخيص، محاولات الدخول، ربط الجهاز"))
         self.sec_lbl = QLabel()
         self.sec_lbl.setWordWrap(True)
-        self.sec_lbl.setStyleSheet("background:#0f3576;border-radius:4px;padding:14px;color:#eaf2ff;")
+        self.sec_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:14px;color:#1e3a6e;")
         v.addWidget(self.sec_lbl)
         v.addStretch()
         self.reload_sec()
@@ -582,7 +582,7 @@ class AdminHub(QWidget):
         v.addWidget(calc)
         self.zk_lbl = QLabel()
         self.zk_lbl.setWordWrap(True)
-        self.zk_lbl.setStyleSheet("background:#0f3576;border-radius:4px;padding:16px;color:#eaf2ff;font-size:15px;")
+        self.zk_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;font-size:15px;")
         v.addWidget(self.zk_lbl)
         pay = QPushButton("تسجيل إخراج الزكاة كمصروف")
         pay.clicked.connect(self.pay_zakat)
