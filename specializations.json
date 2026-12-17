@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "specializations": [
+    {
+      "name_ar": "خرداوات",
+      "name_fr": "Quincaillerie",
+      "emoji": "🔧",
+      "cover": "chips.png",
+      "color": "#b45309",
+      "notes": "مسامير، أدوات، معدات",
+      "id": 1,
+      "images": [
+        {
+          "id": 9,
+          "path": "chips.png",
+          "title": "chips.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 10,
+          "path": "oil.png",
+          "title": "oil.png",
+          "created_at": "2026-12-17 09:46:17"
+        }
+      ]
+    },
+    {
+      "name_ar": "ملابس",
+      "name_fr": "Vêtements",
+      "emoji": "👕",
+      "cover": "chips.png",
+      "color": "#7c3aed",
+      "notes": "ألبسة رجالية ونسائية",
+      "id": 2,
+      "images": [
+        {
+          "id": 11,
+          "path": "chips.png",
+          "title": "chips.png",
+          "created_at": "2026-12-17 09:46:17"
+        }
+      ]
+    },
+    {
+      "name_ar": "مواد غذائية",
+      "name_fr": "Alimentaire",
+      "emoji": "🛒",
+      "cover": "rice.png",
+      "color": "#0e7c66",
+      "notes": "مواد غذائية جافة",
+      "id": 3,
+      "images": [
+        {
+          "id": 1,
+          "path": "rice.png",
+          "title": "rice.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 2,
+          "path": "sugar.png",
+          "title": "sugar.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 3,
+          "path": "oil.png",
+          "title": "oil.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 4,
+          "path": "pasta.png",
+          "title": "pasta.png",
+          "created_at": "2026-12-17 09:46:17"
+        }
+      ]
+    },
+    {
+      "name_ar": "مشروبات",
+      "name_fr": "Boissons",
+      "emoji": "🥤",
+      "cover": "pepsi.png",
+      "color": "#1e6fba",
+      "notes": "مشروبات غازية وعصائر",
+      "id": 4,
+      "images": [
+        {
+          "id": 5,
+          "path": "pepsi.png",
+          "title": "pepsi.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 6,
+          "path": "water.png",
+          "title": "water.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 7,
+          "path": "cola.png",
+          "title": "cola.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 8,
+          "path": "coffee.png",
+          "title": "coffee.png",
+          "created_at": "2026-12-17 09:46:17"
+        }
+      ]
+    },
+    {
+      "name_ar": "منظفات",
+      "name_fr": "Entretien",
+      "emoji": "🧴",
+      "cover": "oil.png",
+      "color": "#5b4b8a",
+      "notes": "تنظيف المنزل",
+      "id": 5,
+      "images": []
+    },
+    {
+      "name_ar": "أجهزة",
+      "name_fr": "Électronique",
+      "emoji": "🎧",
+      "cover": "cola.png",
+      "color": "#334155",
+      "notes": "إلكترونيات وشواحن",
+      "id": 6,
+      "images": []
+    },
+    {
+      "name_ar": "مخبزة",
+      "name_fr": "Boulangerie",
+      "emoji": "🍞",
+      "cover": "biscuits.png",
+      "color": "#c2410c",
+      "notes": "خبز وحلويات",
+      "id": 7,
+      "images": [
+        {
+          "id": 12,
+          "path": "biscuits.png",
+          "title": "biscuits.png",
+          "created_at": "2026-12-17 09:46:17"
+        },
+        {
+          "id": 13,
+          "path": "sugar.png",
+          "title": "sugar.png",
+          "created_at": "2026-12-17 09:46:17"
+        }
+      ]
+    },
+    {
+      "name_ar": "خضروات",
+      "name_fr": "Légumes",
+      "emoji": "🍅",
+      "cover": "pasta.png",
+      "color": "#15803d",
+      "notes": "خضر وفواكه",
+      "id": 8,
+      "images": []
+    },
+    {
+      "name_ar": "أدوات مدرسية",
+      "name_fr": "Scolaire",
+      "emoji": "📚",
+      "cover": "sugar.png",
+      "color": "#0369a1",
+      "notes": "قرطاسية",
+      "id": 9,
+      "images": []
+    },
+    {
+      "name_ar": "صيدلية",
+      "name_fr": "Pharmacie",
+      "emoji": "💊",
+      "cover": "water.png",
+      "color": "#0f766e",
+      "notes": "أدوية ومستحضرات",
+      "id": 10,
+      "images": []
+    }
+  ]
+}
