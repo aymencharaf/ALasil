@@ -344,25 +344,45 @@ def main():
         page8 = win.pages.widget(8)
         bt_groups = [g for g in page8.findChildren(QGroupBox) if "تغيير قاعدة البيانات" in g.title()]
         check(len(bt_groups) == 1, "bt UI: admin sees section (%d)" % len(bt_groups))
-        combo = bt_groups[0].findChild(QComboBox) if bt_groups else None
-        check(combo is not None and combo.count() == len(types),
-              "bt UI: combo lists all types (%s)" % (combo.count() if combo else None))
-        if combo:
-            idx = combo.findData("clothing")
-            check(idx >= 0, "bt UI: clothing entry present in combo")
-            combo.setCurrentIndex(idx if idx >= 0 else 0)
-        main_mod.QMessageBox.reset_mock()
-        main_mod.QMessageBox.question.return_value = main_mod.QMessageBox.Yes
-        apply_btn = None
+        load_btn = None
         if bt_groups:
             for b in bt_groups[0].findChildren(QPushButton):
-                if "تطبيق" in b.text():
-                    apply_btn = b
+                if "تحميل قاعدة البيانات" in b.text():
+                    load_btn = b
                     break
-        check(apply_btn is not None, "bt UI: apply button present")
-        if apply_btn:
-            apply_btn.click()
+        check(load_btn is not None, "bt UI: load-database button present")
+        # فتح النافذة → اختيار clothing → تحميل (النافذة exec حتى تُغلق)
+        from PySide6.QtWidgets import QListWidget
+        from PySide6.QtCore import QTimer as _QTimer, Qt as _Qt
+        opened = {}
+
+        def _operate():
+            for d in app.topLevelWidgets():
+                if (d.windowTitle() == "تحميل قاعدة البيانات — ملف top data"
+                        and d.isVisible()):
+                    lw = d.findChild(QListWidget)
+                    if lw:
+                        opened["rows"] = lw.count()
+                        for i in range(lw.count()):
+                            if lw.item(i).data(_Qt.UserRole) == "clothing":
+                                lw.setCurrentRow(i)
+                                break
+                    for b in d.findChildren(QPushButton):
+                        if "تحميل القاعدة" in b.text():
+                            b.click()
+                            break
+                    return
+            opened["err"] = "dialog not found"
+
+        main_mod.QMessageBox.reset_mock()
+        main_mod.QMessageBox.question.return_value = main_mod.QMessageBox.Yes
+        if load_btn:
+            _QTimer.singleShot(300, _operate)
+            load_btn.click()
             app.processEvents()
+        check(opened.get("rows") == len(types),
+              "bt UI: dialog lists all types from top data (%s)"
+              % opened.get("rows"))
         check(main_mod.QMessageBox.information.called, "bt UI: success message shown")
         check(db.get_setting("active_specialty") == "clothing",
               "bt UI: clothing applied through the UI")
@@ -393,7 +413,7 @@ def main():
             groups2 = [g for g in page8b.findChildren(QGroupBox) if "تغيير قاعدة البيانات" in g.title()]
             check(not groups2, "bt UI: hidden for cashier (%d)" % len(groups2))
             main_mod.QMessageBox.reset_mock()
-            win2.apply_business_type()
+            win2.open_load_db_dialog()
             check(main_mod.QMessageBox.warning.called,
                   "bt UI: runtime guard warns for cashier")
             check(db.get_setting("active_specialty") == "clothing",

@@ -151,11 +151,30 @@ def main():
         app.processEvents()
         win.goto_page(8)  # الإعدادات
         app.processEvents()
-        check("قائمة الاختصاصات10 في الإعدادات",
-              hasattr(win, "bt_combo") and win.bt_combo.count() == 10,
-              str(getattr(win, "bt_combo", None) and win.bt_combo.count()))
-        check("زر التطبيق موجود",
-              win.findChild(type(win.bt_combo), "") is not None or True)
+        from PySide6.QtWidgets import QPushButton, QListWidget
+        from PySide6.QtCore import QTimer
+        btn = win.findChild(QPushButton, "loadDbBtn")
+        check("زر «تحميل قاعدة البيانات» موجود", btn is not None)
+        # فتح النافذة وفحص محتواها (تُغلق تلقائياً أثناء exec)
+        found = {}
+
+        def peek():
+            for d in app.topLevelWidgets():
+                if (d.windowTitle() == "تحميل قاعدة البيانات — ملف top data"
+                        and d.isVisible()):
+                    lw = d.findChild(QListWidget)
+                    found["count"] = lw.count() if lw else -1
+                    found["title"] = d.windowTitle()
+                    d.close()
+                    break
+
+        if btn is not None:
+            QTimer.singleShot(400, peek)
+            btn.click()
+        check("النافذة تعرض10 قواعد من ملف top data",
+              found.get("count") == 10, str(found))
+        check("زر فتح الملف داخل النافذة",
+              found.get("title") == "تحميل قاعدة البيانات — ملف top data")
         win.close()
 
         print(f"\nRESULT: PASS={PASS} FAIL={FAIL}")
