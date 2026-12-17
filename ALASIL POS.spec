@@ -10,6 +10,7 @@ project_datas = [
     ("styles.qss", "."),
     ("assets", "assets"),
     ("business_types.json", "."),
+    ("top data.json", "."),
 ]
 
 a = Analysis(
