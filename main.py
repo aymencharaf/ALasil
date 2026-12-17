@@ -336,6 +336,7 @@ class ActivationRequestDialog(QDialog):
 class LoginWindow(QWidget):
     def __init__(self, on_ok):
         super().__init__()
+        self.setObjectName("loginWnd")
         self.on_ok = on_ok
         self.setWindowTitle("ALASIL POS — تسجيل الدخول")
         self.resize(900, 600)
@@ -651,7 +652,8 @@ class MainWindow(QMainWindow):
         sm, md, lg = size, size + 3, size + 7
         xl, xxl = size + 12, size + 18
         xs, xxxl = max(10, size - 6), size + 30
-        tpl = (ROOT / "styles.qss").read_text(encoding="utf-8")
+        theme = "dark" if db.get_setting("theme", "light") == "dark" else "light"
+        tpl = (ROOT / ("styles_dark.qss" if theme == "dark" else "styles.qss")).read_text(encoding="utf-8")
         self.setStyleSheet(tpl.format(base=size, sm=sm, md=md, lg=lg, xl=xl, xxl=xxl, xs=xs, xxxl=xxxl))
         QApplication.instance().setFont(QFont("Noto Naskh Arabic UI", size))
         if hasattr(self, "top"):
@@ -686,6 +688,56 @@ class MainWindow(QMainWindow):
         """تحديث نصوص الشريط الجانبي عند تغيير اللغة."""
         for b, key, _page in getattr(self, "_nav_btns", []):
             b.setText(self._nav_icon(key) + "  " + self.nav_label(key))
+        for sec, gname in getattr(self, "_side_sections", []):
+            sec.setText(self._section_text(gname))
+
+    def _section_text(self, ar_name):
+        if self.lang == "ar":
+            return ar_name
+        return {"البيع": "VENTE", "المخزون": "STOCK",
+                "الإدارة": "GESTION", "النظام": "SYSTÈME"}.get(ar_name, ar_name)
+
+    def toggle_sidebar(self):
+        if hasattr(self, "side_bar"):
+            self.side_bar.setVisible(not self.side_bar.isVisible())
+
+    def toggle_theme(self):
+        cur = db.get_setting("theme", "light")
+        db.set_setting("theme", "dark" if cur == "light" else "light")
+        self.apply_theme()
+        self._sync_theme_btn()
+
+    def _sync_theme_btn(self):
+        if not hasattr(self, "theme_btn"):
+            return
+        dark = db.get_setting("theme", "light") == "dark"
+        self.theme_btn.setText("☀  نهاري" if dark else "🌙  ليلي")
+
+    def _update_lic_chip(self):
+        if not hasattr(self, "lic_chip"):
+            return
+        try:
+            st = license_mod.activation_status()
+        except Exception:
+            return
+        if st.get("activated"):
+            self.lic_chip.setText("✓  مفعّل")
+            state = "active"
+        elif st.get("trial"):
+            self.lic_chip.setText(f"🧪  تجربة: {st.get('days_left', 0)} يوم")
+            state = "trial"
+        else:
+            self.lic_chip.setText("⚠  منتهي")
+            state = "expired"
+        self.lic_chip.setProperty("state", state)
+        self.lic_chip.style().unpolish(self.lic_chip)
+        self.lic_chip.style().polish(self.lic_chip)
+
+    def _bell_clicked(self):
+        if self.can("reminders"):
+            self.goto_page(10)
+        else:
+            QMessageBox.information(self, "ALASIL", "لا تملك صلاحية فتح التذكيرات.")
 
     def rebuild_nav_menu(self):
         if not hasattr(self, "nav_menu"):
@@ -727,22 +779,12 @@ class MainWindow(QMainWindow):
         lay = QHBoxLayout(self.top)
         lay.setContentsMargins(12, 6, 12, 6)
         lay.setSpacing(4)
-        logo_box = QVBoxLayout()
-        logo_box.setSpacing(0)
-        logo_row = QHBoxLayout()
-        logo_row.setSpacing(4)
-        cart_ico = QLabel("🛒")
-        cart_ico.setStyleSheet("font-size:20px;color:white;")
-        logo = QLabel("ALASIL POS")
-        logo.setObjectName("logo")
-        logo_row.addWidget(cart_ico)
-        logo_row.addWidget(logo)
-        logo_box.addLayout(logo_row)
-        sub = QLabel("Votre Partenaire Commercial")
-        sub.setObjectName("logoSub")
-        logo_box.addWidget(sub)
-        self.logo_sub = sub
-        lay.addLayout(logo_box)
+        # ☰ يُظهر/يخفي الشريط الجانبي (كما في صورة المرجع)
+        ham = QPushButton("☰")
+        ham.setObjectName("hamburgerBtn")
+        ham.setCursor(Qt.PointingHandCursor)
+        ham.clicked.connect(self.toggle_sidebar)
+        lay.addWidget(ham)
 
         self._nav_map = [
             ("pos", 0), ("wholesale", 9), ("products", 1), ("cats", 2),
@@ -752,43 +794,25 @@ class MainWindow(QMainWindow):
         self.menu_btn = QToolButton()
         self.menu_btn.setText("☰  القائمة")
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
-        self.menu_btn.setStyleSheet(
-            "QToolButton{background:#1b58c0;color:white;border:1px solid #0a2452;border-radius:4px;"
-            "padding:8px 12px;font-weight:800;} QToolButton::menu-indicator{image:none;}"
-        )
         self.nav_menu = QMenu(self)
-        self.nav_menu.setStyleSheet(
-            "QMenu{background:#0f3576;color:#eaf2ff;border:1px solid #1b58c0;padding:6px;}"
-            "QMenu::item{padding:10px 28px;} QMenu::item:selected{background:#0d3f8f;}"
-        )
         self._nav_actions = []
         self.menu_btn.setMenu(self.nav_menu)
         self.rebuild_nav_menu()
-        lay.addWidget(self.menu_btn)
+        self.menu_btn.hide()
         self.page_chip = QLabel("نقطة البيع")
-        self.page_chip.setStyleSheet("color:white;font-weight:800;padding:4px 8px;")
+        self.page_chip.setObjectName("pageChip")
         lay.addWidget(self.page_chip)
 
         lay.addStretch()
-        self.clock = QLabel()
-        self.clock.setObjectName("clock")
-        lay.addWidget(self.clock)
 
-        calc_btn = QPushButton("🖩  حاسبة")
-        calc_btn.setObjectName("langBtn")
-        calc_btn.setCursor(Qt.PointingHandCursor)
-        calc_btn.clicked.connect(self.open_calculator)
-        lay.addWidget(calc_btn)
-        self.calc_btn = calc_btn
+        self.lic_chip = QLabel("")
+        self.lic_chip.setObjectName("licChip")
+        self._update_lic_chip()
+        lay.addWidget(self.lic_chip)
 
-        self.btn_ar = QPushButton("🇩🇿  العربية")
-        self.btn_fr = QPushButton("🇫🇷  Français")
-        for b, lg in ((self.btn_ar, "ar"), (self.btn_fr, "fr")):
-            b.setObjectName("langBtn")
-            b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _, x=lg: self.set_lang(x))
-            lay.addWidget(b)
-        self.btn_ar.setProperty("active", "true")
+        self.net_chip = QLabel("●  وضع مستقل")
+        self.net_chip.setObjectName("netChip")
+        lay.addWidget(self.net_chip)
 
         role_ar = "مدير" if self.user.get("role") == "admin" else "موظف"
         user = QLabel("👤  " + self.user["display_name"] + "\n● متصل  (" + role_ar + ")")
@@ -797,35 +821,110 @@ class MainWindow(QMainWindow):
         lay.addWidget(user)
         self.user_lbl = user
 
+        bell = QPushButton("🔔")
+        bell.setObjectName("bellBtn")
+        bell.setCursor(Qt.PointingHandCursor)
+        bell.setToolTip("تذكيرات الديون")
+        bell.clicked.connect(self._bell_clicked)
+        lay.addWidget(bell)
+
+        quit_btn = QPushButton("خروج")
+        quit_btn.setObjectName("quitBtn")
+        quit_btn.setCursor(Qt.PointingHandCursor)
+        quit_btn.clicked.connect(self.close)
+        lay.addWidget(quit_btn)
+
+        # مخزّن للتوافق — مخفي (الشريط الجانبي يعرض اللغات الآن)
+        self.clock = QLabel(self.top)
+        self.clock.setObjectName("clock")
+        self.clock.hide()
+
+        calc_btn = QPushButton("🖩  حاسبة")
+        calc_btn.setObjectName("langBtn")
+        calc_btn.setCursor(Qt.PointingHandCursor)
+        calc_btn.clicked.connect(self.open_calculator)
+        lay.addWidget(calc_btn)
+        self.calc_btn = calc_btn
+
     def build_body(self):
         wrap = QHBoxLayout(self.body)
         wrap.setContentsMargins(0, 0, 0, 0)
         wrap.setSpacing(0)
         self.body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
-        # شريط تنقل جانبي بأسلوب Aronium — يظهر في كل الصفحات ما عدا نقطة البيع
-        # (صفحة POS تبقى بعرضها الكامل وشكلها تماماً كما هي)
+        # شريط تنقل جانبي مجموعات كما في صورة المرجع — ظاهر في كل الصفحات
         self.side_bar = QWidget()
         self.side_bar.setObjectName("sideBar")
         side_lay = QVBoxLayout(self.side_bar)
-        side_lay.setContentsMargins(8, 14, 8, 14)
-        side_lay.setSpacing(6)
-        _st = QLabel("MENU")
-        _st.setObjectName("sideTitle")
-        side_lay.addWidget(_st)
+        side_lay.setContentsMargins(8, 10, 8, 12)
+        side_lay.setSpacing(4)
+
+        # الشريط العلوي الأيمن للشريط الجانبي: شعار ذهبي + الاسم + الوسم
+        logo_row = QHBoxLayout()
+        logo_row.setSpacing(6)
+        logo_a = QLabel("A")
+        logo_a.setObjectName("logoA")
+        logo_col = QVBoxLayout()
+        logo_col.setSpacing(0)
+        logo = QLabel("ALASIL POS")
+        logo.setObjectName("logo")
+        tag = QLabel("Smart Business Solution")
+        tag.setObjectName("logoSub")
+        logo_col.addWidget(logo)
+        logo_col.addWidget(tag)
+        logo_row.addWidget(logo_a)
+        logo_row.addLayout(logo_col)
+        logo_row.addStretch()
+        side_lay.addLayout(logo_row)
+        self.logo_sub = tag
+        # مجموعات القوائم كما في الصورة: البيع / المخزون / الإدارة / النظام
+        self._side_sections = []
+        groups = [
+            ("البيع", ["pos", "sales", "wholesale"]),
+            ("المخزون", ["products", "cats"]),
+            ("الإدارة", ["customers", "reminders", "reports", "specs"]),
+            ("النظام", ["admin", "settings"]),
+        ]
         self._nav_btns = []
-        for key, page in self._nav_map:
-            if not self.can(key):
+        for gname, keys in groups:
+            members = [(k, p) for k, p in self._nav_map if k in keys and self.can(k)]
+            if not members:
                 continue
-            b = QPushButton(self._nav_icon(key) + "  " + self.nav_label(key))
-            b.setObjectName("navBtn")
-            b.setCheckable(True)
-            b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _, p=page: self.goto_page(p))
-            side_lay.addWidget(b)
-            self._nav_btns.append((b, key, page))
+            sec = QLabel(self._section_text(gname))
+            sec.setObjectName("sideSection")
+            side_lay.addWidget(sec)
+            self._side_sections.append((sec, gname))
+            for key, page in members:
+                b = QPushButton(self._nav_icon(key) + "  " + self.nav_label(key))
+                b.setObjectName("navBtn")
+                b.setCheckable(True)
+                b.setCursor(Qt.PointingHandCursor)
+                b.clicked.connect(lambda _, p=page: self.goto_page(p))
+                side_lay.addWidget(b)
+                self._nav_btns.append((b, key, page))
         side_lay.addStretch()
-        self.side_bar.setFixedWidth(200)
+
+        # أسفل الشريط: مبدّل الليل/النهار + اللغة (كما في الصورة)
+        self.theme_btn = QPushButton("🌙  ليلي")
+        self.theme_btn.setObjectName("sideFootBtn")
+        self.theme_btn.setCursor(Qt.PointingHandCursor)
+        self.theme_btn.clicked.connect(self.toggle_theme)
+        side_lay.addWidget(self.theme_btn)
+        self._sync_theme_btn()
+
+        foot = QHBoxLayout()
+        foot.setSpacing(6)
+        self.btn_ar = QPushButton("🌐  العربية")
+        self.btn_fr = QPushButton("Français")
+        for b, lg in ((self.btn_ar, "ar"), (self.btn_fr, "fr")):
+            b.setObjectName("sideFootBtn")
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _, x=lg: self.set_lang(x))
+            foot.addWidget(b, 1)
+        self.btn_ar.setProperty("active", "true")
+        side_lay.addLayout(foot)
+
+        self.side_bar.setFixedWidth(236)
         wrap.addWidget(self.side_bar)
 
         self.pages = QStackedWidget()
@@ -878,12 +977,19 @@ class MainWindow(QMainWindow):
             lines.append(icon)
         lines.append(title)
         b.setText("\n".join(lines))
+        # بطاقة بيضاء (أخضر للدفع، أحمر للإلغاء) — كما في صورة المرجع
+        if accent == "#059f5a":  # دفع
+            bg, bd, fg, hov = "#21a55f", "#1a9152", "#ffffff", "#26b86a"
+        elif accent == "#c0392b":  # إلغاء
+            bg, bd, fg, hov = "#e23b3b", "#c73030", "#ffffff", "#ef4b4b"
+        else:
+            bg, bd, fg, hov = "#ffffff", "#d5deeb", "#12305e", "#eef4ff"
         b.setStyleSheet(
-            f"QPushButton{{background:{accent};color:#ffffff;border:1px solid #15181c;"
-            f"border-top:5px solid {bar};border-radius:6px;padding:8px 4px;"
-            f"font-size:15px;font-weight:800;}}"
-            f"QPushButton:hover{{background:#4e5664;}}"
-            f"QPushButton:pressed{{background:#0e3a84;}}"
+            f"QPushButton{{background:{bg};color:{fg};border:1px solid {bd};"
+            f"border-radius:10px;padding:8px 4px;"
+            f"font-size:14px;font-weight:800;}}"
+            f"QPushButton:hover{{background:{hov};}}"
+            f"QPushButton:pressed{{background:{hov};}}"
         )
         return b
 
@@ -896,15 +1002,54 @@ class MainWindow(QMainWindow):
         root.setSpacing(0)
 
         left = QWidget()
-        left.setStyleSheet("background:#103d8b;")
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(14, 10, 14, 10)
-        ll.setSpacing(6)
+        ll.setContentsMargins(16, 12, 16, 12)
+        ll.setSpacing(10)
+
+        # عنوان الصفحة كما في الصورة
+        self.pos_title = QLabel("نقطة البيع")
+        self.pos_title.setObjectName("posTitle")
+        ll.addWidget(self.pos_title)
+
+        # شريط الإجمالي الداكن: ملخص السطر + الإجمالي ذهبي + المبلغ الكبير
+        total_bar = QFrame()
+        total_bar.setObjectName("totalBar")
+        tbar_lay = QHBoxLayout(total_bar)
+        tbar_lay.setContentsMargins(18, 8, 22, 8)
+        tbar_lay.setSpacing(12)
+        bcol = QVBoxLayout()
+        bcol.setSpacing(2)
+        self.line_sum = QLabel("لا توجد عناصر")
+        self.line_sum.setObjectName("lineSum")
+        bcol.addWidget(self.line_sum)
+        self.l_tot = QLabel("الإجمالي")
+        self.l_tot.setObjectName("totalGold")
+        bcol.addWidget(self.l_tot)
+        bcol.addStretch()
+        tbar_lay.addLayout(bcol)
+        tbar_lay.addStretch()
+        self.v_tot = QLabel(money(0, self.lang))
+        self.v_tot.setObjectName("totalBig")
+        self.v_tot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.v_tot.setMinimumHeight(56)
+        tbar_lay.addWidget(self.v_tot)
+        ll.addWidget(total_bar)
+
+        # ملخّص: فرعي / خصم / ضريبة كبطاقة بيضاء تحت الإجمالي
+        self.sum_box = QFrame()
+        self.sum_box.setObjectName("statCard")
+        sl = QHBoxLayout(self.sum_box)
+        sl.setContentsMargins(16, 6, 16, 6)
+        sl.setSpacing(28)
+        self.l_sub, self.v_sub = self._kv_row(sl, "المجموع الفرعي")
+        self.l_disc, self.v_disc = self._kv_row(sl, "الخصم")
+        self.l_tax, self.v_tax = self._kv_row(sl, "الضريبة")
+        ll.addWidget(self.sum_box)
 
         bar = QHBoxLayout()
         scan = QPushButton("▮▮▮")
-        scan.setFixedWidth(48)
-        scan.setStyleSheet("background:#0a2c66;color:#5dade2;border:none;font-weight:900;")
+        scan.setObjectName("scanBtn")
+        scan.setFixedWidth(52)
         scan.clicked.connect(self.open_phone_scanner)
         bar.addWidget(scan)
         self.search = QLineEdit()
@@ -913,13 +1058,16 @@ class MainWindow(QMainWindow):
         self.search.textChanged.connect(self.refresh_products)
         self.search.returnPressed.connect(self.try_barcode)
         bar.addWidget(self.search, 1)
+        self.count_chip = QLabel("0 سطر · 0 منتج")
+        self.count_chip.setObjectName("countChip")
+        bar.addWidget(self.count_chip)
         ll.addLayout(bar)
 
         self.cart_title = QLabel("")
         self.cart_title.hide()
         self.cust = QPushButton("👤  عميل")
         self.cust.setCursor(Qt.PointingHandCursor)
-        self.cust.setStyleSheet("color:#9ec5fe;background:transparent;border:none;text-align:left;font-weight:700;")
+        self.cust.setStyleSheet("color:#1e63d8;background:transparent;border:none;text-align:left;font-weight:800;")
         self.cust.clicked.connect(self.pick_customer)
         ll.addWidget(self.cust)
 
@@ -941,36 +1089,6 @@ class MainWindow(QMainWindow):
         self.ticket_stack.addWidget(self.cart_table)
         ll.addWidget(self.ticket_stack, 1)
 
-        self.sum_box = QWidget()
-        sl = QVBoxLayout(self.sum_box)
-        sl.setContentsMargins(8, 8, 16, 8)
-        self.l_sub, self.v_sub = self._kv(sl, "المجموع الفرعي")
-        self.l_disc, self.v_disc = self._kv(sl, "الخصم")
-        self.l_tax, self.v_tax = self._kv(sl, "الضريبة")
-        tot_row = QHBoxLayout()
-        self.l_tot = QLabel("الإجمالي")
-        self.l_tot.setStyleSheet("color:#fff;font-size:16px;font-weight:800;")
-        self.v_tot = QLabel(money(0, self.lang))
-        self.v_tot.setObjectName("totalBig")
-        self.v_tot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.v_tot.setMinimumHeight(64)
-        glow = QGraphicsDropShadowEffect(self.v_tot)
-        glow.setBlurRadius(28)
-        glow.setColor(QColor(1, 111, 239, 220))
-        glow.setOffset(0, 0)
-        self.v_tot.setGraphicsEffect(glow)
-        tot_row.addWidget(self.l_tot)
-        tot_row.addStretch()
-        tot_row.addWidget(self.v_tot)
-        total_bar = QFrame()
-        total_bar.setObjectName("totalBar")
-        total_bar.setStyleSheet("background:#f2c14e;border-radius:10px;")
-        tbar_lay = QHBoxLayout(total_bar)
-        tbar_lay.setContentsMargins(12, 4, 12, 4)
-        tbar_lay.addLayout(tot_row)
-        sl.addWidget(total_bar)
-        ll.addWidget(self.sum_box)
-
         # hidden catalog used by F3
         self.cat_row = QHBoxLayout()
         self.grid_host = QWidget()
@@ -983,13 +1101,14 @@ class MainWindow(QMainWindow):
         self.stat_inv = self._stat_card("عدد الفواتير", "0", "green")
         self.stat_stock = self._stat_card("المنتجات المباعة", "0", "purple")
         self.stat_profit = self._stat_card("الأرباح اليومية", "0", "orange")
-        # بطاقات الإحصائيات ظاهرة في أعلى نقطة البيع (كما في تصميم المستخدم)
+        # بطاقات الإحصائيات كصف رفيع تحت ملخّص السلة (كما في الصورة)
         stats_row = QHBoxLayout()
         stats_row.setSpacing(8)
         for w in (self.stat_sales, self.stat_inv, self.stat_stock, self.stat_profit):
-            w.setMinimumWidth(140)
+            w.setMinimumWidth(110)
+            w.setMinimumHeight(54)
             stats_row.addWidget(w, 1)
-        ll.insertLayout(0, stats_row)
+        ll.insertLayout(3, stats_row)
         self.print_btn = QPushButton("طباعة")
         self.ret_btn = QPushButton("إرجاع")
         self.print_btn.hide(); self.ret_btn.hide()
@@ -999,7 +1118,7 @@ class MainWindow(QMainWindow):
         right = QWidget()
         right.setObjectName("posKeys")
         right.setMinimumWidth(200)
-        right.setStyleSheet("background:#0e2854;")
+        right.setStyleSheet("background:transparent;")
         rg = QGridLayout(right)
         rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
@@ -1080,9 +1199,9 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#f2c14e;color:#1b1405;border:1px solid #0a2452;border-radius:6px;padding:8px 12px;font-weight:800;"
+                "background:#f2c14e;color:#1b1405;border:1px solid #d9a83f;border-radius:6px;padding:8px 12px;font-weight:800;"
                 if on else
-                "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 12px;font-weight:800;"
+                "background:#ffffff;color:#12305e;border:1px solid #d5deeb;border-radius:6px;padding:8px 12px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"]: self.set_cat(i))
             self.cat_row.addWidget(b)
@@ -1121,6 +1240,19 @@ class MainWindow(QMainWindow):
         b.setObjectName("sumValue")
         r.addWidget(a)
         r.addStretch()
+        r.addWidget(b)
+        parent.addLayout(r)
+        return a, b
+
+    def _kv_row(self, parent, label):
+        """زوج (تسمية، قيمة) في صف أفقي بدون تمدّد — لصف الملخّص المضغوط."""
+        r = QHBoxLayout()
+        r.setSpacing(6)
+        a = QLabel(label)
+        a.setObjectName("sumLabel")
+        b = QLabel(money(0, self.lang))
+        b.setObjectName("sumValue")
+        r.addWidget(a)
         r.addWidget(b)
         parent.addLayout(r)
         return a, b
@@ -1205,6 +1337,24 @@ class MainWindow(QMainWindow):
         self.v_disc.setText(money(disc, self.lang))
         self.v_tax.setText(money(tax, self.lang))
         self.v_tot.setText(money(total, self.lang))
+        # ملخص السطر وعدّاد الأسطر كما في صورة المرجع
+        if hasattr(self, "line_sum"):
+            if n:
+                it0 = self.cart[0]
+                q0 = it0["qty"]
+                qtxt = (f"{q0:.3f}".rstrip("0").rstrip(".")
+                        if abs(q0 - int(q0)) > 0.0001 else str(int(q0)))
+                self.line_sum.setText(
+                    f"{it0['name']} × {qtxt} = {money(it0['price'] * q0, self.lang)}")
+            else:
+                self.line_sum.setText("لا توجد عناصر" if self.lang == "ar" else "Panier vide")
+        if hasattr(self, "count_chip"):
+            arts = sum(it["qty"] for it in self.cart)
+            arts_txt = f"{arts:g}"
+            if self.lang == "ar":
+                self.count_chip.setText(f"{n} سطر · {arts_txt} منتج")
+            else:
+                self.count_chip.setText(f"{n} lignes · {arts_txt} articles")
 
     def apply_scanned_code(self, code, from_scan=False):
         code = (code or "").strip()
@@ -1385,6 +1535,13 @@ class MainWindow(QMainWindow):
         import net_sync
         net_sync.configure_client()
         m = net_sync.mode()
+        if hasattr(self, "net_chip"):
+            txt = {"server": "●  خادم الشبكة", "client": "●  متصل بالخادم"}.get(
+                m, "●  وضع مستقل")
+            self.net_chip.setText(txt)
+            self.net_chip.setProperty("mode", m if m in ("server", "client") else "standalone")
+            self.net_chip.style().unpolish(self.net_chip)
+            self.net_chip.style().polish(self.net_chip)
         if m == "server":
             try:
                 ok, port = net_sync.start_server()
@@ -1456,10 +1613,7 @@ class MainWindow(QMainWindow):
 
     def on_page(self, p):
         self.cart_panel.hide()
-        # شريط الجانبي: إخفاؤه داخل نقطة البيع (شاشة بيع كاملة مثل Aronium)
-        # وتمييز الصفحة الحالية في بقية الصفحات
-        if hasattr(self, "side_bar"):
-            self.side_bar.setVisible(p != 0)
+        # الشريط الجانبي ظاهر في كل الصفحات (كما في صورة المرجع — حتى نقطة البيع)
         for b, _key, page in getattr(self, "_nav_btns", []):
             b.setChecked(page == p)
 
@@ -1692,11 +1846,7 @@ class MainWindow(QMainWindow):
         hdr.setSectionResizeMode(2, QHeaderView.Stretch)
         hdr.setSectionResizeMode(11, QHeaderView.Interactive)
         self.prod_table.setColumnWidth(11, 64)
-        self.prod_table.setStyleSheet(
-            "QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;}"
-            f"QTableWidget::item{{padding:6px 4px;}}"
-            f"QHeaderView::section{{color:#cfe0fb;background:#0f3576;padding:6px 2px;font-size:{self.font_size}px;}}"
-        )
+        self.prod_table.setStyleSheet("")
         lay.addWidget(self.prod_table)
         self.prod_totals = QLabel()
         self.prod_totals.setWordWrap(True)
@@ -2043,7 +2193,7 @@ class MainWindow(QMainWindow):
         shdr.setSectionResizeMode(7, QHeaderView.Interactive)
         self.sales_table.setColumnWidth(6, 56)
         self.sales_table.setColumnWidth(7, 56)
-        self.sales_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
+        self.sales_table.setStyleSheet("")
         self.sales_table.itemSelectionChanged.connect(self.show_invoice_detail)
         split.addWidget(self.sales_table)
         right = QWidget()
@@ -2171,7 +2321,7 @@ class MainWindow(QMainWindow):
         self.cat_table = QTableWidget(0, 4)
         self.cat_table.setHorizontalHeaderLabels(["#", "العربية", "Français", ""])
         self.cat_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.cat_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
+        self.cat_table.setStyleSheet("")
         lay.addWidget(self.cat_table)
         hint = QLabel("التصنيفات تظهر في شريط نقطة البيع. المنتجات الجديدة تُربط بتصنيف من هنا.")
         hint.setStyleSheet("color:#9dbcec;")
@@ -2246,17 +2396,17 @@ class MainWindow(QMainWindow):
         lay.addLayout(rep_head)
         self.rep_summary = QLabel()
         self.rep_summary.setWordWrap(True)
-        self.rep_summary.setStyleSheet("background:#0f3576;border-radius:4px;padding:16px;color:#eaf2ff;")
+        self.rep_summary.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;")
         lay.addWidget(self.rep_summary)
         self.rep_cat = QTableWidget(0, 3)
         self.rep_cat.setHorizontalHeaderLabels(["التصنيف", "المبيعات", "عدد الأسطر"])
         self.rep_cat.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.rep_cat.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
+        self.rep_cat.setStyleSheet("")
         lay.addWidget(self.rep_cat)
         self.rep_low = QTableWidget(0, 3)
         self.rep_low.setHorizontalHeaderLabels(["منتج ناقص", "المخزون", "سعر"])
         self.rep_low.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.rep_low.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
+        self.rep_low.setStyleSheet("")
         lay.addWidget(self.rep_low)
         return w
 
@@ -2399,7 +2549,7 @@ class MainWindow(QMainWindow):
         add_btn.clicked.connect(self.add_reminder_dialog)
         ref_btn = QPushButton("🔄  تحديث")
         ref_btn.setStyleSheet(
-            "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;"
+            "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
             "border-radius:10px;padding:8px 16px;font-weight:700;")
         ref_btn.clicked.connect(self.reload_reminders)
         head.addWidget(add_btn)
@@ -2885,7 +3035,7 @@ class MainWindow(QMainWindow):
         rowf.addWidget(self.font_val)
         v3.addLayout(rowf)
         self.font_preview = QLabel("معاينة: حجم الخط — ALASIL POS  مرحباً")
-        self.font_preview.setStyleSheet("background:#0f3576;border-radius:4px;padding:14px;color:#eaf2ff;")
+        self.font_preview.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:14px;color:#1e3a6e;")
         v3.addWidget(self.font_preview)
         lay.addWidget(g3)
 
@@ -2917,7 +3067,7 @@ class MainWindow(QMainWindow):
         v5.addLayout(pin_row)
         self.lic_lbl = QLabel()
         self.lic_lbl.setWordWrap(True)
-        self.lic_lbl.setStyleSheet("background:#0f3576;border-radius:4px;padding:12px;color:#eaf2ff;")
+        self.lic_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:12px;color:#1e3a6e;")
         v5.addWidget(self.lic_lbl)
         self.req_act_btn = QPushButton("📩 طلب تفعيل البرنامج")
         self.req_act_btn.setStyleSheet(
@@ -3140,11 +3290,11 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         open_btn = QPushButton("📂  فتح ملف top data")
         open_btn.setStyleSheet(
-            "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;"
+            "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
         ref_btn = QPushButton("🔄  تحديث القائمة")
         ref_btn.setStyleSheet(
-            "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;"
+            "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
         row.addWidget(open_btn)
         row.addWidget(ref_btn)
@@ -3449,12 +3599,12 @@ class MainWindow(QMainWindow):
         self.cust_table.setColumnWidth(5, 104)
         self.cust_table.setColumnWidth(6, 84)
         self.cust_table.setColumnWidth(7, 56)
-        self.cust_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
+        self.cust_table.setStyleSheet("")
         lay.addWidget(self.cust_table)
         self.led_table = QTableWidget(0, 4)
         self.led_table.setHorizontalHeaderLabels(["التاريخ", "نوع", "المبلغ", "ملاحظة"])
         self.led_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.led_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
+        self.led_table.setStyleSheet("")
         lay.addWidget(QLabel("حركة آخر عميل محدد"))
         lay.addWidget(self.led_table)
         self.reload_customers()
@@ -3737,10 +3887,10 @@ class MainWindow(QMainWindow):
     def set_lang(self, lg):
         self.lang = lg
         self.apply_dir()
-        self.btn_ar.setProperty("active", "true" if lg == "ar" else "false")
-        self.btn_fr.setProperty("active", "true" if lg == "fr" else "false")
-        self.btn_ar.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "ar" else "background:#1b58c0;color:#eaf2ff;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
-        self.btn_fr.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "fr" else "background:#1b58c0;color:#eaf2ff;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
+        for b, on in ((self.btn_ar, lg == "ar"), (self.btn_fr, lg == "fr")):
+            b.setProperty("active", "true" if on else "false")
+            b.style().unpolish(b)
+            b.style().polish(b)
         # refresh labels
         self.search.setPlaceholderText(self.t("search"))
         self.cart_title.setText(self.t("cart"))
@@ -3761,6 +3911,8 @@ class MainWindow(QMainWindow):
             if pg == cur:
                 self.page_chip.setText("▸  " + self.nav_label(key))
                 break
+        if hasattr(self, "pos_title"):
+            self.pos_title.setText(self.nav_label("pos"))
         self.stat_sales._lbl.setText(self.t("today_sales"))
         self.stat_inv._lbl.setText(self.t("today_count"))
         self.stat_stock._lbl.setText(self.t("stock"))
@@ -3823,8 +3975,6 @@ class MainWindow(QMainWindow):
             return
         cands = [
             self.page_chip,
-            getattr(self, "clock", None),
-            getattr(self, "logo_sub", None),
             getattr(self, "user_lbl", None),
         ]
         for c in cands:
@@ -3842,6 +3992,8 @@ class MainWindow(QMainWindow):
 
     def tick(self):
         now = datetime.now()
+        if now.second % 10 == 0:
+            self._update_lic_chip()
         if self.lang == "ar":
             days = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
             txt = f"📅 {days[now.weekday()]} {now:%d/%m}  ⏱ {now:%H:%M}"
@@ -3863,6 +4015,7 @@ class SplashWindow(QWidget):
 
     def __init__(self, on_ready):
         super().__init__()
+        self.setObjectName("splashWnd")
         self.on_ready = on_ready
         self.setWindowTitle("ALASIL POS")
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
