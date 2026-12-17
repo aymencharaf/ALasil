@@ -97,9 +97,9 @@ class WholesalePage(QWidget):
             b = QPushButton(c["name_ar"])
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#2ea44f;color:white;border:1px solid #1f2328;border-radius:4px;padding:8px;font-weight:800;"
+                "background:#2ea44f;color:white;border:1px solid #0a2452;border-radius:4px;padding:8px;font-weight:800;"
                 if on else
-                "background:#3d434c;color:#e8edf5;border:1px solid #1f2328;border-radius:4px;padding:8px;font-weight:800;"
+                "background:#1b58c0;color:#eaf2ff;border:1px solid #0a2452;border-radius:4px;padding:8px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"]: self.set_cat(i))
             self.cat_row.addWidget(b)
