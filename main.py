@@ -117,7 +117,7 @@ class PayDialog(QDialog):
         self.customer = customer
         lay = QVBoxLayout(self)
         ttl = QLabel(money(total, lang))
-        ttl.setStyleSheet("font-size:28px;font-weight:800;color:#39ff14;")
+        ttl.setStyleSheet("font-size:28px;font-weight:800;color:#ffd700;")
         ttl.setAlignment(Qt.AlignCenter)
         lay.addWidget(ttl)
 
@@ -129,7 +129,7 @@ class PayDialog(QDialog):
             b = QPushButton(lab)
             b.setCheckable(True)
             b.setChecked(key == "cash")
-            b.setStyleSheet("QPushButton{padding:10px;border-radius:10px;background:#e8eef6;font-weight:700;} QPushButton:checked{background:#1e5cff;color:white;}")
+            b.setStyleSheet("QPushButton{padding:10px;border-radius:10px;background:#eef5ff;font-weight:700;} QPushButton:checked{background:#f2c14e;color:#1b1405;}")
             b.clicked.connect(lambda _, k=key: setattr(self, "method", k))
             row.addWidget(b)
         lay.addLayout(row)
@@ -178,7 +178,7 @@ class QtyDialog(QDialog):
         self.spin.setStyleSheet("font-size:20px;padding:10px;")
         lay.addWidget(self.spin)
         ok = QPushButton("أضف للسلة")
-        ok.setStyleSheet("background:#1e5cff;color:white;padding:10px;border-radius:10px;font-weight:800;")
+        ok.setStyleSheet("background:#f2c14e;color:#1b1405;padding:10px;border-radius:10px;font-weight:800;")
         ok.clicked.connect(self.accept)
         lay.addWidget(ok)
 
@@ -340,16 +340,16 @@ class LoginWindow(QWidget):
         self.setWindowTitle("ALASIL POS — تسجيل الدخول")
         self.resize(900, 600)
         pal = self.palette()
-        pal.setColor(QPalette.Window, QColor("#1a1d22"))
+        pal.setColor(QPalette.Window, QColor("#0a2452"))
         self.setAutoFillBackground(True)
         self.setPalette(pal)
         root = QVBoxLayout(self)
         title = QLabel("ALASIL POS")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("color:#39ff14;font-size:36px;font-weight:900;")
+        title.setStyleSheet("color:#ffd700;font-size:36px;font-weight:900;")
         sub = QLabel("تسجيل دخول المدير أو الموظف")
         sub.setAlignment(Qt.AlignCenter)
-        sub.setStyleSheet("color:#c5ccd6;font-size:16px;")
+        sub.setStyleSheet("color:#cfe0fb;font-size:16px;")
         box = QWidget()
         box.setMaximumWidth(420)
         f = QFormLayout(box)
@@ -360,7 +360,7 @@ class LoginWindow(QWidget):
         self.pass_ed.setEchoMode(QLineEdit.Password)
         for w in (self.user_ed, self.pass_ed):
             w.setMinimumHeight(44)
-            w.setStyleSheet("background:#3a3f48;color:white;border:1px solid #5b6470;border-radius:8px;padding:10px;font-size:16px;")
+            w.setStyleSheet("background:#0a2c66;color:white;border:1px solid #3a72c9;border-radius:8px;padding:10px;font-size:16px;")
         f.addRow("المستخدم", self.user_ed)
         f.addRow("كلمة السر", self.pass_ed)
         self.err = QLabel("")
@@ -375,15 +375,15 @@ class LoginWindow(QWidget):
         roles = QHBoxLayout()
         ba = QPushButton("دخول كمدير")
         be = QPushButton("دخول كموظف")
-        ba.setStyleSheet("background:#2c5282;color:white;padding:12px;border-radius:8px;font-weight:800;")
-        be.setStyleSheet("background:#3d434c;color:white;padding:12px;border-radius:8px;font-weight:800;")
+        ba.setStyleSheet("background:#0d3f8f;color:white;padding:12px;border-radius:8px;font-weight:800;")
+        be.setStyleSheet("background:#1b58c0;color:white;padding:12px;border-radius:8px;font-weight:800;")
         ba.clicked.connect(lambda: (self.user_ed.setText("admin"), self.pass_ed.clear(), self.pass_ed.setFocus()))
         be.clicked.connect(lambda: (self.user_ed.setText("admin123"), self.pass_ed.clear(), self.pass_ed.setFocus()))
         roles.addWidget(ba)
         roles.addWidget(be)
         hint = QLabel("المدير: admin — كل الصفحات\nالموظف: admin123 — نقطة البيع والجملة والفواتير والعملاء\nأول تشغيل: غيّر كلمة السر الافتراضية فوراً")
         hint.setAlignment(Qt.AlignCenter)
-        hint.setStyleSheet("color:#9aa3ad;font-size:14px;")
+        hint.setStyleSheet("color:#9dbcec;font-size:14px;")
         root.addStretch()
         root.addWidget(title)
         root.addWidget(sub)
@@ -528,7 +528,7 @@ class LockScreen(QDialog):
         hint.setWordWrap(True)
         hint.setAlignment(Qt.AlignCenter)
         hint.setStyleSheet(
-            "color:#8b95a9;font-size:12px;background:transparent;border:none;")
+            "color:#a9c6f2;font-size:12px;background:transparent;border:none;")
         v.addWidget(hint)
         root.addWidget(panel, 0, Qt.AlignCenter)
         root.addStretch()
@@ -753,13 +753,13 @@ class MainWindow(QMainWindow):
         self.menu_btn.setText("☰  القائمة")
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
         self.menu_btn.setStyleSheet(
-            "QToolButton{background:#3d434c;color:white;border:1px solid #1f2328;border-radius:4px;"
+            "QToolButton{background:#1b58c0;color:white;border:1px solid #0a2452;border-radius:4px;"
             "padding:8px 12px;font-weight:800;} QToolButton::menu-indicator{image:none;}"
         )
         self.nav_menu = QMenu(self)
         self.nav_menu.setStyleSheet(
-            "QMenu{background:#32363e;color:#e8edf5;border:1px solid #3d434c;padding:6px;}"
-            "QMenu::item{padding:10px 28px;} QMenu::item:selected{background:#2c5282;}"
+            "QMenu{background:#0f3576;color:#eaf2ff;border:1px solid #1b58c0;padding:6px;}"
+            "QMenu::item{padding:10px 28px;} QMenu::item:selected{background:#0d3f8f;}"
         )
         self._nav_actions = []
         self.menu_btn.setMenu(self.nav_menu)
@@ -866,7 +866,7 @@ class MainWindow(QMainWindow):
         # فحص الديون المستحقة لتذكيرات واتساب (مرة واحدة يومياً — بلا تكرار)
         QTimer.singleShot(1100, self._check_debt_reminders)
 
-    def _aronium_btn(self, title, key="", accent="#3a3f48", bar="#6b7380", icon=""):
+    def _aronium_btn(self, title, key="", accent="#0a2c66", bar="#4d7fd6", icon=""):
         b = QPushButton()
         b.setCursor(Qt.PointingHandCursor)
         b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -883,7 +883,7 @@ class MainWindow(QMainWindow):
             f"border-top:5px solid {bar};border-radius:6px;padding:8px 4px;"
             f"font-size:15px;font-weight:800;}}"
             f"QPushButton:hover{{background:#4e5664;}}"
-            f"QPushButton:pressed{{background:#252830;}}"
+            f"QPushButton:pressed{{background:#0e3a84;}}"
         )
         return b
 
@@ -896,7 +896,7 @@ class MainWindow(QMainWindow):
         root.setSpacing(0)
 
         left = QWidget()
-        left.setStyleSheet("background:#2b2f36;")
+        left.setStyleSheet("background:#103d8b;")
         ll = QVBoxLayout(left)
         ll.setContentsMargins(14, 10, 14, 10)
         ll.setSpacing(6)
@@ -904,7 +904,7 @@ class MainWindow(QMainWindow):
         bar = QHBoxLayout()
         scan = QPushButton("▮▮▮")
         scan.setFixedWidth(48)
-        scan.setStyleSheet("background:#3a3f48;color:#5dade2;border:none;font-weight:900;")
+        scan.setStyleSheet("background:#0a2c66;color:#5dade2;border:none;font-weight:900;")
         scan.clicked.connect(self.open_phone_scanner)
         bar.addWidget(scan)
         self.search = QLineEdit()
@@ -964,7 +964,7 @@ class MainWindow(QMainWindow):
         tot_row.addWidget(self.v_tot)
         total_bar = QFrame()
         total_bar.setObjectName("totalBar")
-        total_bar.setStyleSheet("background:#016fef;border-radius:10px;")
+        total_bar.setStyleSheet("background:#f2c14e;border-radius:10px;")
         tbar_lay = QHBoxLayout(total_bar)
         tbar_lay.setContentsMargins(12, 4, 12, 4)
         tbar_lay.addLayout(tot_row)
@@ -1004,31 +1004,31 @@ class MainWindow(QMainWindow):
         rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
 
-        def tile(r, c, title, key, fn, icon="", bar="#6b7380", accent="#3a3f48", rs=1, cs=1):
+        def tile(r, c, title, key, fn, icon="", bar="#4d7fd6", accent="#0a2c66", rs=1, cs=1):
             b = self._aronium_btn(title, key, accent, bar, icon)
             b.clicked.connect(fn)
             rg.addWidget(b, r, c, rs, cs)
             return b
 
-        tile(0, 0, "حذف", "Del", self.delete_selected_cart, "✕", "#9aa3ad")
+        tile(0, 0, "حذف", "Del", self.delete_selected_cart, "✕", "#9dbcec")
         tile(0, 1, "بحث", "F3", self.focus_pos_search, "🔍", "#5dade2")
         tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#5dade2")
         tile(0, 3, "بيع جديد", "F8", self.clear_cart, "＋", "#5dade2")
         tile(1, 0, "نقداً", "F12", lambda: self.do_pay_method("cash"), "💵", "#059f5a")
         tile(1, 1, "بطاقة", "", lambda: self.do_pay_method("card"), "💳", "#3b82f6")
         tile(1, 2, "خصم بطاقة", "", lambda: self.do_pay_method("card"), "🏧", "#3b82f6")
-        tile(2, 0, "شيك", "", lambda: self.do_pay_method("mixed"), "📄", "#94a3b8")
-        tile(2, 1, "قسيمة", "", lambda: self.do_pay_method("mixed"), "🎟", "#94a3b8")
+        tile(2, 0, "شيك", "", lambda: self.do_pay_method("mixed"), "📄", "#8fb7ee")
+        tile(2, 1, "قسيمة", "", lambda: self.do_pay_method("mixed"), "🎟", "#8fb7ee")
         tile(2, 2, "آجل", "", lambda: self.do_pay_method("credit"), "🧾", "#f59e0b")
-        tile(3, 0, "خصم", "F2", self.ask_discount, "%", "#f59e0b", "#3a3f48", 1, 2)
-        tile(3, 2, "درج النقود", "", lambda: QMessageBox.information(self, "ALASIL", "تم إرسال أمر فتح درج النقود"), "🖨", "#94a3b8", "#3a3f48", 1, 2)
-        self.hold_btn = tile(4, 0, "حفظ", "F9", self.do_hold, "💾", "#94a3b8")
+        tile(3, 0, "خصم", "F2", self.ask_discount, "%", "#f59e0b", "#0a2c66", 1, 2)
+        tile(3, 2, "درج النقود", "", lambda: QMessageBox.information(self, "ALASIL", "تم إرسال أمر فتح درج النقود"), "🖨", "#8fb7ee", "#0a2c66", 1, 2)
+        self.hold_btn = tile(4, 0, "حفظ", "F9", self.do_hold, "💾", "#8fb7ee")
         self.ret_btn = tile(4, 1, "إرجاع", "", self.do_return, "↩", "#f59e0b")
         self.pay_btn = tile(4, 2, "دفع", "F10", self.do_pay, "✓", "#ffffff", "#059f5a", 1, 2)
-        tile(5, 0, "قفل", "", self.lock_pos, "🔒", "#94a3b8")
-        tile(5, 1, "تعليق", "F7", self.do_hold, "⏸", "#94a3b8")
+        tile(5, 0, "قفل", "", self.lock_pos, "🔒", "#8fb7ee")
+        tile(5, 1, "تعليق", "F7", self.do_hold, "⏸", "#8fb7ee")
         self.clr_btn = tile(5, 2, "إلغاء", "", self.clear_cart, "🗑", "#ffffff", "#c0392b")
-        tile(5, 3, "المزيد", "", self.open_pos_more, "⋯", "#94a3b8")
+        tile(5, 3, "المزيد", "", self.open_pos_more, "⋯", "#8fb7ee")
         keys_scroll = QScrollArea()
         keys_scroll.setWidgetResizable(True)
         keys_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -1080,9 +1080,9 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#0267e5;color:white;border:1px solid #14233f;border-radius:6px;padding:8px 12px;font-weight:800;"
+                "background:#f2c14e;color:#1b1405;border:1px solid #0a2452;border-radius:6px;padding:8px 12px;font-weight:800;"
                 if on else
-                "background:#22304a;color:#dbe7fb;border:1px solid #14233f;border-radius:6px;padding:8px 12px;font-weight:800;"
+                "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 12px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"]: self.set_cat(i))
             self.cat_row.addWidget(b)
@@ -1240,7 +1240,7 @@ class MainWindow(QMainWindow):
         dlg.setMinimumWidth(520)
         lay = QVBoxLayout(dlg)
         t = QLabel("مسح الباركود بكاميرا الهاتف")
-        t.setStyleSheet("font-size:16px;font-weight:800;color:#7ec8ff;")
+        t.setStyleSheet("font-size:16px;font-weight:800;color:#ffd76a;")
         lay.addWidget(t)
 
         usb_box = QLabel(
@@ -1262,7 +1262,7 @@ class MainWindow(QMainWindow):
         st = QLabel("")
         st.setWordWrap(True)
         usb_btn = QPushButton("ربط الهاتف عبر USB (ADB)")
-        usb_btn.setStyleSheet("background:#016fef;color:white;border:none;border-radius:10px;padding:10px;font-weight:800;")
+        usb_btn.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:10px;font-weight:800;")
 
         def do_adb():
             ok, msg = scanner_server.adb_reverse()
@@ -1287,7 +1287,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(QLabel("رابط الشبكة / الواي فاي:"))
         url_lbl = QLineEdit(url)
         url_lbl.setReadOnly(True)
-        url_lbl.setStyleSheet("font-size:16px;padding:10px;font-weight:800;color:#1e5cff;")
+        url_lbl.setStyleSheet("font-size:16px;padding:10px;font-weight:800;color:#ffd76a;")
         lay.addWidget(url_lbl)
         extras = scanner_server.usb_tether_ips()
         if extras:
@@ -1470,9 +1470,9 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#0267e5;color:white;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                "background:#f2c14e;color:#1b1405;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
                 if on else
-                "background:#22304a;color:#dbe7fb;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"], d=dlg: (self.set_cat(i), None))
             row.addWidget(b)
@@ -1494,9 +1494,9 @@ class MainWindow(QMainWindow):
             if isinstance(w, QPushButton) and w.property("cat_id") is not None:
                 on = int(w.property("cat_id")) == self.cat_id
                 w.setStyleSheet(
-                    "background:#0267e5;color:white;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                    "background:#f2c14e;color:#1b1405;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
                     if on else
-                    "background:#22304a;color:#dbe7fb;border:1px solid #14233f;border-radius:6px;padding:8px 14px;font-weight:800;"
+                    "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
                 )
 
     def delete_selected_cart(self):
@@ -1606,10 +1606,10 @@ class MainWindow(QMainWindow):
             v.addWidget(t)
             body = QLabel("\n".join(lines))
             body.setWordWrap(True)
-            body.setStyleSheet("color:#e8edf5;font-size:14px;")
+            body.setStyleSheet("color:#eaf2ff;font-size:14px;")
             v.addWidget(body)
             hint = QLabel("التفاصيل الكاملة في صفحة التقارير.")
-            hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+            hint.setStyleSheet("color:#a9c6f2;font-size:12px;")
             v.addWidget(hint)
             ok = QPushButton("فهمت")
             ok.setStyleSheet(
@@ -1655,7 +1655,7 @@ class MainWindow(QMainWindow):
         title = QLabel(self.t("products"))
         title.setObjectName("pageTitle")
         add = QPushButton("+  " + self.t("add_product"))
-        add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_product())
         lbls = QPushButton("🏷  " + self.t("labels"))
         lbls.setStyleSheet("background:#0d9488;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
@@ -1678,15 +1678,15 @@ class MainWindow(QMainWindow):
         hdr.setSectionResizeMode(11, QHeaderView.Interactive)
         self.prod_table.setColumnWidth(11, 64)
         self.prod_table.setStyleSheet(
-            "QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;}"
+            "QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;}"
             f"QTableWidget::item{{padding:6px 4px;}}"
-            f"QHeaderView::section{{color:#c5ccd6;background:#32363e;padding:6px 2px;font-size:{self.font_size}px;}}"
+            f"QHeaderView::section{{color:#cfe0fb;background:#0f3576;padding:6px 2px;font-size:{self.font_size}px;}}"
         )
         lay.addWidget(self.prod_table)
         self.prod_totals = QLabel()
         self.prod_totals.setWordWrap(True)
         self.prod_totals.setStyleSheet(
-            "background:#016fef;color:white;border-radius:14px;padding:12px 16px;font-weight:800;"
+            "background:#f2c14e;color:#1b1405;border-radius:14px;padding:12px 16px;font-weight:800;"
         )
         lay.addWidget(self.prod_totals)
         self.reload_products_table()
@@ -1849,9 +1849,9 @@ class MainWindow(QMainWindow):
 
         ws_box = QGroupBox("البيع بالجملة — السعر ووحدة الجملة")
         ws_box.setStyleSheet(
-            "QGroupBox{font-weight:800;color:#e8edf5;border:2px solid #059f5a;"
+            "QGroupBox{font-weight:800;color:#eaf2ff;border:2px solid #059f5a;"
             "border-radius:10px;margin-top:10px;padding:12px;}"
-            "QGroupBox::title{subcontrol-origin:margin;right:12px;padding:0 6px;color:#39ff14;}"
+            "QGroupBox::title{subcontrol-origin:margin;right:12px;padding:0 6px;color:#ffd700;}"
         )
         ws_f = QFormLayout(ws_box)
         ws_on = QCheckBox("تفعيل البيع بالجملة لهذا المنتج")
@@ -1876,7 +1876,7 @@ class MainWindow(QMainWindow):
             wunit.setEditText(wu0)
         hint = QLabel("وحدة الجملة قد تختلف عن التجزئة (مثلاً قطعة للبيع وكرتون للجملة). إن بقي السعر 0 يُحسب 85٪ من التجزئة.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#9aa3ad;font-size:13px;")
+        hint.setStyleSheet("color:#9dbcec;font-size:13px;")
         def fill_ws():
             if ws_on.isChecked() and wprice.value() <= 0 and price.value() > 0:
                 wprice.setValue(round(price.value() * 0.85, 2))
@@ -1929,7 +1929,7 @@ class MainWindow(QMainWindow):
                 ubtn.clicked.connect(do_unlock)
                 f.addRow(ubtn)
         save = QPushButton(self.t("save"))
-        save.setStyleSheet("background:#1e5cff;color:white;padding:8px;border-radius:8px;")
+        save.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:8px;")
 
         def go():
             if not na.text().strip():
@@ -2026,7 +2026,7 @@ class MainWindow(QMainWindow):
         shdr.setSectionResizeMode(7, QHeaderView.Interactive)
         self.sales_table.setColumnWidth(6, 56)
         self.sales_table.setColumnWidth(7, 56)
-        self.sales_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        self.sales_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
         self.sales_table.itemSelectionChanged.connect(self.show_invoice_detail)
         split.addWidget(self.sales_table)
         right = QWidget()
@@ -2147,17 +2147,17 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ تصنيف جديد")
-        add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_category())
         top.addWidget(title); top.addStretch(); top.addWidget(add)
         lay.addLayout(top)
         self.cat_table = QTableWidget(0, 4)
         self.cat_table.setHorizontalHeaderLabels(["#", "العربية", "Français", ""])
         self.cat_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.cat_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        self.cat_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
         lay.addWidget(self.cat_table)
         hint = QLabel("التصنيفات تظهر في شريط نقطة البيع. المنتجات الجديدة تُربط بتصنيف من هنا.")
-        hint.setStyleSheet("color:#9aa7b8;")
+        hint.setStyleSheet("color:#9dbcec;")
         lay.addWidget(hint)
         self.reload_cats_table()
         return w
@@ -2185,7 +2185,7 @@ class MainWindow(QMainWindow):
         col = QLineEdit(c["color"] if c else "#1A4B8C")
         f.addRow("العربية", ar); f.addRow("Français", fr); f.addRow("لون", col)
         s = QPushButton(self.t("save"))
-        s.setStyleSheet("background:#1e5cff;color:white;padding:8px;border-radius:8px;")
+        s.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:8px;")
         def go():
             if not ar.text().strip():
                 return
@@ -2220,7 +2220,7 @@ class MainWindow(QMainWindow):
         rep_head.addStretch()
         csv_btn = QPushButton("📥  تصدير CSV")
         pdf_btn = QPushButton("📄  تصدير PDF")
-        csv_btn.setStyleSheet("background:#0268ea;color:white;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
+        csv_btn.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
         pdf_btn.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
         csv_btn.clicked.connect(self.export_reports_csv)
         pdf_btn.clicked.connect(self.export_reports_pdf)
@@ -2229,17 +2229,17 @@ class MainWindow(QMainWindow):
         lay.addLayout(rep_head)
         self.rep_summary = QLabel()
         self.rep_summary.setWordWrap(True)
-        self.rep_summary.setStyleSheet("background:#32363e;border-radius:4px;padding:16px;color:#e8edf5;")
+        self.rep_summary.setStyleSheet("background:#0f3576;border-radius:4px;padding:16px;color:#eaf2ff;")
         lay.addWidget(self.rep_summary)
         self.rep_cat = QTableWidget(0, 3)
         self.rep_cat.setHorizontalHeaderLabels(["التصنيف", "المبيعات", "عدد الأسطر"])
         self.rep_cat.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.rep_cat.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        self.rep_cat.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
         lay.addWidget(self.rep_cat)
         self.rep_low = QTableWidget(0, 3)
         self.rep_low.setHorizontalHeaderLabels(["منتج ناقص", "المخزون", "سعر"])
         self.rep_low.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.rep_low.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        self.rep_low.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
         lay.addWidget(self.rep_low)
         return w
 
@@ -2331,7 +2331,7 @@ class MainWindow(QMainWindow):
                 out = [f"<h3>{title}</h3>",
                        "<table border='1' cellspacing='0' cellpadding='5' "
                        "style='border-collapse:collapse;width:100%;font-size:12px;'>",
-                       "<tr style='background:#016fef;color:white;'>"]
+                       "<tr style='background:#f2c14e;color:#1b1405;'>"]
                 out += [f"<th>{h}</th>" for h in headers]
                 out.append("</tr>")
                 for i, row in enumerate(rows):
@@ -2377,12 +2377,12 @@ class MainWindow(QMainWindow):
         head.addStretch()
         add_btn = QPushButton("➕  دين جديد + تذكير")
         add_btn.setStyleSheet(
-            "background:#0268ea;color:white;border:none;border-radius:10px;"
+            "background:#f2c14e;color:#1b1405;border:none;border-radius:10px;"
             "padding:8px 16px;font-weight:700;")
         add_btn.clicked.connect(self.add_reminder_dialog)
         ref_btn = QPushButton("🔄  تحديث")
         ref_btn.setStyleSheet(
-            "background:#22304a;color:#dbe7fb;border:1px solid #14233f;"
+            "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;"
             "border-radius:10px;padding:8px 16px;font-weight:700;")
         ref_btn.clicked.connect(self.reload_reminders)
         head.addWidget(add_btn)
@@ -2391,12 +2391,12 @@ class MainWindow(QMainWindow):
         sub = QLabel(
             "التذكير يفتح محادثة واتساب بالرسالة الجاهزة — الإرسال النهائي بيد المدير "
             "داخل واتساب (لا إرسال تلقائي).")
-        sub.setStyleSheet("color:#8b95a9;font-size:13px;")
+        sub.setStyleSheet("color:#a9c6f2;font-size:13px;")
         lay.addWidget(sub)
         self.rem_summary = QLabel("")
         self.rem_summary.setStyleSheet(
             "background:#171c26;border:1px solid rgba(255,255,255,0.08);"
-            "border-radius:8px;padding:8px 12px;color:#e8edf5;font-weight:700;")
+            "border-radius:8px;padding:8px 12px;color:#eaf2ff;font-weight:700;")
         lay.addWidget(self.rem_summary)
         self.rem_table = QTableWidget(0, 9)
         self.rem_table.setHorizontalHeaderLabels(
@@ -2456,7 +2456,7 @@ class MainWindow(QMainWindow):
             self.rem_table.setItem(i, 1, cell(r.get("cust_phone") or "—"))
             self.rem_table.setItem(
                 i, 2, cell(f"{rem:,.2f}",
-                           "#f87171" if overdue else ("#fbbf24" if due_now else "#e8edf5")))
+                           "#f87171" if overdue else ("#fbbf24" if due_now else "#eaf2ff")))
             self.rem_table.setItem(
                 i, 3, cell(due + ("  ⏰" if overdue else ""),
                            "#f87171" if overdue else None))
@@ -2466,7 +2466,7 @@ class MainWindow(QMainWindow):
             if rem <= 0.009:
                 s_txt, s_col = "✅ مسدد", "#34d399"
             elif not enabled:
-                s_txt, s_col = ("⛔ لا رسائل (رغبة العميل)" if opted else "⏸ موقوف"), "#94a3b8"
+                s_txt, s_col = ("⛔ لا رسائل (رغبة العميل)" if opted else "⏸ موقوف"), "#8fb7ee"
             elif st == "sent":
                 s_txt, s_col = "🟢 أُرسلت", "#34d399"
             elif st == "postponed":
@@ -2478,7 +2478,7 @@ class MainWindow(QMainWindow):
             elif st == "notified":
                 s_txt, s_col = "🔔 مُشعَر", "#a78bfa"
             else:
-                s_txt, s_col = "مجدول", "#94a3b8"
+                s_txt, s_col = "مجدول", "#8fb7ee"
             self.rem_table.setItem(i, 5, cell(s_txt, s_col))
 
             wa_btn = QPushButton("🟢  واتساب")
@@ -2491,7 +2491,7 @@ class MainWindow(QMainWindow):
 
             post_btn = QPushButton("🗓 تأجيل")
             post_btn.setStyleSheet(
-                "background:#f59e0b;color:#1f2328;border:none;border-radius:8px;"
+                "background:#f59e0b;color:#0a2452;border:none;border-radius:8px;"
                 "padding:6px 10px;font-weight:800;")
             post_btn.setEnabled(bool(enabled) and rem > 0.009)
             post_btn.clicked.connect(lambda _=False, x=rid: self.postpone_reminder(x))
@@ -2550,7 +2550,7 @@ class MainWindow(QMainWindow):
             combo.addItem(f"{c.get('name')} — {ph}", c)
         f.addRow("العميل:", combo)
         phone_lbl = QLabel("")
-        phone_lbl.setStyleSheet("color:#7ec8ff;font-weight:700;")
+        phone_lbl.setStyleSheet("color:#ffd76a;font-weight:700;")
         f.addRow("الهاتف (تلقائي):", phone_lbl)
         amount = QDoubleSpinBox()
         amount.setRange(0, 1e12)
@@ -2575,7 +2575,7 @@ class MainWindow(QMainWindow):
         f.addRow("", new_debt_box)
         hint = QLabel("يُحترم رغبة العميل: إن كان موقوفاً عن التلقي يُنشأ التذكير موقوفاً.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+        hint.setStyleSheet("color:#a9c6f2;font-size:12px;")
         f.addRow(hint)
 
         def sync():
@@ -2670,7 +2670,7 @@ class MainWindow(QMainWindow):
         info = QLabel(
             f"العميل: {rem.get('cust_name')}\n"
             f"الموعد الحالي: {rem.get('remind_date')} — الاستحقاق: {rem.get('due_date')}")
-        info.setStyleSheet("color:#e8edf5;")
+        info.setStyleSheet("color:#eaf2ff;")
         v.addWidget(info)
         v.addWidget(QLabel("موعد التذكير الجديد:"))
         ed = QDateEdit()
@@ -2682,7 +2682,7 @@ class MainWindow(QMainWindow):
         row.addStretch()
         ok = QPushButton("🗓  تأجيل")
         ok.setStyleSheet(
-            "background:#f59e0b;color:#1f2328;border:none;border-radius:8px;"
+            "background:#f59e0b;color:#0a2452;border:none;border-radius:8px;"
             "padding:9px 22px;font-weight:800;")
         cancel = QPushButton("إلغاء")
         cancel.clicked.connect(d.reject)
@@ -2741,12 +2741,12 @@ class MainWindow(QMainWindow):
             v.addWidget(t)
             body = QLabel("\n".join(lines) + more)
             body.setWordWrap(True)
-            body.setStyleSheet("color:#e8edf5;font-size:14px;")
+            body.setStyleSheet("color:#eaf2ff;font-size:14px;")
             v.addWidget(body)
             hint = QLabel(
                 "افتح صفحة «تذكيرات الديون» للإرسال عبر واتساب أو التأجيل.\n"
                 "يُمنع تكرار هذا الإشعار لنفس التذكير خلال اليوم.")
-            hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+            hint.setStyleSheet("color:#a9c6f2;font-size:12px;")
             v.addWidget(hint)
             ok = QPushButton("فهمت")
             ok.setStyleSheet(
@@ -2760,11 +2760,11 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
-    def _settings_group(self, title, accent="#7ec8ff"):
+    def _settings_group(self, title, accent="#ffd76a"):
         g = QGroupBox(title)
         g.setStyleSheet(
-            "QGroupBox{background:#2f333b;border:1px solid #4a5160;border-radius:14px;margin-top:18px;"
-            "padding:18px 14px 14px 14px;font-weight:800;color:#e8edf5;}"
+            "QGroupBox{background:#2f333b;border:1px solid #2e63bd;border-radius:14px;margin-top:18px;"
+            "padding:18px 14px 14px 14px;font-weight:800;color:#eaf2ff;}"
             "QGroupBox::title{subcontrol-origin: margin; subcontrol-position: top right; padding: 0 10px; color:" + accent + ";}"
         )
         return g
@@ -2779,7 +2779,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         outer.addWidget(title)
         sub = QLabel("كل إعدادات التطبيق في مكان واحد — تُحفظ محلياً على هذا الجهاز")
-        sub.setStyleSheet("color:#9aa3ad;")
+        sub.setStyleSheet("color:#9dbcec;")
         outer.addWidget(sub)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -2817,18 +2817,18 @@ class MainWindow(QMainWindow):
                 "وفي وضع العرض التجريبي تُمسح بيانات العرض التجريبي أولاً."
             )
             bt_hint.setWordWrap(True)
-            bt_hint.setStyleSheet("color:#9aa3ad;")
+            bt_hint.setStyleSheet("color:#9dbcec;")
             vbt.addWidget(bt_hint)
             bt_row = QHBoxLayout()
             self.bt_current = QLabel()
-            self.bt_current.setStyleSheet("color:#7ec8ff;font-weight:700;")
+            self.bt_current.setStyleSheet("color:#ffd76a;font-weight:700;")
             bt_row.addWidget(self.bt_current)
             bt_row.addStretch()
             vbt.addLayout(bt_row)
             bt_load = QPushButton("⬇  تحميل قاعدة البيانات")
             bt_load.setObjectName("loadDbBtn")
             bt_load.setStyleSheet(
-                "background:#f5b942;color:#1f2328;border:none;"
+                "background:#f5b942;color:#0a2452;border:none;"
                 "border-radius:10px;padding:10px 18px;font-weight:800;"
             )
             bt_load.clicked.connect(self.open_load_db_dialog)
@@ -2868,7 +2868,7 @@ class MainWindow(QMainWindow):
         rowf.addWidget(self.font_val)
         v3.addLayout(rowf)
         self.font_preview = QLabel("معاينة: حجم الخط — ALASIL POS  مرحباً")
-        self.font_preview.setStyleSheet("background:#32363e;border-radius:4px;padding:14px;color:#e8edf5;")
+        self.font_preview.setStyleSheet("background:#0f3576;border-radius:4px;padding:14px;color:#eaf2ff;")
         v3.addWidget(self.font_preview)
         lay.addWidget(g3)
 
@@ -2900,7 +2900,7 @@ class MainWindow(QMainWindow):
         v5.addLayout(pin_row)
         self.lic_lbl = QLabel()
         self.lic_lbl.setWordWrap(True)
-        self.lic_lbl.setStyleSheet("background:#32363e;border-radius:4px;padding:12px;color:#e8edf5;")
+        self.lic_lbl.setStyleSheet("background:#0f3576;border-radius:4px;padding:12px;color:#eaf2ff;")
         v5.addWidget(self.lic_lbl)
         self.req_act_btn = QPushButton("📩 طلب تفعيل البرنامج")
         self.req_act_btn.setStyleSheet(
@@ -2915,7 +2915,7 @@ class MainWindow(QMainWindow):
                 "(كود واحد لكل النسخ — بدون توقيع رقمي)."
             )
             act_hint.setWordWrap(True)
-            act_hint.setStyleSheet("color:#9aa3ad;")
+            act_hint.setStyleSheet("color:#9dbcec;")
             v5.addWidget(act_hint)
             act_row = QHBoxLayout()
             self.act_code = QLineEdit()
@@ -2939,7 +2939,7 @@ class MainWindow(QMainWindow):
                 "تُحفظ مشفّرة — لا يمكن استرجاعها، فقط تغييرها من هنا."
             )
             pw_hint.setWordWrap(True)
-            pw_hint.setStyleSheet("color:#9aa3ad;")
+            pw_hint.setStyleSheet("color:#9dbcec;")
             vp.addWidget(pw_hint)
             self.pw_rows_box = QVBoxLayout()
             vp.addLayout(self.pw_rows_box)
@@ -3089,14 +3089,14 @@ class MainWindow(QMainWindow):
             "اختر النشاط الذي تريد تحميل قاعدته — القائمة مقروءة من ملف "
             "«top data.json» (كل نشاط له قاعدة مستقلة):")
         info.setWordWrap(True)
-        info.setStyleSheet("color:#9aa3ad;")
+        info.setStyleSheet("color:#9dbcec;")
         v.addWidget(info)
         lw = QListWidget()
         lw.setStyleSheet(
-            "QListWidget{background:#0d1524;border:1px solid #22304a;"
+            "QListWidget{background:#0d1524;border:1px solid #0f3576;"
             "border-radius:10px;font-size:15px;}"
             "QListWidget::item{padding:10px 12px;}"
-            "QListWidget::item:selected{background:#1e5cff;color:white;}")
+            "QListWidget::item:selected{background:#f2c14e;color:#1b1405;}")
         v.addWidget(lw)
 
         def fill_list():
@@ -3118,16 +3118,16 @@ class MainWindow(QMainWindow):
         fill_list()
         v.addWidget(lw)
         status = QLabel("")
-        status.setStyleSheet("color:#7ec8ff;font-size:12px;")
+        status.setStyleSheet("color:#ffd76a;font-size:12px;")
         v.addWidget(status)
         row = QHBoxLayout()
         open_btn = QPushButton("📂  فتح ملف top data")
         open_btn.setStyleSheet(
-            "background:#22304a;color:#dbe7fb;border:1px solid #14233f;"
+            "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
         ref_btn = QPushButton("🔄  تحديث القائمة")
         ref_btn.setStyleSheet(
-            "background:#22304a;color:#dbe7fb;border:1px solid #14233f;"
+            "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
         row.addWidget(open_btn)
         row.addWidget(ref_btn)
@@ -3156,7 +3156,7 @@ class MainWindow(QMainWindow):
         cancel.clicked.connect(dlg.reject)
         load = QPushButton("⬇  تحميل القاعدة المختارة")
         load.setStyleSheet(
-            "background:#f5b942;color:#1f2328;border:none;"
+            "background:#f5b942;color:#0a2452;border:none;"
             "border-radius:10px;padding:11px 26px;font-weight:900;font-size:15px;")
         btns.addWidget(cancel)
         btns.addWidget(load)
@@ -3413,7 +3413,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ إنشاء بطاقة عميل")
-        add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_customer())
         self.c_search = QLineEdit(); self.c_search.setPlaceholderText("بحث عن عميل...")
         self.c_search.textChanged.connect(self.reload_customers)
@@ -3432,12 +3432,12 @@ class MainWindow(QMainWindow):
         self.cust_table.setColumnWidth(5, 104)
         self.cust_table.setColumnWidth(6, 84)
         self.cust_table.setColumnWidth(7, 56)
-        self.cust_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        self.cust_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
         lay.addWidget(self.cust_table)
         self.led_table = QTableWidget(0, 4)
         self.led_table.setHorizontalHeaderLabels(["التاريخ", "نوع", "المبلغ", "ملاحظة"])
         self.led_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.led_table.setStyleSheet("QTableWidget{background:#2b2f36;color:#dce3ec;border:1px solid #3d434c;} QHeaderView::section{color:#c5ccd6;background:#32363e;padding:6px;}")
+        self.led_table.setStyleSheet("QTableWidget{background:#103d8b;color:#d7e5fb;border:1px solid #1b58c0;} QHeaderView::section{color:#cfe0fb;background:#0f3576;padding:6px;}")
         lay.addWidget(QLabel("حركة آخر عميل محدد"))
         lay.addWidget(self.led_table)
         self.reload_customers()
@@ -3521,7 +3521,7 @@ class MainWindow(QMainWindow):
         ]:
             f.addRow(lab, wdg)
         save = QPushButton("حفظ وإصدار البطاقة")
-        save.setStyleSheet("background:#1e5cff;color:white;padding:10px;border-radius:8px;font-weight:800;")
+        save.setStyleSheet("background:#f2c14e;color:#1b1405;padding:10px;border-radius:8px;font-weight:800;")
         def go():
             if not name.text().strip():
                 QMessageBox.warning(dlg, "ALASIL", "أدخل اسم العميل")
@@ -3550,12 +3550,12 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ اختصاص جديد")
-        add.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_spec())
         top.addWidget(title); top.addStretch(); top.addWidget(add)
         lay.addLayout(top)
         hint = QLabel("كل اختصاص له مكتب صور خاص (غلاف + معرض). مثال: خرداوات، ملابس، مواد غذائية…")
-        hint.setStyleSheet("color:#9aa7b8;")
+        hint.setStyleSheet("color:#9dbcec;")
         lay.addWidget(hint)
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
         self.specs_host = QWidget()
@@ -3585,7 +3585,7 @@ class MainWindow(QMainWindow):
         f.setFixedSize(210 + max(0, fs - 16), 250 + max(0, fs - 16))
         v = QVBoxLayout(f)
         cover = QLabel(); cover.setAlignment(Qt.AlignCenter); cover.setFixedHeight(110)
-        cover.setStyleSheet(f"background:{s.get('color') or '#016fef'};border-radius:12px;color:white;font-size:36px;")
+        cover.setStyleSheet(f"background:{s.get('color') or '#0d6ae0'};border-radius:12px;color:white;font-size:36px;")
         p = resolve_img(s.get("cover") or "")
         if p.is_file():
             cover.setPixmap(QPixmap(str(p)).scaled(190, 105, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
@@ -3593,10 +3593,10 @@ class MainWindow(QMainWindow):
             cover.setText(s.get("emoji") or "🏪")
         v.addWidget(cover)
         n = QLabel(f"{s.get('emoji','')}  {s['name_ar']}")
-        n.setStyleSheet("font-weight:800;color:#e8edf5;")
+        n.setStyleSheet("font-weight:800;color:#eaf2ff;")
         v.addWidget(n)
         d = QLabel(s.get("notes") or s.get("name_fr") or "")
-        d.setStyleSheet("color:#9aa7b8;")
+        d.setStyleSheet("color:#9dbcec;")
         d.setWordWrap(True)
         v.addWidget(d)
         nimg = len(db.spec_images(s["id"]))
@@ -3604,7 +3604,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         office = QPushButton("مكتب الصور")
         office.setCursor(Qt.PointingHandCursor)
-        office.setStyleSheet("background:#1e5cff;color:white;border:none;border-radius:10px;padding:6px;font-weight:700;")
+        office.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:6px;font-weight:700;")
         office.clicked.connect(lambda _, x=s: self.open_photo_office(x))
         ed = QPushButton("✎")
         ed.clicked.connect(lambda _, x=s: self.edit_spec(x))
@@ -3632,7 +3632,7 @@ class MainWindow(QMainWindow):
         f.addRow("لون", col)
         f.addRow("وصف", notes)
         save = QPushButton(self.t("save"))
-        save.setStyleSheet("background:#1e5cff;color:white;padding:8px;border-radius:8px;")
+        save.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:8px;")
         def go():
             if not ar.text().strip():
                 return
@@ -3722,8 +3722,8 @@ class MainWindow(QMainWindow):
         self.apply_dir()
         self.btn_ar.setProperty("active", "true" if lg == "ar" else "false")
         self.btn_fr.setProperty("active", "true" if lg == "fr" else "false")
-        self.btn_ar.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "ar" else "background:#3d434c;color:#e8edf5;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
-        self.btn_fr.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "fr" else "background:#3d434c;color:#e8edf5;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
+        self.btn_ar.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "ar" else "background:#1b58c0;color:#eaf2ff;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
+        self.btn_fr.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:4px;padding:6px 14px;font-weight:700;" if lg == "fr" else "background:#1b58c0;color:#eaf2ff;border:none;border-radius:4px;padding:6px 14px;font-weight:700;")
         # refresh labels
         self.search.setPlaceholderText(self.t("search"))
         self.cart_title.setText(self.t("cart"))
@@ -3858,13 +3858,13 @@ class SplashWindow(QWidget):
         lay.setContentsMargins(40, 36, 40, 36)
         logo = QLabel("ALASIL POS")
         logo.setAlignment(Qt.AlignCenter)
-        logo.setStyleSheet("color:#39ff14;font-size:42px;font-weight:900;")
+        logo.setStyleSheet("color:#ffd700;font-size:42px;font-weight:900;")
         sub = QLabel("نظام نقاط البيع — جاري التجميع")
         sub.setAlignment(Qt.AlignCenter)
-        sub.setStyleSheet("color:#c5ccd6;font-size:16px;")
+        sub.setStyleSheet("color:#cfe0fb;font-size:16px;")
         self.msg = QLabel("بدء التشغيل...")
         self.msg.setAlignment(Qt.AlignCenter)
-        self.msg.setStyleSheet("color:#9aa3ad;font-size:14px;padding-top:18px;")
+        self.msg.setStyleSheet("color:#9dbcec;font-size:14px;padding-top:18px;")
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
@@ -3872,10 +3872,10 @@ class SplashWindow(QWidget):
         self.bar.setFormat("%p%")
         self.bar.setMinimumHeight(22)
         self.bar.setStyleSheet(
-            "QProgressBar{background:#2a2e35;border:1px solid #3d434c;border-radius:8px;"
+            "QProgressBar{background:#2a2e35;border:1px solid #1b58c0;border-radius:8px;"
             "color:#fff;font-weight:800;text-align:center;}"
             "QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,"
-            "stop:0 #16a34a, stop:1 #39ff14);border-radius:7px;}"
+            "stop:0 #16a34a, stop:1 #ffd700);border-radius:7px;}"
         )
         lay.addStretch()
         lay.addWidget(logo)
