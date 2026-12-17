@@ -155,6 +155,109 @@ def main():
                   len(open_add_dialogs(app)) == 0)
             win2.close()
 
+        # ---------- مراقب عام مُبطل (يمنع مؤقّتات الخطوات السابقة) ----------
+        gen = {"v": 0}
+
+        def sched_watch(holder):
+            gen["v"] += 1
+            mine = gen["v"]
+
+            def w():
+                if mine != gen["v"]:
+                    return  # أُلغي: خطوة أحدث بدأت
+                dlgs = open_add_dialogs(app)
+                if dlgs:
+                    holder["opened"] = True
+                    dlgs[0].close()
+
+            QTimer.singleShot(400, w)
+
+        # ----------6 مطابقة مرنة: SKU فقط ----------
+        print("[6] مسجّل في SKU (باركود فارغ)")
+        db.upsert_product({
+            "sku": "SKU-999888", "barcode": "", "name_ar": "منتج SKU",
+            "name_fr": "SKU", "category_id": 2, "price": 10, "cost": 5,
+            "stock": 3, "unit": "وحدة", "emoji": "📦",
+        })
+        h6 = {"opened": False}
+        sched_watch(h6)
+        win.apply_scanned_code("SKU-999888", from_scan=True)
+        app.processEvents()
+        check("مسح SKU يضيف للسلة بلا نافذة",
+              not h6["opened"]
+              and "منتج SKU" in win.statusBar().currentMessage(),
+              win.statusBar().currentMessage())
+
+        # ----------7 مطابقة مرنة: أصفار البداية ----------
+        print("[7] أصفار البداية")
+        db.upsert_product({
+            "sku": "SK-Z", "barcode": "00123456", "name_ar": "منتج أصفار",
+            "name_fr": "Zeros", "category_id": 2, "price": 10, "cost": 5,
+            "stock": 3, "unit": "وحدة", "emoji": "🔢",
+        })
+        h7 = {"opened": False}
+        sched_watch(h7)
+        win.apply_scanned_code("123456", from_scan=True)
+        app.processEvents()
+        check("123456 يطابق 00123456 (بلا نافذة)",
+              not h7["opened"]
+              and "منتج أصفار" in win.statusBar().currentMessage(),
+              win.statusBar().currentMessage())
+
+        # ----------8 مطابقة مرنة: مسافات داخلية ----------
+        print("[8] مسافات داخل الباركود")
+        db.upsert_product({
+            "sku": "SK-SP", "barcode": "613 00000 99", "name_ar": "منتج مسافات",
+            "name_fr": "Spaces", "category_id": 2, "price": 10, "cost": 5,
+            "stock": 3, "unit": "وحدة", "emoji": "↔️",
+        })
+        h8 = {"opened": False}
+        sched_watch(h8)
+        win.apply_scanned_code("6130000099", from_scan=True)
+        app.processEvents()
+        check("المسح بلا مسافات يطابق المخزّن بمسافات",
+              not h8["opened"]
+              and "منتج مسافات" in win.statusBar().currentMessage(),
+              win.statusBar().currentMessage())
+
+        # ----------9 منتج معطّل: مسجّل لكنه غير نشط ----------
+        print("[9] منتج معطّل في السجلات")
+        db.upsert_product({
+            "sku": "SK-DEL", "barcode": "999000111", "name_ar": "منتج معطّل",
+            "name_fr": "Off", "category_id": 2, "price": 10, "cost": 5,
+            "stock": 0, "unit": "وحدة", "emoji": "🚫",
+        })
+        conn9 = db.get_conn()
+        conn9.execute("UPDATE products SET active=0 WHERE barcode='999000111'")
+        conn9.commit()
+        conn9.close()
+        h9 = {"opened": False}
+        sched_watch(h9)
+        win.apply_scanned_code("999000111", from_scan=True)
+        app.processEvents()
+        st9 = win.statusBar().currentMessage()
+        check("معطّل: بلا نافذة إضافة", not h9["opened"])
+        check("معطّل: رسالة «مسجّل… معطّل»", "معطّل" in st9, st9)
+
+        # ----------10 غير مسجّل أصلاً (تأكيد أخير للحافز) ----------
+        print("[10] غير مسجّل → النافذة")
+        found3 = {}
+
+        def grab3():
+            dlgs = open_add_dialogs(app)
+            if dlgs:
+                codes = [le.text() for le in dlgs[0].findChildren(QLineEdit)]
+                found3["barcode"] = "444555666777" in codes
+                dlgs[0].close()
+            else:
+                found3["err"] = "no dialog"
+
+        gen["v"] += 1  # يُبطل أي مراقب سابق معلّق
+        QTimer.singleShot(400, grab3)
+        win.apply_scanned_code("444555666777", from_scan=True)
+        check("غير مسجّل أصلاً → نافذة الإضافة معبّأة",
+              found3.get("barcode") is True, str(found3))
+
         print(f"\nRESULT: PASS={PASS} FAIL={FAIL}")
         print("ALL OK" if FAIL == 0 else "HAS FAILURES")
         return FAIL

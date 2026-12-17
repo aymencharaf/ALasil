@@ -1217,7 +1217,14 @@ class MainWindow(QMainWindow):
             return
         self.search.setText(code)
         self.refresh_products()
-        # باركود غير مسجّل: افتح «إضافة منتج» والباركود جاهزاً
+        # مسجّل في السجلات لكنه معطّل: لا نافذة إضافة — رسالة توضيحية فقط
+        rec = db.product_record_status(code)
+        if rec is not None and not rec.get("active", 1):
+            self.statusBar().showMessage(
+                f"المنتج «{rec.get('name_ar') or ''}» مسجّل في السجلات لكنه معطّل — "
+                "فعّله من صفحة المنتجات", 6000)
+            return
+        # باركود غير مسجّل أصلاً: افتح «إضافة منتج» والباركود جاهزاً
         # (مسح الهاتف دائماً؛ مربع البحث فقط إذا بدا الباركود رقماً)
         looks_barcode = code.isdigit() and len(code) >= 4
         if (from_scan or looks_barcode) and self.can("products"):

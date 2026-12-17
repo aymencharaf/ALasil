@@ -1053,13 +1053,85 @@ def fetch_products(category_id=None, query=""):
     return [dict(r) for r in rows]
 
 
+def _norm_code(code):
+    """تنظيف الباركود للمقارنة المرنة: (بالمسافات الداخلية، بدون أصفار البداية)."""
+    raw = (code or "").strip()
+    norm = " ".join(raw.split())
+    flat = norm.replace(" ", "")
+    return norm, flat
+
+
 def find_by_barcode(code):
+    """بحث مرن: barcode أو sku — تطابق تام ثم مرن (مسافات داخلية + أصفار البداية).
+
+    يمنع فتح «إضافة منتج» لمنتج مسجّل فعلاً بسبب فرق بسيط في الصيغة.
+    """
+    norm, flat = _norm_code(code)
+    if not norm:
+        return None
     conn = get_conn()
-    row = conn.execute(
-        "SELECT * FROM products WHERE barcode=? AND active=1", (code.strip(),)
-    ).fetchone()
-    conn.close()
-    return dict(row) if row else None
+    try:
+        def one(sql, params):
+            return conn.execute(sql, params).fetchone()
+
+        row = (
+            one("SELECT * FROM products WHERE TRIM(barcode)=? AND active=1", (norm,))
+            or one("SELECT * FROM products WHERE TRIM(sku)=? AND active=1", (norm,))
+            or one(
+                "SELECT * FROM products WHERE active=1 AND TRIM(barcode)<>'' "
+                "AND REPLACE(TRIM(barcode),' ','')=?", (flat,))
+            or one(
+                "SELECT * FROM products WHERE active=1 AND TRIM(sku)<>'' "
+                "AND REPLACE(TRIM(sku),' ','')=?", (flat,))
+        )
+        if row is None and norm.isdigit():
+            z = norm.lstrip("0") or "0"
+            row = (
+                one(
+                    "SELECT * FROM products WHERE active=1 AND TRIM(barcode)<>'' "
+                    "AND LTRIM(TRIM(barcode),'0')=?", (z,))
+                or one(
+                    "SELECT * FROM products WHERE active=1 AND TRIM(sku)<>'' "
+                    "AND LTRIM(TRIM(sku),'0')=?", (z,))
+            )
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def product_record_status(code):
+    """هل الباركود مسجّل في السجلات (حتى لو معطّل)؟ يعيد صف المنتج أو None."""
+    norm, flat = _norm_code(code)
+    if not norm:
+        return None
+    conn = get_conn()
+    try:
+        def one(sql, params):
+            return conn.execute(sql, params).fetchone()
+
+        row = (
+            one("SELECT * FROM products WHERE TRIM(barcode)=?", (norm,))
+            or one("SELECT * FROM products WHERE TRIM(sku)=?", (norm,))
+            or one(
+                "SELECT * FROM products WHERE TRIM(barcode)<>'' "
+                "AND REPLACE(TRIM(barcode),' ','')=?", (flat,))
+            or one(
+                "SELECT * FROM products WHERE TRIM(sku)<>'' "
+                "AND REPLACE(TRIM(sku),' ','')=?", (flat,))
+        )
+        if row is None and norm.isdigit():
+            z = norm.lstrip("0") or "0"
+            row = (
+                one(
+                    "SELECT * FROM products WHERE TRIM(barcode)<>'' "
+                    "AND LTRIM(TRIM(barcode),'0')=?", (z,))
+                or one(
+                    "SELECT * FROM products WHERE TRIM(sku)<>'' "
+                    "AND LTRIM(TRIM(sku),'0')=?", (z,))
+            )
+        return dict(row) if row else None
+    finally:
+        conn.close()
 
 
 def _ensure_session_conn(conn, user_id=1):
