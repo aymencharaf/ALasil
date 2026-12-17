@@ -1647,79 +1647,230 @@ def customer_payload(c):
     )
 
 
-def list_specs():
+# ==========================================================================
+# اختصاصات المتجر — ملف خاص بالمطور: specializations.json
+# كان جداول في قاعدة البيانات؛ الآن الملف هو مصدر الحقيقة.
+# ترحيل تلقائي وآمن: بيانات DB القديمة تُصدَّر إلى الملف ولا تُحذف أبداً.
+# توقيعات الدوال ثابتة — واجهات main.py/spec_office.py تعمل كما هي.
+# ==========================================================================
+def _specs_path():
+    return ROOT / "specializations.json"
+
+
+def _write_specs(items):
+    """كتابة ذرّية (tmp + replace) — لا يُصفَّر الملف عند فشل الكتابة."""
+    path = _specs_path()
+    tmp = path.with_name("specializations.json.tmp")
+    payload = {"version": 1, "specializations": items}
+    tmp.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    tmp.replace(path)
+
+
+def ensure_specs_file():
+    """قراءة الملف — مع ترحيل تلقائي من جداول DB عند أول تشغيل."""
+    path = _specs_path()
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            items = (
+                data.get("specializations")
+                if isinstance(data, dict)
+                else (data if isinstance(data, list) else None)
+            )
+            if isinstance(items, list):
+                return [
+                    x for x in items
+                    if isinstance(x, dict) and (x.get("name_ar") or x.get("id"))
+                ]
+        except Exception:
+            # ملف تالف: نحفظه كأرشيف (بلا فقدان) ثم نُعيد الترحيل من DB
+            try:
+                path.replace(
+                    path.with_name(
+                        "specializations.corrupt-"
+                        + datetime.now().strftime("%Y%m%d%H%M%S") + ".json"
+                    )
+                )
+            except Exception:
+                pass
+    # ── ترحيل من جداول DB القديمة (تبقى كما هي — لا حذف ولا تعديل) ──
     conn = get_conn()
     rows = conn.execute("SELECT * FROM specializations ORDER BY id").fetchall()
+    imgs = [
+        dict(r)
+        for r in conn.execute("SELECT * FROM spec_images ORDER BY id").fetchall()
+    ]
     conn.close()
-    return [dict(r) for r in rows]
+    items = []
+    for r in rows:
+        d = dict(r)
+        try:
+            iid = int(d.pop("id"))
+        except Exception:
+            continue
+        d["id"] = iid
+        d["images"] = [
+            {"id": int(m["id"]), "path": m.get("path") or "",
+             "title": m.get("title") or "", "created_at": m.get("created_at") or ""}
+            for m in imgs
+            if int(m.get("spec_id") or 0) == iid
+        ]
+        items.append(d)
+    _write_specs(items)
+    return items
+
+
+def _specs_next_id(items):
+    """معرّف جديد = الأكبر في الملف +1 (يشمل معرّفات الصور)."""
+    mx = 0
+    for it in items:
+        try:
+            mx = max(mx, int(it.get("id") or 0))
+        except Exception:
+            pass
+        for im in (it.get("images") or []):
+            try:
+                mx = max(mx, int(im.get("id") or 0))
+            except Exception:
+                pass
+    return mx + 1
+
+
+def list_specs():
+    items = ensure_specs_file()
+    def _key(x):
+        try:
+            return int(x.get("id") or 0)
+        except Exception:
+            return 0
+    return sorted(items, key=_key)
 
 
 def get_spec(sid):
-    conn = get_conn()
-    row = conn.execute("SELECT * FROM specializations WHERE id=?", (sid,)).fetchone()
-    conn.close()
-    return dict(row) if row else None
+    for it in list_specs():
+        try:
+            if int(it.get("id") or 0) == int(sid or 0):
+                return it
+        except Exception:
+            continue
+    return None
 
 
 def upsert_spec(data, sid=None):
-    conn = get_conn()
-    cur = conn.cursor()
+    items = ensure_specs_file()
     if sid:
-        cur.execute(
-            "UPDATE specializations SET name_ar=?, name_fr=?, emoji=?, color=?, notes=? WHERE id=?",
-            (data["name_ar"], data["name_fr"], data["emoji"], data["color"], data["notes"], sid),
-        )
-        nid = sid
-    else:
-        cur.execute(
-            "INSERT INTO specializations (name_ar,name_fr,emoji,cover,color,notes) VALUES (?,?,?,?,?,?)",
-            (data["name_ar"], data["name_fr"], data.get("emoji") or "🏪", data.get("cover") or "",
-             data.get("color") or "#1A4B8C", data.get("notes") or ""),
-        )
-        nid = cur.lastrowid
-    conn.commit()
-    conn.close()
+        for it in items:
+            try:
+                match = int(it.get("id") or 0) == int(sid)
+            except Exception:
+                match = False
+            if not match:
+                continue
+            # الحقول المُمرَّرة فقط — الغلاف والصور تبقى كما هي
+            for k in ("name_ar", "name_fr", "emoji", "color", "notes"):
+                if k in data:
+                    it[k] = data[k]
+            if "cover" in data:
+                it["cover"] = data["cover"]
+            _write_specs(items)
+            return int(it["id"])
+        raise ValueError("اختصاص غير موجود")
+    nid = _specs_next_id(items)
+    items.append({
+        "id": nid,
+        "name_ar": data.get("name_ar") or "",
+        "name_fr": data.get("name_fr") or data.get("name_ar") or "",
+        "emoji": data.get("emoji") or "\U0001f3ea",
+        "color": data.get("color") or "#1A4B8C",
+        "notes": data.get("notes") or "",
+        "cover": data.get("cover") or "",
+        "images": [],
+    })
+    _write_specs(items)
     return nid
 
 
 def delete_spec(sid):
-    conn = get_conn()
-    conn.execute("DELETE FROM spec_images WHERE spec_id=?", (sid,))
-    conn.execute("DELETE FROM specializations WHERE id=?", (sid,))
-    conn.commit()
-    conn.close()
+    items = ensure_specs_file()
+    keep = []
+    for it in items:
+        try:
+            same = int(it.get("id") or 0) == int(sid)
+        except Exception:
+            same = False
+        if not same:
+            keep.append(it)
+    _write_specs(keep)
 
 
 def spec_images(sid):
-    conn = get_conn()
-    rows = conn.execute("SELECT * FROM spec_images WHERE spec_id=? ORDER BY id DESC", (sid,)).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    spec = get_spec(sid)
+    imgs = list((spec or {}).get("images") or [])
+
+    def _iid(m):
+        try:
+            return int(m.get("id") or 0)
+        except Exception:
+            return 0
+    imgs.sort(key=_iid, reverse=True)  # ORDER BY id DESC مثل النسخة القديمة
+    return imgs
 
 
 def add_spec_image(sid, path, title=""):
-    conn = get_conn()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute(
-        "INSERT INTO spec_images (spec_id, path, title, created_at) VALUES (?,?,?,?)",
-        (sid, path, title, now),
-    )
-    conn.commit()
-    conn.close()
+    items = ensure_specs_file()
+    for it in items:
+        try:
+            match = int(it.get("id") or 0) == int(sid)
+        except Exception:
+            match = False
+        if not match:
+            continue
+        iid = _specs_next_id(items)
+        it.setdefault("images", []).append({
+            "id": iid,
+            "path": path,
+            "title": title or "",
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+        _write_specs(items)
+        return iid
+    raise ValueError("اختصاص غير موجود")
 
 
 def delete_spec_image(iid):
-    conn = get_conn()
-    conn.execute("DELETE FROM spec_images WHERE id=?", (iid,))
-    conn.commit()
-    conn.close()
+    items = ensure_specs_file()
+    for it in items:
+        imgs = it.get("images") or []
+        keep = []
+        removed = False
+        for m in imgs:
+            try:
+                same = int(m.get("id") or 0) == int(iid)
+            except Exception:
+                same = False
+            if same:
+                removed = True
+            else:
+                keep.append(m)
+        if removed:
+            it["images"] = keep
+            _write_specs(items)
+            return
 
 
 def set_spec_cover(sid, path):
-    conn = get_conn()
-    conn.execute("UPDATE specializations SET cover=? WHERE id=?", (path, sid))
-    conn.commit()
-    conn.close()
+    items = ensure_specs_file()
+    for it in items:
+        try:
+            match = int(it.get("id") or 0) == int(sid)
+        except Exception:
+            match = False
+        if match:
+            it["cover"] = path
+            _write_specs(items)
+            return
 
 
 def list_units():
