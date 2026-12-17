@@ -303,6 +303,31 @@ QTableWidget#erpTable QHeaderView::section {{
   padding: 9px; font-weight: 800; font-size: {base}px;
 }}
 
+/* ===== صفحة الإعدادات: ترويسة + تبويبات + حالة الحفظ ===== */
+QFrame#setHeader {{
+  background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+    stop:0 #0d47b5, stop:0.55 #1565d8, stop:1 #2f7fe8);
+  border-radius: 16px;
+  padding: 10px 18px;
+}}
+QLabel#setHeaderIcon {{ font-size: 46px; background: transparent; }}
+QLabel#setHeaderTitle {{ color: #ffffff; font-size: {xxl}px; font-weight: 900; background: transparent; }}
+QLabel#setHeaderSub {{ color: #d8e8ff; font-size: {md}px; background: transparent; }}
+QLabel#setHeaderDeco {{
+  font-size: 92px; color: rgba(255,255,255,0.20); background: transparent;
+  padding-left: 18px;
+}}
+QPushButton#setTab {{
+  background: #ffffff; color: #12305e; border: 1px solid #cfe0f7;
+  border-radius: 10px; padding: 10px 18px; font-weight: 800;
+  font-size: {md}px; min-height: 40px;
+}}
+QPushButton#setTab:hover {{ background: #eef4ff; }}
+QPushButton#setTab:checked {{
+  background: #22b573; color: #ffffff; border: 1px solid #1da566;
+}}
+QLabel#saveStatus {{ color: #16a34a; font-weight: 800; font-size: {md}px; background: transparent; }}
+
 /* ===== حوارات: داكنة كما كانت ===== */
 QDialog {{ background: #0d3074; border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; }}
 QDialog QLabel {{ color: #e3edfd; }}
