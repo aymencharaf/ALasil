@@ -2194,9 +2194,9 @@ class MainWindow(QMainWindow):
         bar.addWidget(go_pos)
         lay.addLayout(bar)
         split = QSplitter(Qt.Horizontal)
-        self.sales_table = QTableWidget(0, 8)
+        self.sales_table = QTableWidget(0, 9)
         self.sales_table.setHorizontalHeaderLabels(
-            [self.t("invoice"), "Date", self.t("total"), self.t("paid"), "الحالة", "طريقة", "طباعة", "إرجاع"]
+            [self.t("invoice"), "Date", self.t("total"), self.t("paid"), "الحالة", "طريقة", "طباعة", "إرجاع", "حذف"]
         )
         shdr = self.sales_table.horizontalHeader()
         shdr.setMinimumSectionSize(56)
@@ -2204,8 +2204,10 @@ class MainWindow(QMainWindow):
         shdr.setSectionResizeMode(0, QHeaderView.Stretch)
         shdr.setSectionResizeMode(6, QHeaderView.Interactive)
         shdr.setSectionResizeMode(7, QHeaderView.Interactive)
+        shdr.setSectionResizeMode(8, QHeaderView.Interactive)
         self.sales_table.setColumnWidth(6, 56)
         self.sales_table.setColumnWidth(7, 56)
+        self.sales_table.setColumnWidth(8, 56)
         self.sales_table.setStyleSheet("")
         self.sales_table.itemSelectionChanged.connect(self.show_invoice_detail)
         split.addWidget(self.sales_table)
@@ -2219,6 +2221,19 @@ class MainWindow(QMainWindow):
         self.inv_items.setHorizontalHeaderLabels(["صنف", "كمية", "سعر", "مجموع"])
         self.inv_items.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         rl.addWidget(self.inv_items, 1)
+        # أزرار قسم الفاتورة: إرجاع (يرجع الكميات للمخزون) + حذف نهائي
+        irow = QHBoxLayout()
+        rbtn = QPushButton("↩  إرجاع الفاتورة")
+        rbtn.setToolTip("خصم بنود الفاتورة وإعادة الكميات إلى المخزون")
+        rbtn.clicked.connect(self._return_selected_invoice)
+        irow.addWidget(rbtn)
+        dbtn = QPushButton("🗑  حذف الفاتورة")
+        dbtn.setToolTip("حذف الفاتورة نهائياً مع إعادة المخزون")
+        dbtn.setStyleSheet(
+            "background:#e23b3b;color:white;border:none;border-radius:8px;padding:8px;font-weight:800;")
+        dbtn.clicked.connect(self._delete_selected_invoice)
+        irow.addWidget(dbtn)
+        rl.addLayout(irow)
         split.addWidget(right)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
@@ -2232,9 +2247,9 @@ class MainWindow(QMainWindow):
         q = (self.inv_search.text().strip() if hasattr(self, "inv_search") else "").lower()
         if q:
             rows = [s for s in rows if q in str(s.get("invoice_no") or "").lower() or q in str(s.get("created_at") or "")]
-        self.sales_table.setColumnCount(8)
+        self.sales_table.setColumnCount(9)
         self.sales_table.setHorizontalHeaderLabels(
-            [self.t("invoice"), "Date", self.t("total"), self.t("paid"), "الحالة", "طريقة", "طباعة", "إرجاع"]
+            [self.t("invoice"), "Date", self.t("total"), self.t("paid"), "الحالة", "طريقة", "طباعة", "إرجاع", "حذف"]
         )
         self.sales_table.setRowCount(len(rows))
         self._sales_rows = rows
@@ -2248,8 +2263,15 @@ class MainWindow(QMainWindow):
             self.sales_table.setCellWidget(i, 6, pb)
             rb = QPushButton("↩")
             rb.setEnabled(s.get("status") != "returned")
+            rb.setToolTip("إرجاع الفاتورة وإعادة الكميات للمخزون")
             rb.clicked.connect(lambda _, inv=s["invoice_no"]: self.return_invoice(inv))
             self.sales_table.setCellWidget(i, 7, rb)
+            # حذف الفاتورة — معطّل للمرتجع (مخزونها سبق إعادته)
+            dbtn = QPushButton("🗑")
+            dbtn.setEnabled(s.get("status") != "returned")
+            dbtn.setToolTip("حذف الفاتورة نهائياً مع إعادة المخزون")
+            dbtn.clicked.connect(lambda _, inv=s["invoice_no"]: self.delete_invoice(inv))
+            self.sales_table.setCellWidget(i, 8, dbtn)
 
     def show_invoice_detail(self):
         r = self.sales_table.currentRow()
@@ -2316,6 +2338,43 @@ class MainWindow(QMainWindow):
             self.reload_reports()
         else:
             QMessageBox.warning(self, "ALASIL", "لا يمكن إرجاع هذه الفاتورة")
+
+    def delete_invoice(self, inv):
+        """حذف الفاتورة نهائياً: يُرجع الكميات للمخزون ويعكس الحركات ثم يحذف."""
+        if QMessageBox.question(
+            self, "حذف الفاتورة",
+            f"حذف الفاتورة {inv} نهائياً مع إعادة المخزون؟\nلا يمكن التراجع عن هذا الإجراء.",
+        ) != QMessageBox.Yes:
+            return
+        if db.delete_sale(inv):
+            QMessageBox.information(self, "ALASIL", "تم حذف الفاتورة وإعادة الكميات للمخزون")
+            self.reload_sales_table()
+            self.refresh_products()
+            self.refresh_stats()
+            self.reload_reports()
+        else:
+            QMessageBox.warning(self, "ALASIL", "لا يمكن حذف هذه الفاتورة")
+
+    def _selected_invoice(self):
+        r = self.sales_table.currentRow() if hasattr(self, "sales_table") else -1
+        rows = getattr(self, "_sales_rows", [])
+        if 0 <= r < len(rows):
+            return rows[r]["invoice_no"]
+        return None
+
+    def _return_selected_invoice(self):
+        inv = self._selected_invoice()
+        if not inv:
+            QMessageBox.information(self, "فاتورة", "اختر فاتورة من الجدول أولاً")
+            return
+        self.return_invoice(inv)
+
+    def _delete_selected_invoice(self):
+        inv = self._selected_invoice()
+        if not inv:
+            QMessageBox.information(self, "فاتورة", "اختر فاتورة من الجدول أولاً")
+            return
+        self.delete_invoice(inv)
 
     def build_cats_page(self):
         w = QWidget()
