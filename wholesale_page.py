@@ -46,11 +46,21 @@ class WholesalePage(QWidget):
         title = QLabel("البيع بالجملة — أسعار خاصة وكمية دنيا")
         title.setObjectName("pageTitle")
         left.addWidget(title)
+        # صف البحث مع زر الباركود (كما في نقطة البيع)
+        srow = QHBoxLayout()
+        srow.setSpacing(6)
+        bc_btn = QPushButton("▮▮▮")
+        bc_btn.setObjectName("scanBtn")
+        bc_btn.setToolTip("بحث بالباركود — امسح بالهاتف أو بقارئ USB")
+        bc_btn.setCursor(Qt.PointingHandCursor)
+        bc_btn.clicked.connect(self.open_barcode_search)
+        srow.addWidget(bc_btn)
         self.search = QLineEdit()
         self.search.setObjectName("search")
         self.search.setPlaceholderText("بحث جملة / باركود...")
         self.search.textChanged.connect(self.reload)
-        left.addWidget(self.search)
+        srow.addWidget(self.search, 1)
+        left.addLayout(srow)
         self.cat_row = QHBoxLayout()
         left.addLayout(self.cat_row)
         scroll = QScrollArea()
@@ -87,6 +97,14 @@ class WholesalePage(QWidget):
         root.addWidget(cart, 0)
         self.rebuild_cats()
         self.reload()
+
+    def open_barcode_search(self):
+        """زر الباركود في محرك البحث: يفتح ماسح الهاتف (بنفس زر نقطة البيع)
+        ثم يُركّز خانة البحث ليمسح القارئ USB (HID) مباشرة فيها —
+        البحث يطابق الباركود والاسم والرمز فوراً."""
+        self.main.open_phone_scanner()
+        self.search.setFocus()
+        self.search.selectAll()
 
     def rebuild_cats(self):
         while self.cat_row.count():
