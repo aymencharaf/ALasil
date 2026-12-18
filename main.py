@@ -1359,6 +1359,7 @@ class MainWindow(QMainWindow):
         p = db.find_by_barcode(code)
         if p:
             self.add_to_cart(p)
+            self.scan_beep()
             self.statusBar().showMessage(f"باركود {code} → {p['name_ar']}", 2500)
             return
         self.search.setText(code)
@@ -1379,6 +1380,13 @@ class MainWindow(QMainWindow):
             self.edit_product(None, initial_barcode=code)
         else:
             self.statusBar().showMessage(f"غير موجود: {code}", 2500)
+
+    def scan_beep(self):
+        """نغمة تأكيد عند قراءة باركود منتج بنجاح."""
+        try:
+            QApplication.beep()
+        except Exception:
+            pass
 
     def try_barcode(self):
         code = self.search.text().strip()
