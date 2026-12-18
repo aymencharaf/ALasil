@@ -3437,8 +3437,8 @@ class MainWindow(QMainWindow):
         )
 
     def open_load_db_dialog(self):
-        """زر «تحميل قاعدة البيانات»: يعرض محتوى ملف top data — اختر النشاط
-        (خرداوات، ملابس،…) ثم يُحمّل قاعدته. مع زر لفتح الملف نفسه."""
+        """زر «تحميل قاعدة البيانات»: يعرض محتوى مجلد top data — اختر النشاط
+        (خرداوات، ملابس،…) ثم يُحمّل قاعدته. مع زر لفتح المجلد نفسه."""
         is_admin = bool(
             self.user
             and (
@@ -3453,7 +3453,7 @@ class MainWindow(QMainWindow):
         if not types:
             QMessageBox.warning(
                 self, "ALASIL POS",
-                "لا توجد اختصاصات في ملف «top data.json».")
+                "لا توجد اختصاصات في مجلد «top data».")
             return
         active = db.get_setting("active_specialty", "")
 
@@ -3462,8 +3462,8 @@ class MainWindow(QMainWindow):
         dlg.setMinimumWidth(580)
         v = QVBoxLayout(dlg)
         info = QLabel(
-            "اختر النشاط الذي تريد تحميل قاعدته — القائمة مقروءة من ملف "
-            "«top data.json» (كل نشاط له قاعدة مستقلة):")
+            "اختر النشاط الذي تريد تحميل قاعدته — القائمة مقروءة من مجلد "
+            "«top data» (ملف مستقل لكل نشاط: مواد غذائية، خرداوات، …):")
         info.setWordWrap(True)
         info.setStyleSheet("color:#9dbcec;")
         v.addWidget(info)
@@ -3497,7 +3497,7 @@ class MainWindow(QMainWindow):
         status.setStyleSheet("color:#ffd76a;font-size:12px;")
         v.addWidget(status)
         row = QHBoxLayout()
-        open_btn = QPushButton("📂  فتح ملف top data")
+        open_btn = QPushButton("📂  فتح مجلد top data")
         open_btn.setStyleSheet(
             "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
@@ -3513,15 +3513,15 @@ class MainWindow(QMainWindow):
         def open_file():
             from PySide6.QtGui import QDesktopServices
             from PySide6.QtCore import QUrl
-            path = db.ROOT / "top data.json"
+            path = db.top_data_path()
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
             status.setText(
-                "فُتح الملف — عدّله ثم اضغط «تحديث القائمة».")
+                "فُتح المجلد — عدّل ملف النشاط ثم اضغط «تحديث القائمة».")
 
         def refresh_list():
             types[:] = db.load_business_types()
             fill_list()
-            status.setText("حُدّثت القائمة من ملف top data.")
+            status.setText("حُدّثت القائمة من مجلد top data.")
 
         open_btn.clicked.connect(open_file)
         ref_btn.clicked.connect(refresh_list)

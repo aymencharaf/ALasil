@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "id": "auto_parts",
+  "name_ar": "قطع غيار السيارات والشاحنات",
+  "name_fr": "Pièces auto & camions",
+  "emoji": "🔧",
+  "categories": [
+    {
+      "name_ar": "فرامل",
+      "name_fr": "Freins",
+      "color": "#DC2626",
+      "emoji": "🛑"
+    },
+    {
+      "name_ar": "محرك",
+      "name_fr": "Moteur",
+      "color": "#1F2937",
+      "emoji": "⚙"
+    },
+    {
+      "name_ar": "كهرباء وبطاريات",
+      "name_fr": "Électricité & batteries",
+      "color": "#EAB308",
+      "emoji": "🔋"
+    },
+    {
+      "name_ar": "تعليق ومفاصل",
+      "name_fr": "Suspension & joints",
+      "color": "#64748B",
+      "emoji": "🛞"
+    },
+    {
+      "name_ar": "زيوت وفلاتر",
+      "name_fr": "Huiles & filtres",
+      "color": "#0F766E",
+      "emoji": "🛢"
+    },
+    {
+      "name_ar": "هيكل وصدامات",
+      "name_fr": "Carrosserie & pare-chocs",
+      "color": "#6B7280",
+      "emoji": "🚗"
+    },
+    {
+      "name_ar": "إضاءة",
+      "name_fr": "Éclairage",
+      "color": "#F59E0B",
+      "emoji": "💡"
+    },
+    {
+      "name_ar": "قطع شاحنات",
+      "name_fr": "Pièces camions",
+      "color": "#4338CA",
+      "emoji": "🚚"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "طقم",
+      "name_fr": "Ensemble",
+      "decimal": 0
+    },
+    {
+      "name_ar": "زوج",
+      "name_fr": "Paire",
+      "decimal": 0
+    },
+    {
+      "name_ar": "كغ",
+      "name_fr": "Kilogramme",
+      "decimal": 1
+    },
+    {
+      "name_ar": "لتر",
+      "name_fr": "Litre",
+      "decimal": 1
+    }
+  ]
+}

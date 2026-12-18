@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "id": "bakery",
+  "name_ar": "مخبز وحلويات",
+  "name_fr": "Boulangerie & pâtisserie",
+  "emoji": "🥖",
+  "categories": [
+    {
+      "name_ar": "خبز",
+      "name_fr": "Pain",
+      "color": "#B45309",
+      "emoji": "🥖"
+    },
+    {
+      "name_ar": "حلويات",
+      "name_fr": "Pâtisseries",
+      "color": "#DB2777",
+      "emoji": "🍰"
+    },
+    {
+      "name_ar": "كيك وتورتة",
+      "name_fr": "Cakes & gâteaux",
+      "color": "#BE185D",
+      "emoji": "🎂"
+    },
+    {
+      "name_ar": "معجنات",
+      "name_fr": "Viennoiseries",
+      "color": "#F59E0B",
+      "emoji": "🥐"
+    },
+    {
+      "name_ar": "مشروبات ساخنة",
+      "name_fr": "Boissons chaudes",
+      "color": "#92400E",
+      "emoji": "☕"
+    },
+    {
+      "name_ar": "مكونات خام",
+      "name_fr": "Ingrédients",
+      "color": "#15803D",
+      "emoji": "🌾"
+    },
+    {
+      "name_ar": "طلبات خاصة",
+      "name_fr": "Commandes spéciales",
+      "color": "#7C3AED",
+      "emoji": "📦"
+    },
+    {
+      "name_ar": "مواد تغليف",
+      "name_fr": "Emballage",
+      "color": "#64748B",
+      "emoji": "📄"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "قطعة",
+      "name_fr": "Pièce",
+      "decimal": 0
+    },
+    {
+      "name_ar": "كغ",
+      "name_fr": "Kilogramme",
+      "decimal": 1
+    },
+    {
+      "name_ar": "علبة",
+      "name_fr": "Boîte",
+      "decimal": 0
+    },
+    {
+      "name_ar": "كيس",
+      "name_fr": "Sac",
+      "decimal": 0
+    }
+  ]
+}

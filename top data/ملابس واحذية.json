@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "id": "clothing",
+  "name_ar": "ملابس واحذية",
+  "name_fr": "Vêtements & chaussures",
+  "emoji": "👕",
+  "categories": [
+    {
+      "name_ar": "ملابس رجالية",
+      "name_fr": "Vêtements homme",
+      "color": "#1E40AF",
+      "emoji": "👔"
+    },
+    {
+      "name_ar": "ملابس نسائية",
+      "name_fr": "Vêtements femme",
+      "color": "#BE185D",
+      "emoji": "👗"
+    },
+    {
+      "name_ar": "ملابس أطفال",
+      "name_fr": "Vêtements enfants",
+      "color": "#EA580C",
+      "emoji": "👶"
+    },
+    {
+      "name_ar": "أحذية رجالية",
+      "name_fr": "Chaussures homme",
+      "color": "#334155",
+      "emoji": "👞"
+    },
+    {
+      "name_ar": "أحذية نسائية",
+      "name_fr": "Chaussures femme",
+      "color": "#9D174D",
+      "emoji": "👡"
+    },
+    {
+      "name_ar": "حقائب",
+      "name_fr": "Sacs",
+      "color": "#92400E",
+      "emoji": "👜"
+    },
+    {
+      "name_ar": "ملابس رياضية",
+      "name_fr": "Sport",
+      "color": "#15803D",
+      "emoji": "🏃"
+    },
+    {
+      "name_ar": "إكسسوارات",
+      "name_fr": "Accessoires",
+      "color": "#DB2777",
+      "emoji": "💍"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "متر",
+      "name_fr": "Mètre",
+      "decimal": 1
+    },
+    {
+      "name_ar": "دزينة",
+      "name_fr": "Douzaine",
+      "decimal": 0
+    },
+    {
+      "name_ar": "طقم",
+      "name_fr": "Ensemble",
+      "decimal": 0
+    },
+    {
+      "name_ar": "زوج",
+      "name_fr": "Paire",
+      "decimal": 0
+    }
+  ]
+}

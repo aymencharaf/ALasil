@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "phones",
+  "name_ar": "هواتف وإكسسوارات",
+  "name_fr": "Téléphones & accessoires",
+  "emoji": "📱",
+  "categories": [
+    {
+      "name_ar": "هواتف ذكية",
+      "name_fr": "Smartphones",
+      "color": "#1E3A8A",
+      "emoji": "📱"
+    },
+    {
+      "name_ar": "إكسسوارات هواتف",
+      "name_fr": "Accessoires",
+      "color": "#7C3AED",
+      "emoji": "🔌"
+    },
+    {
+      "name_ar": "سماعات",
+      "name_fr": "Écouteurs & casques",
+      "color": "#0F766E",
+      "emoji": "🎧"
+    },
+    {
+      "name_ar": "شواحن وبطاريات",
+      "name_fr": "Chargeurs & batteries",
+      "color": "#EAB308",
+      "emoji": "🔋"
+    },
+    {
+      "name_ar": "أجهزة لوحية",
+      "name_fr": "Tablettes",
+      "color": "#64748B",
+      "emoji": "📲"
+    },
+    {
+      "name_ar": "ساعات ذكية",
+      "name_fr": "Montres connectées",
+      "color": "#DB2777",
+      "emoji": "⌚"
+    },
+    {
+      "name_ar": "قطع غيار هواتف",
+      "name_fr": "Pièces détachées",
+      "color": "#374151",
+      "emoji": "🛠"
+    },
+    {
+      "name_ar": "كروت شحن",
+      "name_fr": "Cartes de recharge",
+      "color": "#15803D",
+      "emoji": "🎫"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "قطعة",
+      "name_fr": "Pièce",
+      "decimal": 0
+    },
+    {
+      "name_ar": "علبة",
+      "name_fr": "Boîte",
+      "decimal": 0
+    }
+  ]
+}

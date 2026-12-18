@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "id": "sewing",
+  "name_ar": "لوازم الخياطة",
+  "name_fr": "Fournitures de couture",
+  "emoji": "🧵",
+  "categories": [
+    {
+      "name_ar": "أقمشة",
+      "name_fr": "Tissus",
+      "color": "#1E6FBA",
+      "emoji": "🧵"
+    },
+    {
+      "name_ar": "خيوط",
+      "name_fr": "Fils",
+      "color": "#DB2777",
+      "emoji": "🧶"
+    },
+    {
+      "name_ar": "أزرار",
+      "name_fr": "Boutons",
+      "color": "#7C3AED",
+      "emoji": "🔘"
+    },
+    {
+      "name_ar": "سحابات",
+      "name_fr": "Fermetures",
+      "color": "#334155",
+      "emoji": "🔗"
+    },
+    {
+      "name_ar": "إبر وماكينات",
+      "name_fr": "Aiguilles & machines",
+      "color": "#0F766E",
+      "emoji": "🪡"
+    },
+    {
+      "name_ar": "تطريز وشرائط",
+      "name_fr": "Broderie & rubans",
+      "color": "#BE185D",
+      "emoji": "🎀"
+    },
+    {
+      "name_ar": "مقصات وأدوات",
+      "name_fr": "Ciseaux & outils",
+      "color": "#C2410C",
+      "emoji": "✂"
+    },
+    {
+      "name_ar": "دبابيس وإكسسوارات",
+      "name_fr": "Épingles & accessoires",
+      "color": "#B45309",
+      "emoji": "📌"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "متر",
+      "name_fr": "Mètre",
+      "decimal": 1
+    },
+    {
+      "name_ar": "بكرة",
+      "name_fr": "Bobine",
+      "decimal": 0
+    },
+    {
+      "name_ar": "دزينة",
+      "name_fr": "Douzaine",
+      "decimal": 0
+    },
+    {
+      "name_ar": "ياردة",
+      "name_fr": "Yarde",
+      "decimal": 1
+    }
+  ]
+}

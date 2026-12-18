@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "office",
+  "name_ar": "أدوات مكتبية وقرطاسية",
+  "name_fr": "Fournitures de bureau",
+  "emoji": "📚",
+  "categories": [
+    {
+      "name_ar": "أقلام وأدوات كتابة",
+      "name_fr": "Écriture",
+      "color": "#1E40AF",
+      "emoji": "✒"
+    },
+    {
+      "name_ar": "دفاتر وكراسات",
+      "name_fr": "Cahiers & carnets",
+      "color": "#0F766E",
+      "emoji": "📓"
+    },
+    {
+      "name_ar": "ملفات وحفظ",
+      "name_fr": "Classeurs & rangement",
+      "color": "#7C3AED",
+      "emoji": "📁"
+    },
+    {
+      "name_ar": "طباعة وأوراق",
+      "name_fr": "Papeterie & impression",
+      "color": "#64748B",
+      "emoji": "🖨"
+    },
+    {
+      "name_ar": "أدوات مدرسية",
+      "name_fr": "Fournitures scolaires",
+      "color": "#EA580C",
+      "emoji": "🎒"
+    },
+    {
+      "name_ar": "ألوان وفنون",
+      "name_fr": "Arts & coloriage",
+      "color": "#DB2777",
+      "emoji": "🎨"
+    },
+    {
+      "name_ar": "هدايا وتغليف",
+      "name_fr": "Cadeaux & emballage",
+      "color": "#B45309",
+      "emoji": "🎁"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "رزمة",
+      "name_fr": "Rame",
+      "decimal": 0
+    },
+    {
+      "name_ar": "علبة",
+      "name_fr": "Boîte",
+      "decimal": 0
+    },
+    {
+      "name_ar": "كرتون",
+      "name_fr": "Carton",
+      "decimal": 0
+    }
+  ]
+}

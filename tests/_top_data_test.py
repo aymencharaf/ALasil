@@ -47,6 +47,9 @@ def main():
     tmp_top = tmp_dir / "top data.json"
     orig_candidates = db._top_data_candidates
     orig_write = db._write_top_data
+    orig_dir = db._top_data_dir
+    # عزل المجلد: مجلد مؤقت غير موجود → يسقط الترحيل للملف المفرد المُرقّع
+    db._top_data_dir = lambda: tmp_dir / "top data"
     db._top_data_candidates = lambda: (tmp_top,)
     db._write_top_data = (
         lambda items: (tmp_top.write_text(
@@ -132,6 +135,39 @@ def main():
         now_hash = hashlib.md5(real_legacy.read_bytes()).hexdigest()
         check("business_types.json لم يتغيّر", now_hash == legacy_hash)
 
+        # ----------9 مجلد top data: ملف مستقل لكل نشاط ----------
+        print("[9] مجلد top data")
+        folder9 = tmp_dir / "top data folder"
+        db._top_data_dir = lambda: folder9
+        db._write_top_data = orig_write  # الدالة الحقيقية
+        db._write_top_data(types)       # types =10 أنشطة
+        files9 = [f for f in folder9.glob("*.json") if ".corrupt-" not in f.name]
+        check("المجلد أُنشئ بملف لكل نشاط (10)", len(files9) == 10,
+              str(len(files9)))
+        food_file = folder9 / "مواد غذائية.json"
+        check("ملف «مواد غذائية.json» موجود", food_file.is_file())
+        fdata = json.loads(food_file.read_text(encoding="utf-8"))
+        check("محتوى الملف = قاعدة النشاط (id+تصنيفات+وحدات)",
+              fdata.get("id") == "food"
+              and len(fdata.get("categories", [])) == 9
+              and isinstance(fdata.get("units"), list), str(fdata.get("id")))
+        # القراءة من المجلد (مع عزل الملف المفرد لتأكد أن المصدر هو المجلد)
+        db._top_data_candidates = lambda: (tmp_dir / "missing-single.json",)
+        types9 = db.load_business_types()
+        check("القراءة من المجلد =10", len(types9) == 10, str(len(types9)))
+        # ملف تالف داخل المجلد: أرشيف + بقاء البقية
+        (folder9 / "broken.json").write_text("{ تالف", encoding="utf-8")
+        types9b = db.load_business_types()
+        corrupts9 = list(folder9.glob("*.corrupt-*.json"))
+        check("تالف المجلد حُفظ كأرشيف", len(corrupts9) == 1,
+              str(corrupts9))
+        check("بقية الأنشطة سليمة (10)", len(types9b) == 10,
+              str(len(types9b)))
+        # إعادة الترقيعات
+        db._top_data_candidates = orig_candidates
+        db._write_top_data = orig_write
+        db._top_data_dir = orig_dir
+
         # ----------8 الواجهة ----------
         print("[8] الواجهة")
         db._top_data_candidates = orig_candidates
@@ -183,6 +219,7 @@ def main():
     finally:
         db._top_data_candidates = orig_candidates
         db._write_top_data = orig_write
+        db._top_data_dir = orig_dir
         if top_backup is not None:
             real_top.write_bytes(top_backup)
 

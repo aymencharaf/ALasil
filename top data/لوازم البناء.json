@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "id": "building",
+  "name_ar": "لوازم البناء",
+  "name_fr": "Matériaux de construction",
+  "emoji": "🏗",
+  "categories": [
+    {
+      "name_ar": "إسمنت ورمل",
+      "name_fr": "Ciment & sable",
+      "color": "#6B7280",
+      "emoji": "🪨"
+    },
+    {
+      "name_ar": "طوب وبلوك",
+      "name_fr": "Briques & blocs",
+      "color": "#B45309",
+      "emoji": "🧱"
+    },
+    {
+      "name_ar": "حديد وتسليح",
+      "name_fr": "Acier & armatures",
+      "color": "#374151",
+      "emoji": "🏗"
+    },
+    {
+      "name_ar": "دهانات",
+      "name_fr": "Peintures",
+      "color": "#DB2777",
+      "emoji": "🪣"
+    },
+    {
+      "name_ar": "بلاط ورخام",
+      "name_fr": "Carrelage & marbre",
+      "color": "#0F766E",
+      "emoji": "🔲"
+    },
+    {
+      "name_ar": "سباكة وأنابيب",
+      "name_fr": "Plomberie & tuyaux",
+      "color": "#1E6FBA",
+      "emoji": "🚿"
+    },
+    {
+      "name_ar": "كهرباء",
+      "name_fr": "Électricité",
+      "color": "#EAB308",
+      "emoji": "⚡"
+    },
+    {
+      "name_ar": "أدوات بناء",
+      "name_fr": "Outils de chantier",
+      "color": "#92400E",
+      "emoji": "🛠"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "كيس",
+      "name_fr": "Sac",
+      "decimal": 0
+    },
+    {
+      "name_ar": "متر",
+      "name_fr": "Mètre",
+      "decimal": 1
+    },
+    {
+      "name_ar": "طن",
+      "name_fr": "Tonne",
+      "decimal": 1
+    },
+    {
+      "name_ar": "لتر",
+      "name_fr": "Litre",
+      "decimal": 1
+    }
+  ]
+}

@@ -595,12 +595,51 @@ def clear_demo_data(admin_user_id):
 
 
 def _top_data_candidates():
-    """مرشّحات ملف «top data» — الاسم المطلوب أولاً مع بدائل شائعة."""
+    """مرشّحات ملف «top data» المفرد — الاسم المطلوب أولاً مع بدائل شائعة.
+
+    (للتوافق مع الملف القديم؛ المصدر الرئيسي الآن مجلد top data — _top_data_dir).
+    """
     return (
         ROOT / "top data.json",
         ROOT / "top_data.json",
         ROOT / "top data",
     )
+
+
+def _top_data_dir():
+    """مجلد «top data»: ملف JSON مستقل لكل نشاط (كل نشاط قاعدة)."""
+    return ROOT / "top data"
+
+
+def top_data_path():
+    """المسار المفتوح للمطوّر: المجلد إن وُجد وإلا الملف المفرد."""
+    folder = _top_data_dir()
+    if folder.is_dir():
+        return folder
+    return next((p for p in _top_data_candidates() if p.is_file()),
+                ROOT / "top data.json")
+
+
+def _top_data_safe_name(name):
+    """اسم ملف آمن من الاسم العربي للنشاط (أحرف ممنوعة → _)."""
+    out = "".join("_" if ch in '\\/:*?"<>|' or ord(ch) < 32 else ch
+                  for ch in str(name or "").strip())
+    return out.strip("._") or "activity"
+
+
+def _top_data_read_file(path):
+    """قراءة ملف نشاط واحد → القائمة المُوحَّدة (يقبل صيغة databases القديمة أيضاً)."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out = []
+    if isinstance(data, dict) and isinstance(data.get("databases"), dict):
+        # صيغة القديمة (databases متعددة) داخل ملف واحد
+        for tid, t in data["databases"].items():
+            item = _normalize_specialty(tid, t)
+            if item:
+                out.append(item)
+        return out
+    item = _normalize_specialty(data.get("id") or path.stem, data)
+    return [item] if item else []
 
 
 def _normalize_specialty(tid, t):
@@ -649,24 +688,40 @@ def _normalize_specialty(tid, t):
 
 
 def _write_top_data(items):
-    """كتابة «top data»: كل نشاط = قاعدة مستقلة داخل databases (ذرّي)."""
-    dbs = {}
+    """كتابة «top data»: مجلد فيه ملف مستقل لكل نشاط (كل نشاط قاعدة).
+
+    كل ملف = قاعدة نشاط واحدة (مواد غذائية.json، خرداوات عامة.json، …)
+    ذرّي: كتابة ملف مؤقت ثم استبدال · تُزال ملفات الأنشطة المُعاد
+    تسميتها أو حُذفت (من مجلدنا فقط · لا يُمسّ business_types.json).
+    """
+    folder = _top_data_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    seen = set()
     for t in items:
-        dbs[t["id"]] = {
+        base = _top_data_safe_name(t.get("name_ar") or t["id"])
+        fname = base + ".json"
+        if fname in seen:  # تصادم اسمين
+            fname = f"{base}_{_top_data_safe_name(t['id'])}.json"
+        seen.add(fname)
+        payload = {
+            "version": 1,
+            "id": t["id"],
             "name_ar": t["name_ar"],
             "name_fr": t["name_fr"],
             "emoji": t["emoji"],
             "categories": t["categories"],
             "units": t["units"],
         }
-    path = ROOT / "top data.json"
-    tmp = path.with_name("top data.json.tmp")
-    tmp.write_text(
-        json.dumps({"version": 1, "databases": dbs},
-                   ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    tmp.replace(path)
+        tmp = folder / (fname + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        tmp.replace(folder / fname)
+    for p in folder.glob("*.json"):
+        if ".corrupt-" not in p.name and p.name not in seen:
+            try:
+                p.unlink()
+            except OSError:
+                pass
 
 
 def _load_legacy_business_types():
@@ -692,26 +747,37 @@ def _load_legacy_business_types():
 
 
 def load_business_types():
-    """قراءة قواعد بيانات «اختصاص النشاط» من ملف top data.
+    """قراءة قواعد بيانات «اختصاص النشاط» — المصدر الرئيسي مجلد top data.
 
-    كل نشاط فيه قاعدة مستقلة (مواد غذائية قاعدة، خرداوات قاعدة، …).
-    الملف الرئيسي: «top data.json» (يقبل top_data.json و«top data»).
-    غائب → يُنشأ تلقائياً من business_types.json (ترحيل آمن بلا حذف).
-    تالف → يُحفظ كأرشيف ثم يُعاد الترحيل (بلا فقدان).
+    كل نشاط قاعدة مستقلة في ملفه: مجلد «top data/» يحوي ملف JSON
+    لكل نشاط (مواد غذائية.json، خرداوات عامة.json، …).
+    المجلد غائب → الملف المفرد «top data.json» (توافق قديم).
+    كلاهما غائب → ترحيل تلقائي من business_types.json (بلا حذف).
+    ملف تالف → يُحفظ كأرشيف ثم يُتجاهل (بقية الأنشطة تبقى سليمة).
     """
+    #1) المجلد — ملف لكل نشاط (المصدر الحالي عند وجوده)
+    folder = _top_data_dir()
+    if folder.is_dir():
+        out = []
+        for p in sorted(folder.glob("*.json")):
+            if ".corrupt-" in p.name:
+                continue
+            try:
+                out.extend(_top_data_read_file(p))
+            except Exception:
+                try:
+                    p.replace(p.with_name(
+                        p.stem + ".corrupt-"
+                        + datetime.now().strftime("%Y%m%d%H%M%S")
+                        + p.suffix))
+                except Exception:
+                    pass
+        return out
+    #2) الملف المفرد (توافق مع الصيغة القديمة)
     path = next((p for p in _top_data_candidates() if p.is_file()), None)
     if path is not None:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            dbs = data.get("databases") if isinstance(data, dict) else None
-            if not isinstance(dbs, dict):
-                raise ValueError("صيغة غير متوقعة (لا يوجد databases)")
-            out = []
-            for tid, t in dbs.items():
-                item = _normalize_specialty(tid, t)
-                if item:
-                    out.append(item)
-            return out
+            return _top_data_read_file(path)
         except Exception:
             # تالف أو صيغة خاطئة: أرشيف محفوظ ثم ترحيل من المصدر القديم
             try:
@@ -722,6 +788,7 @@ def load_business_types():
                         + path.suffix))
             except Exception:
                 pass
+    #3) المصدر القديم — ترحيل (ينشئ المجلد عبر _write_top_data)
     legacy = _load_legacy_business_types()
     if legacy:
         try:
@@ -750,7 +817,7 @@ def apply_business_type(bt_id, admin_user_id=None):
 
     bt = next((t for t in load_business_types() if t["id"] == bt_id), None)
     if not bt:
-        raise ValueError("اختصاص غير معروف في ملف top data.json.")
+        raise ValueError("اختصاص غير معروف في مجلد top data.")
 
     stats = {"added": 0, "updated": 0, "removed": 0, "moved": 0,
              "demo_cleared": False, "backup": None}
