@@ -1450,6 +1450,50 @@ def return_sale(invoice):
     return True
 
 
+def delete_sale(invoice):
+    """حذف فاتورة نهائياً: يعيد المخزون ويعكس الحركات المالية ثم يحذف البنود والفاتورة.
+
+    لا يُستدعى لفاتورة مرتجعة (مخزونها سبق إعادته) — الزر معطّل لها في الواجهة.
+    """
+    conn = get_conn()
+    sale = conn.execute("SELECT * FROM sales WHERE invoice_no=?", (invoice,)).fetchone()
+    if not sale or sale["status"] == "returned":
+        # مرتجع = مخزونه سبق إعادته — حذفه يُزدوج الإرجاع
+        conn.close()
+        return False
+    items = conn.execute("SELECT * FROM sale_items WHERE sale_id=?", (sale["id"],)).fetchall()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    #1) إعادة الكميات للمخزون + حركات مخزون
+    for it in items:
+        if it["product_id"]:
+            conn.execute("UPDATE products SET stock = stock + ? WHERE id=?",
+                         (it["qty"], it["product_id"]))
+            conn.execute(
+                "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
+                (now, it["product_id"], "حذف فاتورة", float(it["qty"]), invoice),
+            )
+    #2) عكس الحركة المالية (كما في الإرجاع)
+    paid = float(sale["paid"] or 0)
+    method = sale["payment_method"] or ""
+    if method in ("cash", "mixed") and paid > 0:
+        _cash_on_conn(conn, "out", paid, f"حذف فاتورة {invoice}", sale["user_id"] or 1)
+    cid = sale["customer_id"] if "customer_id" in sale.keys() else None
+    if cid and method == "credit":
+        amt = float(sale["total"] or 0)
+        conn.execute("UPDATE customers SET debt = debt - ?", (amt,))
+        conn.execute(
+            "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
+            (cid, now, "payment", -amt, f"حذف دين {invoice}", None),
+        )
+    #3) فك ربط القيود ثم الحذف
+    conn.execute("UPDATE customer_ledger SET sale_id=NULL WHERE sale_id=?", (sale["id"],))
+    conn.execute("DELETE FROM sale_items WHERE sale_id=?", (sale["id"],))
+    conn.execute("DELETE FROM sales WHERE id=?", (sale["id"],))
+    conn.commit()
+    conn.close()
+    return True
+
+
 def save_hold(user_id, items, discount):
     import json
     conn = get_conn()
