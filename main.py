@@ -657,11 +657,11 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(tpl.format(base=size, sm=sm, md=md, lg=lg, xl=xl, xxl=xxl, xs=xs, xxxl=xxxl))
         QApplication.instance().setFont(QFont("Noto Naskh Arabic UI", size))
         if hasattr(self, "top"):
-            h = max(56, min(88, 44 + size))
+            h = max(48, min(76, 38 + size))
             self.top.setMinimumHeight(h)
             self.top.setMaximumHeight(h)
         for tbl in self.findChildren(QTableWidget):
-            tbl.verticalHeader().setDefaultSectionSize(max(40, size + 24))
+            tbl.verticalHeader().setDefaultSectionSize(max(32, size + 14))
             f = tbl.font()
             f.setPointSize(size)
             tbl.setFont(f)
@@ -777,7 +777,7 @@ class MainWindow(QMainWindow):
 
     def build_top(self):
         lay = QHBoxLayout(self.top)
-        lay.setContentsMargins(12, 6, 12, 6)
+        lay.setContentsMargins(8, 4, 8, 4)
         lay.setSpacing(4)
         # ☰ يُظهر/يخفي الشريط الجانبي (كما في صورة المرجع)
         ham = QPushButton("☰")
@@ -853,10 +853,11 @@ class MainWindow(QMainWindow):
         self.body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
         # شريط تنقل جانبي مجموعات كما في صورة المرجع — ظاهر في كل الصفحات
+        # القائمة داخل منطقة تمرير حتى لا تتداخل العناصر عند النوافذ الصغيرة
         self.side_bar = QWidget()
         self.side_bar.setObjectName("sideBar")
         side_lay = QVBoxLayout(self.side_bar)
-        side_lay.setContentsMargins(8, 10, 8, 12)
+        side_lay.setContentsMargins(6, 6, 6, 8)
         side_lay.setSpacing(4)
 
         # الشريط العلوي الأيمن للشريط الجانبي: شعار ذهبي + الاسم + الوسم
@@ -877,6 +878,17 @@ class MainWindow(QMainWindow):
         logo_row.addStretch()
         side_lay.addLayout(logo_row)
         self.logo_sub = tag
+
+        nav_scroll = QScrollArea()
+        nav_scroll.setObjectName("navScroll")
+        nav_scroll.setWidgetResizable(True)
+        nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        nav_scroll.setFrameShape(QFrame.NoFrame)
+        nav_host = QWidget()
+        nav_host.setObjectName("navHost")
+        nav_lay = QVBoxLayout(nav_host)
+        nav_lay.setContentsMargins(0, 0, 0, 0)
+        nav_lay.setSpacing(2)
         # مجموعات القوائم كما في الصورة: البيع / المخزون / الإدارة / النظام
         self._side_sections = []
         groups = [
@@ -892,7 +904,7 @@ class MainWindow(QMainWindow):
                 continue
             sec = QLabel(self._section_text(gname))
             sec.setObjectName("sideSection")
-            side_lay.addWidget(sec)
+            nav_lay.addWidget(sec)
             self._side_sections.append((sec, gname))
             for key, page in members:
                 b = QPushButton(self._nav_icon(key) + "  " + self.nav_label(key))
@@ -900,9 +912,11 @@ class MainWindow(QMainWindow):
                 b.setCheckable(True)
                 b.setCursor(Qt.PointingHandCursor)
                 b.clicked.connect(lambda _, p=page: self.goto_page(p))
-                side_lay.addWidget(b)
+                nav_lay.addWidget(b)
                 self._nav_btns.append((b, key, page))
-        side_lay.addStretch()
+        nav_lay.addStretch()
+        nav_scroll.setWidget(nav_host)
+        side_lay.addWidget(nav_scroll, 1)
 
         # أسفل الشريط: مبدّل الليل/النهار + اللغة (كما في الصورة)
         self.theme_btn = QPushButton("🌙  ليلي")
@@ -969,7 +983,7 @@ class MainWindow(QMainWindow):
         b = QPushButton()
         b.setCursor(Qt.PointingHandCursor)
         b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        b.setMinimumSize(72, 64)
+        b.setMinimumSize(58, 48)
         lines = []
         if key:
             lines.append(key)
@@ -986,8 +1000,8 @@ class MainWindow(QMainWindow):
             bg, bd, fg, hov = "#ffffff", "#d5deeb", "#12305e", "#eef4ff"
         b.setStyleSheet(
             f"QPushButton{{background:{bg};color:{fg};border:1px solid {bd};"
-            f"border-radius:10px;padding:8px 4px;"
-            f"font-size:14px;font-weight:800;}}"
+            f"border-radius:9px;padding:5px 3px;"
+            f"font-size:13px;font-weight:800;}}"
             f"QPushButton:hover{{background:{hov};}}"
             f"QPushButton:pressed{{background:{hov};}}"
         )
@@ -1003,8 +1017,8 @@ class MainWindow(QMainWindow):
 
         left = QWidget()
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(16, 12, 16, 12)
-        ll.setSpacing(10)
+        ll.setContentsMargins(12, 8, 12, 8)
+        ll.setSpacing(7)
 
         # عنوان الصفحة كما في الصورة
         self.pos_title = QLabel("نقطة البيع")
@@ -1031,7 +1045,7 @@ class MainWindow(QMainWindow):
         self.v_tot = QLabel(money(0, self.lang))
         self.v_tot.setObjectName("totalBig")
         self.v_tot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.v_tot.setMinimumHeight(56)
+        self.v_tot.setMinimumHeight(44)
         tbar_lay.addWidget(self.v_tot)
         ll.addWidget(total_bar)
 
@@ -1039,8 +1053,8 @@ class MainWindow(QMainWindow):
         self.sum_box = QFrame()
         self.sum_box.setObjectName("statCard")
         sl = QHBoxLayout(self.sum_box)
-        sl.setContentsMargins(16, 6, 16, 6)
-        sl.setSpacing(28)
+        sl.setContentsMargins(12, 4, 12, 4)
+        sl.setSpacing(20)
         self.l_sub, self.v_sub = self._kv_row(sl, "المجموع الفرعي")
         self.l_disc, self.v_disc = self._kv_row(sl, "الخصم")
         self.l_tax, self.v_tax = self._kv_row(sl, "الضريبة")
@@ -1103,10 +1117,10 @@ class MainWindow(QMainWindow):
         self.stat_profit = self._stat_card("الأرباح اليومية", "0", "orange")
         # بطاقات الإحصائيات كصف رفيع تحت ملخّص السلة (كما في الصورة)
         stats_row = QHBoxLayout()
-        stats_row.setSpacing(8)
+        stats_row.setSpacing(6)
         for w in (self.stat_sales, self.stat_inv, self.stat_stock, self.stat_profit):
-            w.setMinimumWidth(110)
-            w.setMinimumHeight(54)
+            w.setMinimumWidth(88)
+            w.setMinimumHeight(42)
             stats_row.addWidget(w, 1)
         ll.insertLayout(3, stats_row)
         self.print_btn = QPushButton("طباعة")
@@ -1173,7 +1187,8 @@ class MainWindow(QMainWindow):
         if role:
             f.setProperty("role", role)
         l = QVBoxLayout(f)
-        l.setContentsMargins(14, 10, 14, 10)
+        l.setContentsMargins(10, 6, 10, 6)
+        l.setSpacing(2)
         v = QLabel(value)
         v.setObjectName("statVal")
         if role:
@@ -1330,7 +1345,7 @@ class MainWindow(QMainWindow):
             self.cart_table.setItem(i, 1, QTableWidgetItem(qtxt))
             self.cart_table.setItem(i, 2, QTableWidgetItem(f"{it['price']:.2f}"))
             self.cart_table.setItem(i, 3, QTableWidgetItem(f"{it['price']*it['qty']:.2f}"))
-            self.cart_table.setRowHeight(i, max(40, self.font_size + 24))
+            self.cart_table.setRowHeight(i, max(32, self.font_size + 14))
 
         sub, disc, tax, total = self.cart_totals()
         self.v_sub.setText(money(sub, self.lang))
@@ -1614,8 +1629,16 @@ class MainWindow(QMainWindow):
     def on_page(self, p):
         self.cart_panel.hide()
         # الشريط الجانبي ظاهر في كل الصفحات (كما في صورة المرجع — حتى نقطة البيع)
+        checked = None
         for b, _key, page in getattr(self, "_nav_btns", []):
             b.setChecked(page == p)
+            if page == p:
+                checked = b
+        # تمرير العنصر المحدّد إلى видه داخل قائمة الشريط الجانبي
+        if checked is not None:
+            for sc in self.side_bar.findChildren(QScrollArea):
+                sc.ensureWidgetVisible(checked, 0, 40)
+                break
 
     def do_return(self):
         self.goto_page(3)
@@ -2954,8 +2977,8 @@ class MainWindow(QMainWindow):
         head = QFrame()
         head.setObjectName("setHeader")
         hl = QHBoxLayout(head)
-        hl.setContentsMargins(26, 14, 26, 14)
-        hl.setSpacing(14)
+        hl.setContentsMargins(18, 8, 18, 8)
+        hl.setSpacing(12)
         hico = QLabel("\U0001f6e0\ufe0f")
         hico.setObjectName("setHeaderIcon")
         hl.addWidget(hico)
