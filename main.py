@@ -1049,17 +1049,7 @@ class MainWindow(QMainWindow):
         tbar_lay.addWidget(self.v_tot)
         ll.addWidget(total_bar)
 
-        # ملخّص: فرعي / خصم / ضريبة كبطاقة بيضاء تحت الإجمالي
-        self.sum_box = QFrame()
-        self.sum_box.setObjectName("statCard")
-        sl = QHBoxLayout(self.sum_box)
-        sl.setContentsMargins(12, 4, 12, 4)
-        sl.setSpacing(20)
-        self.l_sub, self.v_sub = self._kv_row(sl, "المجموع الفرعي")
-        self.l_disc, self.v_disc = self._kv_row(sl, "الخصم")
-        self.l_tax, self.v_tax = self._kv_row(sl, "الضريبة")
-        ll.addWidget(self.sum_box)
-
+        # (أُزيل شريط المجموع الفرعي/الخصم/الضريبة من الشاشة بطلب المستخدم)
         bar = QHBoxLayout()
         scan = QPushButton("▮▮▮")
         scan.setObjectName("scanBtn")
@@ -1111,18 +1101,8 @@ class MainWindow(QMainWindow):
         self.prod_scroll = QScrollArea()
         self.prod_scroll.setWidgetResizable(True)
         self.prod_scroll.setWidget(self.grid_host)
-        self.stat_sales = self._stat_card("مبيعات اليوم", "0", "blue")
-        self.stat_inv = self._stat_card("عدد الفواتير", "0", "green")
-        self.stat_stock = self._stat_card("المنتجات المباعة", "0", "purple")
-        self.stat_profit = self._stat_card("الأرباح اليومية", "0", "orange")
-        # بطاقات الإحصائيات كصف رفيع تحت ملخّص السلة (كما في الصورة)
-        stats_row = QHBoxLayout()
-        stats_row.setSpacing(6)
-        for w in (self.stat_sales, self.stat_inv, self.stat_stock, self.stat_profit):
-            w.setMinimumWidth(88)
-            w.setMinimumHeight(42)
-            stats_row.addWidget(w, 1)
-        ll.insertLayout(3, stats_row)
+        # (أُزيلت بطاقات الإحصائيات — مبيعات اليوم/عدد الفواتير/المباعة/
+        #  الأرباح اليومية — من شاشة نقطة البيع بطلب المستخدم؛ تبقى في التقارير)
         self.print_btn = QPushButton("طباعة")
         self.ret_btn = QPushButton("إرجاع")
         self.print_btn.hide(); self.ret_btn.hide()
@@ -1348,9 +1328,10 @@ class MainWindow(QMainWindow):
             self.cart_table.setRowHeight(i, max(32, self.font_size + 14))
 
         sub, disc, tax, total = self.cart_totals()
-        self.v_sub.setText(money(sub, self.lang))
-        self.v_disc.setText(money(disc, self.lang))
-        self.v_tax.setText(money(tax, self.lang))
+        if hasattr(self, "v_sub"):
+            self.v_sub.setText(money(sub, self.lang))
+            self.v_disc.setText(money(disc, self.lang))
+            self.v_tax.setText(money(tax, self.lang))
         self.v_tot.setText(money(total, self.lang))
         # ملخص السطر وعدّاد الأسطر كما في صورة المرجع
         if hasattr(self, "line_sum"):
@@ -1832,9 +1813,10 @@ class MainWindow(QMainWindow):
             profit = db.profit_report("day").get("net", 0)
         except Exception:
             profit = 0
-        self.stat_sales._val.setText(f"{s:,.2f} د.ج")
-        self.stat_inv._val.setText(str(n))
-        self.stat_stock._val.setText(f"{sold:,}")
+        if hasattr(self, "stat_sales"):
+            self.stat_sales._val.setText(f"{s:,.2f} د.ج")
+            self.stat_inv._val.setText(str(n))
+            self.stat_stock._val.setText(f"{sold:,}")
         if hasattr(self, "stat_profit"):
             self.stat_profit._val.setText(f"{profit:,.2f} د.ج")
 
@@ -3686,7 +3668,8 @@ class MainWindow(QMainWindow):
         db.set_setting("net_password", self.net_pw.text().strip() or "123456")
         self.apply_theme(self.font_slider.value())
         self._apply_network()
-        self.l_tax.setText(f"الضريبة {self.set_tax.value():.0f}%" if self.lang == "ar" else f"TVA {self.set_tax.value():.0f}%")
+        if hasattr(self, "l_tax"):
+            self.l_tax.setText(f"الضريبة {self.set_tax.value():.0f}%" if self.lang == "ar" else f"TVA {self.set_tax.value():.0f}%")
         self.refresh_cart()
         if hasattr(self, "save_status"):
             self.save_status.show()
@@ -4058,9 +4041,10 @@ class MainWindow(QMainWindow):
         self.cart_title.setText(self.t("cart"))
         self.update_cust_label()
         self.empty_lbl.setText(self.t("empty"))
-        self.l_sub.setText(self.t("subtotal"))
-        self.l_disc.setText(self.t("discount"))
-        self.l_tax.setText(self.t("tax"))
+        if hasattr(self, "l_sub"):
+            self.l_sub.setText(self.t("subtotal"))
+            self.l_disc.setText(self.t("discount"))
+            self.l_tax.setText(self.t("tax"))
         self.l_tot.setText(self.t("total"))
         self.pay_btn.setText("F10\n✓\n" + (self.t("pay") if hasattr(self, "t") else "دفع"))
         self.hold_btn.setText("F9\n💾\nحفظ")
@@ -4075,9 +4059,10 @@ class MainWindow(QMainWindow):
                 break
         if hasattr(self, "pos_title"):
             self.pos_title.setText(self.nav_label("pos"))
-        self.stat_sales._lbl.setText(self.t("today_sales"))
-        self.stat_inv._lbl.setText(self.t("today_count"))
-        self.stat_stock._lbl.setText(self.t("stock"))
+        if hasattr(self, "stat_sales"):
+            self.stat_sales._lbl.setText(self.t("today_sales"))
+            self.stat_inv._lbl.setText(self.t("today_count"))
+            self.stat_stock._lbl.setText(self.t("stock"))
         self.user_lbl.setText("●  " + self.user["display_name"] + "\n●  " + self.t("online"))
         self.print_btn.setText("🖨\n" + ("طباعة F9" if lg == "ar" else "Print F9"))
         self.ret_btn.setText("↩\nإرجاع")
