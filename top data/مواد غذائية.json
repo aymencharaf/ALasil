@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "id": "food",
+  "name_ar": "مواد غذائية",
+  "name_fr": "Alimentation",
+  "emoji": "🛒",
+  "categories": [
+    {
+      "name_ar": "مواد غذائية",
+      "name_fr": "Alimentation",
+      "color": "#0E7C66",
+      "emoji": "🛒"
+    },
+    {
+      "name_ar": "مشروبات",
+      "name_fr": "Boissons",
+      "color": "#1E6FBA",
+      "emoji": "🥤"
+    },
+    {
+      "name_ar": "معلبات",
+      "name_fr": "Conserves",
+      "color": "#B45309",
+      "emoji": "🥫"
+    },
+    {
+      "name_ar": "حلويات وسكاكر",
+      "name_fr": "Bonbons & confiseries",
+      "color": "#DB2777",
+      "emoji": "🍬"
+    },
+    {
+      "name_ar": "حليب وألبان",
+      "name_fr": "Produits laitiers",
+      "color": "#0369A1",
+      "emoji": "🥛"
+    },
+    {
+      "name_ar": "لحوم ودواجن",
+      "name_fr": "Viandes & volailles",
+      "color": "#DC2626",
+      "emoji": "🍖"
+    },
+    {
+      "name_ar": "خضر وفواكه",
+      "name_fr": "Fruits & légumes",
+      "color": "#16A34A",
+      "emoji": "🥦"
+    },
+    {
+      "name_ar": "بهارات ودقيق",
+      "name_fr": "Épices & farine",
+      "color": "#92400E",
+      "emoji": "🌾"
+    },
+    {
+      "name_ar": "مجمدات",
+      "name_fr": "Surgelés",
+      "color": "#0891B2",
+      "emoji": "🧊"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "كغ",
+      "name_fr": "Kilogramme",
+      "decimal": 1
+    },
+    {
+      "name_ar": "لتر",
+      "name_fr": "Litre",
+      "decimal": 1
+    },
+    {
+      "name_ar": "علبة",
+      "name_fr": "Boîte",
+      "decimal": 0
+    },
+    {
+      "name_ar": "كيس",
+      "name_fr": "Sac",
+      "decimal": 0
+    },
+    {
+      "name_ar": "قارورة",
+      "name_fr": "Bouteille",
+      "decimal": 0
+    }
+  ]
+}

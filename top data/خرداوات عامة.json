@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "grocery",
+  "name_ar": "خرداوات عامة",
+  "name_fr": "Épicerie générale",
+  "emoji": "🏪",
+  "categories": [
+    {
+      "name_ar": "مواد غذائية",
+      "name_fr": "Alimentation",
+      "color": "#0E7C66",
+      "emoji": "🛒"
+    },
+    {
+      "name_ar": "مشروبات",
+      "name_fr": "Boissons",
+      "color": "#1E6FBA",
+      "emoji": "🥤"
+    },
+    {
+      "name_ar": "منظفات",
+      "name_fr": "Détergents",
+      "color": "#C2410C",
+      "emoji": "🧼"
+    },
+    {
+      "name_ar": "عناية شخصية",
+      "name_fr": "Hygiène & soin",
+      "color": "#7C3AED",
+      "emoji": "🧴"
+    },
+    {
+      "name_ar": "أدوات منزلية",
+      "name_fr": "Ustensiles ménagers",
+      "color": "#0F766E",
+      "emoji": "🏠"
+    },
+    {
+      "name_ar": "كهرباء وإضاءة",
+      "name_fr": "Électricité & éclairage",
+      "color": "#EAB308",
+      "emoji": "💡"
+    },
+    {
+      "name_ar": "سباكة وقطع غيار",
+      "name_fr": "Plomberie & pièces",
+      "color": "#64748B",
+      "emoji": "🔧"
+    },
+    {
+      "name_ar": "مستلزمات مدرسية",
+      "name_fr": "Fournitures scolaires",
+      "color": "#4338CA",
+      "emoji": "📒"
+    }
+  ],
+  "units": [
+    {
+      "name_ar": "كرتون",
+      "name_fr": "Carton",
+      "decimal": 0
+    },
+    {
+      "name_ar": "رزمة",
+      "name_fr": "Rame",
+      "decimal": 0
+    }
+  ]
+}
