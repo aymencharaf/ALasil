@@ -151,6 +151,16 @@ class PayDialog(QDialog):
         self.spin.valueChanged.connect(lambda v: self.chg.setText(t["change"] + ": " + money(max(0, v - total), lang)))
         self.spin.valueChanged.emit(self.spin.value())
 
+        # خيار طباعة فاتورة حرارية شريطية (80مم) — يُحفظ لاختيار لاحق
+        self.thermal_chk = QCheckBox(
+            "🖨  طباعة حرارية شريطية (80 مم)" if lang == "ar"
+            else "🖨  Reçu thermique (80 mm)")
+        self.thermal_chk.setChecked(
+            db.get_setting("print_thermal", "0") == "1")
+        self.thermal_chk.setStyleSheet(
+            "font-weight:800;color:#9dbcec;padding:6px;font-size:13px;")
+        lay.addWidget(self.thermal_chk)
+
         ok = QPushButton(t["confirm"])
         ok.setObjectName("payBtn")
         ok.setStyleSheet("background:#22c55e;color:white;border:none;border-radius:12px;padding:12px;font-size:16px;font-weight:800;")
@@ -1075,9 +1085,10 @@ class MainWindow(QMainWindow):
         self.cust.clicked.connect(self.pick_customer)
         ll.addWidget(self.cust)
 
-        self.cart_table = QTableWidget(0, 4)
+        self.cart_table = QTableWidget(0, 5)
         self.cart_table.setObjectName("posTicket")
-        self.cart_table.setHorizontalHeaderLabels(["اسم المنتج", "الكمية", "السعر", "المبلغ"])
+        self.cart_table.setHorizontalHeaderLabels(
+            ["اسم المنتج", "الكمية", "السعر", "المبلغ", "حذف"])
         self.cart_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.cart_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.cart_table.verticalHeader().setVisible(False)
@@ -1325,6 +1336,14 @@ class MainWindow(QMainWindow):
             self.cart_table.setItem(i, 1, QTableWidgetItem(qtxt))
             self.cart_table.setItem(i, 2, QTableWidgetItem(f"{it['price']:.2f}"))
             self.cart_table.setItem(i, 3, QTableWidgetItem(f"{it['price']*it['qty']:.2f}"))
+            delb = QPushButton("🗑")
+            delb.setFixedWidth(38)
+            delb.setToolTip("حذف هذا المنتج من السلة")
+            delb.setStyleSheet(
+                "background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;"
+                "border-radius:6px;font-weight:800;")
+            delb.clicked.connect(lambda _, idx=i: self.delete_cart_row(idx))
+            self.cart_table.setCellWidget(i, 4, delb)
             self.cart_table.setRowHeight(i, max(32, self.font_size + 14))
 
         sub, disc, tax, total = self.cart_totals()
@@ -1356,6 +1375,17 @@ class MainWindow(QMainWindow):
         code = (code or "").strip()
         if not code:
             return
+        #1) رمز QR بطاقة عميل → تحديد العميل (البيع الآجل يُسجّل في حسابه)
+        cust = db.parse_customer_payload(code)
+        if cust is not None:
+            self.current_customer = cust
+            self.update_cust_label()
+            self.scan_beep()
+            self.statusBar().showMessage(
+                f"✅ تم تحديد العميل: {cust.get('name')} — "
+                f"الدين {float(cust.get('debt') or 0):,.2f} د.ج · "
+                f"أي بيع آجل سيُسجّل في حسابه", 7000)
+            return
         p = db.find_by_barcode(code)
         if p:
             self.add_to_cart(p)
@@ -1371,10 +1401,12 @@ class MainWindow(QMainWindow):
                 f"المنتج «{rec.get('name_ar') or ''}» مسجّل في السجلات لكنه معطّل — "
                 "فعّله من صفحة المنتجات", 6000)
             return
-        # باركود غير مسجّل أصلاً: افتح «إضافة منتج» والباركود جاهزاً
-        # (مسح الهاتف دائماً؛ مربع البحث فقط إذا بدا الباركود رقماً)
-        looks_barcode = code.isdigit() and len(code) >= 4
-        if (from_scan or looks_barcode) and self.can("products"):
+        # باركود غير مسجّل: نافذة الإضافة فقط لصيغة باركود حقيقية
+        # (أحرف/أرقام متصلة بلا مسافات) — الرموز النصية والروابط
+        # (مثل QR بطاقة عميل) لا تفتح نافذة الإضافة.
+        import re as _re
+        looks_barcode = bool(_re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9\-_.]{2,}", code))
+        if looks_barcode and self.can("products"):
             self.statusBar().showMessage(
                 f"باركود {code} غير مسجّل — نافذة إضافة المنتج مفتوحة", 4000)
             self.edit_product(None, initial_barcode=code)
@@ -1528,7 +1560,13 @@ class MainWindow(QMainWindow):
         self.last_invoice = inv
         QMessageBox.information(self, self.t("success"), f"{self.t('invoice')}: {inv}\n{self.t('change')}: {money(change, self.lang)}")
         sale, items = db.get_sale_by_invoice(inv)
-        receipt_mod.show_and_print(self, sale, items, self.user["display_name"], self.lang)
+        thermal = bool(getattr(dlg, "thermal_chk", None) and dlg.thermal_chk.isChecked())
+        db.set_setting("print_thermal", "1" if thermal else "0")
+        if thermal:
+            receipt_mod.print_thermal_receipt(
+                self, sale, items, self.user["display_name"], self.lang)
+        else:
+            receipt_mod.show_and_print(self, sale, items, self.user["display_name"], self.lang)
         self.cart = []
         self.refresh_cart()
         self.refresh_products()
@@ -1679,6 +1717,10 @@ class MainWindow(QMainWindow):
                     if on else
                     "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
                 )
+
+    def delete_cart_row(self, idx):
+        """زر🗑 بجانب السطر في قائمة السلة: حذف المنتج من السلة."""
+        self.remove_item(idx)
 
     def delete_selected_cart(self):
         r = self.cart_table.currentRow()

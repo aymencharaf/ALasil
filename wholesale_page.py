@@ -123,9 +123,10 @@ class WholesalePage(QWidget):
         self.empty_lbl.setObjectName("emptyPos")
         self.empty_lbl.setAlignment(Qt.AlignCenter)
         self.empty_lbl.setWordWrap(True)
-        self.tbl = QTableWidget(0, 4)
+        self.tbl = QTableWidget(0, 5)
         self.tbl.setObjectName("posTicket")
-        self.tbl.setHorizontalHeaderLabels(["اسم المنتج", "الكمية", "السعر", "المبلغ"])
+        self.tbl.setHorizontalHeaderLabels(
+            ["اسم المنتج", "الكمية", "السعر", "المبلغ", "حذف"])
         self.tbl.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tbl.verticalHeader().setVisible(False)
@@ -239,6 +240,12 @@ class WholesalePage(QWidget):
         self.count_chip.setText(f"{len(self.cart)} سطر · {len(self._matches)} منتج")
 
     # ------------------------------------------------------------------ السلة
+    def delete_cart_row(self, idx):
+        """زر🗑 بجانب السطر: حذف المنتج من سلة الجملة."""
+        if 0 <= idx < len(self.cart):
+            del self.cart[idx]
+            self.refresh()
+
     def del_selected(self):
         """حذف الصنف المحدد من السلة (Del)."""
         r = self.tbl.currentRow()
@@ -290,6 +297,14 @@ class WholesalePage(QWidget):
             self.tbl.setItem(i, 1, QTableWidgetItem(f"{it['qty']:g}"))
             self.tbl.setItem(i, 2, QTableWidgetItem(f"{it['price']:.2f}"))
             self.tbl.setItem(i, 3, QTableWidgetItem(f"{line:,.2f}"))
+            delb = QPushButton("🗑")
+            delb.setFixedWidth(38)
+            delb.setToolTip("حذف هذا المنتج من السلة")
+            delb.setStyleSheet(
+                "background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;"
+                "border-radius:6px;font-weight:800;")
+            delb.clicked.connect(lambda _, idx=i: self.delete_cart_row(idx))
+            self.tbl.setCellWidget(i, 4, delb)
         tax = tot * db.tax_rate()
         # المبلغ الكبير + ملخص السطر في الشريط الداكن (بنمط نقطة البيع)
         self.v_tot.setText(f"{tot + tax:,.2f} د.ج")
@@ -340,7 +355,14 @@ class WholesalePage(QWidget):
             db.add_debt(self.main.current_customer["id"], total, f"جملة {inv}", sale["id"] if sale else None)
         QMessageBox.information(self, "جملة", f"تم بيع الجملة\n{inv}")
         sale, items = db.get_sale_by_invoice(inv)
-        receipt_mod.show_and_print(self, sale, items, self.main.user["display_name"], self.main.lang)
+        thermal = bool(getattr(dlg, "thermal_chk", None) and dlg.thermal_chk.isChecked())
+        db.set_setting("print_thermal", "1" if thermal else "0")
+        if thermal:
+            receipt_mod.print_thermal_receipt(
+                self, sale, items, self.main.user["display_name"], self.main.lang)
+        else:
+            receipt_mod.show_and_print(
+                self, sale, items, self.main.user["display_name"], self.main.lang)
         self.clear()
         self.main.refresh_products()
         self.main.refresh_stats()

@@ -465,6 +465,113 @@ def receipt_html(sale, items, cashier="ALASIL", lang="ar", template="teal"):
     return receipt_html(sale, items, cashier, lang, "teal")
 
 
+# ---------------------------------------------------------------------------
+# فاتورة حرارية شريطية (80 مم) — للطابعات الحرارية
+# ---------------------------------------------------------------------------
+def thermal_receipt_html(sale, items, cashier="ALASIL", lang="ar"):
+    """فاتورة ضيقة لورق حراري80مم: رأس المحل · بنود · إجماليات · QR."""
+    st = _store()
+    inv = str(sale.get("invoice_no") or "")
+    qr = _qr(inv)
+    qr_img = f"<img src='{qr}' width='72' height='72'/><br>" if qr else ""
+    method = _method(sale)
+    st_label, st_color = _status(sale)
+    dzd = "د.ج"
+    sub = float(sale.get("subtotal") or 0)
+    disc = float(sale.get("discount") or 0)
+    tax = float(sale.get("tax") or 0)
+    tot = float(sale.get("total") or 0)
+    paid = float(sale.get("paid") or 0)
+    change = float(sale.get("change_due") or 0)
+
+    lines = []
+    for it in items:
+        qty = it.get("qty") or 0
+        price = float(it.get("price") or 0)
+        total = float(it.get("total") or price * qty)
+        name = (it.get("name") or "")[:22]
+        lines.append(
+            f"<tr><td style='padding:1px 0'>{name}</td>"
+            f"<td style='text-align:left;padding:1px 0'>{qty:g} × {price:,.2f}</td>"
+            f"<td style='text-align:left;padding:1px 0'>{total:,.2f}</td></tr>"
+        )
+    rows = "".join(lines) or "<tr><td colspan='3' style='text-align:center'>لا توجد بنود</td></tr>"
+
+    def trow(label, value, bold=False):
+        style = "font-weight:900;font-size:13px" if bold else ""
+        return (f"<tr><td style='padding:1px 0;{style}'>{label}</td>"
+                f"<td style='text-align:left;padding:1px 0;{style}'>{value}</td></tr>")
+
+    paid_rows = trow("المدفوع", f"{paid:,.2f}")
+    if change > 0.001:
+        paid_rows += trow("الباقي", f"{change:,.2f}")
+
+    return f"""
+    <html dir="rtl"><body style="font-family:Tahoma,sans-serif;margin:0;color:#111;font-size:12px">
+      <div style="text-align:center">
+        <div style="font-size:16px;font-weight:900">{st['name']}</div>
+        <div style="font-size:10px">{st['city']} · {st['phone']}</div>
+        <div style="border-top:1px dashed #333;margin:4px 0"></div>
+        <div style="font-size:11px">فاتورة <b>{inv}</b></div>
+        <div style="font-size:10px">{sale.get('created_at')} · الكاشير: {cashier}</div>
+        <div style="font-size:10px">الحالة: <b style="color:#fff;background:{st_color};padding:1px 6px">{st_label}</b></div>
+        <div style="border-top:1px dashed #333;margin:4px 0"></div>
+      </div>
+      <table width="100%" cellspacing="0" cellpadding="0" style="font-size:11px">
+        <tr style="font-weight:900;border-bottom:1px solid #333">
+          <td>الصنف</td><td style="text-align:left">كمية × سعر</td><td style="text-align:left">المبلغ</td>
+        </tr>
+        {rows}
+      </table>
+      <div style="border-top:1px dashed #333;margin:4px 0"></div>
+      <table width="100%" cellspacing="0" cellpadding="0">
+        {trow("المجموع الفرعي", f"{sub:,.2f}")}
+        {trow("الخصم", f"{disc:,.2f}")}
+        {trow("الضريبة", f"{tax:,.2f}")}
+        {paid_rows}
+        {trow("الإجمالي", f"{tot:,.2f} {dzd}", bold=True)}
+      </table>
+      <div style="border-top:1px dashed #333;margin:4px 0"></div>
+      <div style="text-align:center;font-size:11px">
+        طريقة الدفع: <b>{method}</b>
+        <div style="margin-top:4px">{qr_img}<span style="font-size:9px">امسح لفتح الفاتورة</span></div>
+        <div style="margin-top:6px;font-weight:800">شكراً لتعاملكم معنا</div>
+      </div>
+    </body></html>
+    """
+
+
+def print_thermal_receipt(parent, sale, items, cashier="ALASIL", lang="ar"):
+    """طباعة على طابعة حرارية80مم (شريطية) — نافذة اختيار الطابعة.
+
+    يُرجع True إذا طُبعت، False إذا أُلغيت نافذة الطباعة.
+    """
+    html = thermal_receipt_html(sale, items, cashier, lang)
+    try:
+        (ASSETS / f"{sale.get('invoice_no')}.thermal.html").write_text(
+            html, encoding="utf-8")
+    except Exception:
+        pass
+    printer = QPrinter(QPrinter.HighResolution)
+    printer.setPageSize(QPageSize(QSizeF(80, 200), QPageSize.Unit.Millimeter))
+    try:
+        printer.setPageMargins(QMarginsF(2, 2, 2, 2), QPageLayout.Unit.Millimeter)
+    except Exception:
+        pass
+    dlg = QPrintDialog(printer, parent)
+    if dlg.exec() != QPrintDialog.Accepted:
+        return False
+    doc = QTextDocument()
+    doc.setHtml(html)
+    try:
+        page_w = printer.pageRect(QPrinter.Unit.Point).width()
+        doc.setPageSize(QSizeF(page_w, doc.size().height()))
+    except Exception:
+        pass
+    doc.print_(printer)
+    return True
+
+
 def show_and_print(parent, sale, items, cashier, lang="ar", template=None):
     import database as db
     tpl = template or db.get_setting("invoice_template", "teal") or "teal"

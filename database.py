@@ -1913,6 +1913,31 @@ def customer_payload(c):
     )
 
 
+def parse_customer_payload(text):
+    """يكشف رمز QR بطاقة العميل (ALASIL|…|ID=n) → العميل أو None.
+
+    لا يُمسّ رموز المنتجات (لا تبدأ ALASIL|) — يُستخدم عند المسح
+    بالهاتف لتحديد العميل وتسجيل أي بيع آجل في حسابه.
+    """
+    s = (text or "").strip()
+    if not s.startswith("ALASIL|"):
+        return None
+    cid = None
+    for seg in s.split("|"):
+        seg = seg.strip()
+        if seg.startswith("ID="):
+            try:
+                cid = int(seg[3:])
+            except ValueError:
+                return None
+    if cid is None:
+        return None
+    try:
+        return get_customer(cid)
+    except Exception:
+        return None
+
+
 # ==========================================================================
 # اختصاصات المتجر — ملف خاص بالمطور: specializations.json
 # كان جداول في قاعدة البيانات؛ الآن الملف هو مصدر الحقيقة.
