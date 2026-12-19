@@ -124,6 +124,37 @@ def main():
     assert win.sales_table.rowCount() == before_n - 1, "row removed from table"
     ok("UI delete_invoice removes row + restores stock")
 
+    # ===== UI: أزرار نماذج الفاتورة =====
+    from PySide6.QtWidgets import QDialog, QTextBrowser
+    from PySide6.QtCore import QTimer
+    assert len(win._tpl_btns) == 5, "5 template buttons"
+    navy = dict(win._tpl_btns)["navy"]
+    teal = dict(win._tpl_btns)["teal"]
+    opened = {}
+
+    def peek_tpl():
+        for d in app.topLevelWidgets():
+            if isinstance(d, QDialog) and d.isVisible() \
+                    and d.windowTitle().startswith("فاتورة"):
+                br = d.findChild(QTextBrowser)
+                html = br.toHtml() if br else ""
+                opened["title"] = d.windowTitle()
+                opened["navy"] = "#0f1f4b" in html
+                d.close()
+                return
+
+    QTimer.singleShot(400, peek_tpl)
+    navy.click()
+    app.processEvents()
+    assert win.inv_tpl == "navy", "inv_tpl updated on click"
+    assert db.get_setting("invoice_template") == "navy", "setting saved"
+    assert navy.isChecked() and not teal.isChecked(), "checked states"
+    assert "#f2c14e" in navy.styleSheet(), "selected button visibly styled"
+    assert "#f2c14e" not in teal.styleSheet(), "unselected not gold"
+    assert opened.get("navy"), f"auto preview opens: {opened}"
+    assert opened.get("title") == "فاتورة — نموذج الشركات", opened
+    ok("template buttons: click → setting + gold style + auto preview")
+
     print("ALL OK")
 
 
