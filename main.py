@@ -2172,9 +2172,11 @@ class MainWindow(QMainWindow):
             b.setCheckable(True)
             b.setMinimumHeight(64)
             b.setChecked(t["id"] == self.inv_tpl)
+            b.setToolTip("اختر النموذج — تُفتح معاينته فوراً")
             b.clicked.connect(lambda _, i=t["id"]: self.set_invoice_template(i))
             tpl_row.addWidget(b)
             self._tpl_btns.append((t["id"], b))
+        self._style_tpl_buttons()
         lay.addLayout(tpl_row)
         prev = QHBoxLayout()
         pv = QPushButton("معاينة النموذج")
@@ -2298,6 +2300,21 @@ class MainWindow(QMainWindow):
         db.set_setting("invoice_template", tid)
         for i, b in self._tpl_btns:
             b.setChecked(i == tid)
+        self._style_tpl_buttons()
+        # تغذية راجعة واضحة: فتح معاينة النموذج المختار فوراً
+        self.preview_invoice_template()
+
+    def _style_tpl_buttons(self):
+        """تمييز النموذج المحدّد بوضوح (حالة checked بلا زخرفة في QSS)."""
+        for tid, b in self._tpl_btns:
+            if b.isChecked():
+                b.setStyleSheet(
+                    "background:#f2c14e;color:#1b1405;border:2px solid #0a2452;"
+                    "border-radius:8px;font-weight:900;padding:6px;")
+            else:
+                b.setStyleSheet(
+                    "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
+                    "border-radius:8px;font-weight:700;padding:6px;")
 
     def preview_invoice_template(self):
         sale, items = None, []
