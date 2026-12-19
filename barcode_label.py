@@ -12,7 +12,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QFont, QPainter, QPen, QPixmap, QColor, QImage
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QPushButton,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QPushButton,
 )
 
 # ---------------------------------------------------------------------------
@@ -239,6 +239,18 @@ class LabelPrintDialog(QDialog):
         row.addWidget(self.qty)
         lay.addLayout(row)
 
+        # تحديد الكل — طباعة ملصقات لكل المنتجات دفعة واحدة
+        all_row = QHBoxLayout()
+        self.all_check = QCheckBox("تحديد الكل — طباعة لكل المنتجات")
+        self.all_check.setCursor(Qt.PointingHandCursor)
+        self.all_check.setStyleSheet("font-weight:800;color:#1e5cff;font-size:13px;")
+        self.all_check.toggled.connect(self._on_all_toggled)
+        all_row.addWidget(self.all_check)
+        self.all_hint = QLabel("")
+        self.all_hint.setStyleSheet("color:#8b95a9;font-size:12px;")
+        all_row.addWidget(self.all_hint, 1)
+        lay.addLayout(all_row)
+
         if selected_barcode:
             for i, p in enumerate(self.products):
                 if str(p.get("barcode") or p.get("sku")) == str(selected_barcode):
@@ -268,21 +280,47 @@ class LabelPrintDialog(QDialog):
         lay.addLayout(btns)
 
         self.combo.currentIndexChanged.connect(self._update_preview)
+        self.qty.valueChanged.connect(self._update_preview)
         self._update_preview()
 
     def _current(self) -> dict:
         return self.combo.currentData() or {}
 
+    def _on_all_toggled(self, checked):
+        self.combo.setEnabled(not checked)
+        self._update_preview()
+
+    def _plan(self):
+        """قائمة الملصقات المجدولة: منتج × كمية (أو كل المنتجات عند تحديد الكل)."""
+        qty = int(self.qty.value())
+        if qty < 1:
+            return []
+        if self.all_check.isChecked():
+            src = [p for p in self.products if p]
+        else:
+            cur = self._current()
+            src = [cur] if cur else []
+        return [p for p in src for _ in range(qty)]
+
     def _update_preview(self):
+        if self.all_check.isChecked():
+            n = len([p for p in self.products if p])
+            qty = int(self.qty.value())
+            self.all_hint.setText(
+                f"سيُطبع {n} صنف × {qty} = {n * qty} ملصق")
+            src = [p for p in self.products if p]
+            if src:
+                self.preview.setPixmap(render_label_preview(src[0]))
+            return
+        self.all_hint.setText("")
         p = self._current()
         if p:
             self.preview.setPixmap(render_label_preview(p))
 
     def do_print(self):
-        product = self._current()
-        if not product:
+        plan = self._plan()
+        if not plan:
             return
-        qty = int(self.qty.value())
         printer = QPrinter(QPrinter.HighResolution)
         dlg = QPrintDialog(printer, self)
         if dlg.exec() != QPrintDialog.Accepted:
@@ -306,21 +344,22 @@ class LabelPrintDialog(QDialog):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
-        remaining = qty
+        total = len(plan)
+        i = 0
         first = True
-        while remaining > 0:
+        while i < total:
             if not first:
                 printer.newPage()
             first = False
             idx_on_page = 0
-            while remaining > 0 and idx_on_page < per_page:
+            while i < total and idx_on_page < per_page:
                 c = idx_on_page % cols
                 r = idx_on_page // cols
                 x = (margin_mm + c * (LABEL_W_MM + gap_mm)) * k
                 y = (margin_mm + r * (LABEL_H_MM + gap_mm)) * k
-                paint_label(painter, x, y, product, k)
+                paint_label(painter, x, y, plan[i], k)
                 idx_on_page += 1
-                remaining -= 1
+                i += 1
         painter.end()
 
 
