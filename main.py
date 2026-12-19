@@ -3598,8 +3598,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "unit_table"):
             self.reload_units_table()
         if hasattr(self, "ws_page"):
-            self.ws_page.cat_id = 1
-            self.ws_page.rebuild_cats()
+            # (أُزيلت شرائح التصنيفات من الجملة — يكفي تحديث العدّاد)
             self.ws_page.reload()
         if stats.get("demo_cleared") and hasattr(self, "clear_demo_group"):
             self.clear_demo_group.hide()

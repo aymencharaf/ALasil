@@ -1,16 +1,18 @@
 """شاشة البيع بالجملة — مبنية على نفس قالب شاشة نقطة البيع.
 
 البنية (كما في POS): عنوان · شريط إجمالي داكن · صف بحث مع زر باركود وعدّاد ·
-زبون · بطاقات المنتجات + تذكرة السلة · عمود مفاتيح (Del/F3/F4/F8/F9).
-نغمة تأكيد عند قراءة باركود منتج (مطابقة تامة).
+زبون · تذكرة السلة · عمود مفاتيح (Del/F3/F4/F8/F9).
+
+أُزيلت بطلب المستخدم: شرائح التصنيفات (مواد غذائية، مشروبات، …)
+وشبكة بطاقات المنتجات تحتها — الإضافة الآن من خانة البحث مباشرة:
+باركود أو اسم + Enter (مع نغمة تأكيد للباركود).
 """
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QScrollArea, QGridLayout, QTableWidget, QTableWidgetItem, QHeaderView,
+    QGridLayout, QTableWidget, QTableWidgetItem, QHeaderView,
     QMessageBox, QFrame, QDialog, QDoubleSpinBox, QStackedWidget,
 )
 
@@ -43,8 +45,7 @@ class WholesalePage(QWidget):
         super().__init__()
         self.main = main
         self.cart = []
-        self.cat_id = 1
-        self._shown = 0
+        self._matches = []
         self._last_beep = ""
         self.setLayoutDirection(Qt.LeftToRight)
 
@@ -98,8 +99,9 @@ class WholesalePage(QWidget):
         bar.addWidget(bc_btn)
         self.search = QLineEdit()
         self.search.setObjectName("search")
-        self.search.setPlaceholderText("بحث جملة بالاسم أو الباركود...")
+        self.search.setPlaceholderText("باركود أو اسم المنتج + Enter للإضافة…")
         self.search.textChanged.connect(self.reload)
+        self.search.returnPressed.connect(self.search_return)
         bar.addWidget(self.search, 1)
         self.count_chip = QLabel("0 سطر · 0 منتج")
         self.count_chip.setObjectName("countChip")
@@ -114,22 +116,10 @@ class WholesalePage(QWidget):
         self.cust.clicked.connect(self.main.pick_customer)
         ll.addWidget(self.cust)
 
-        # تصنيفات الجملة
-        self.cat_row = QHBoxLayout()
-        ll.addLayout(self.cat_row)
+        # (أُزيلت شرائح التصنيفات وشبكة بطاقات المنتجات بطلب المستخدم)
 
-        # المحتوى: بطاقات المنتجات + تذكرة السلة (جدول بنمط نقطة البيع)
-        content = QHBoxLayout()
-        content.setSpacing(10)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        self.host = QWidget()
-        self.grid = QGridLayout(self.host)
-        self.grid.setSpacing(8)
-        scroll.setWidget(self.host)
-        content.addWidget(scroll, 1)
-
-        self.empty_lbl = QLabel("لا توجد عناصر\nاختر منتجاً من البطاقات أو امسح الباركود")
+        # تذكرة السلة (بنمط تذكرة نقطة البيع — بعرض كامل)
+        self.empty_lbl = QLabel("لا توجد عناصر\nامسح الباركود أو اكتب اسم المنتج ثم Enter")
         self.empty_lbl.setObjectName("emptyPos")
         self.empty_lbl.setAlignment(Qt.AlignCenter)
         self.empty_lbl.setWordWrap(True)
@@ -146,9 +136,7 @@ class WholesalePage(QWidget):
         self.ticket_stack.addWidget(self.empty_lbl)
         self.ticket_stack.addWidget(self.tbl)
         self.ticket_stack.setMinimumWidth(320)
-        self.ticket_stack.setMaximumWidth(520)
-        content.addWidget(self.ticket_stack, 1)
-        ll.addLayout(content, 1)
+        ll.addWidget(self.ticket_stack, 1)
 
         root.addWidget(left, 1)
 
@@ -176,13 +164,12 @@ class WholesalePage(QWidget):
 
         root.addWidget(right, 0)
 
-        self.rebuild_cats()
         self.reload()
 
+    # ------------------------------------------------------------------ بحث
     def open_barcode_search(self):
-        """زر الباركود في محرك البحث: يفتح ماسح الهاتف (بنفس زر نقطة البيع)
-        ثم يُركّز خانة البحث ليمسح القارئ USB (HID) مباشرة فيها —
-        البحث يطابق الباركود والاسم والرمز فوراً، والقراءة الصالحة تُصدر نغمة."""
+        """زر الباركود: يفتح ماسح الهاتف ثم يُركّز خانة البحث
+        لمسح القارئ USB (HID) مباشرة — والقراءة الصالحة تُصدر نغمة."""
         self.main.open_phone_scanner()
         self.search.setFocus()
         self.search.selectAll()
@@ -192,6 +179,66 @@ class WholesalePage(QWidget):
         self.search.setFocus()
         self.search.selectAll()
 
+    def _find_matches(self, q):
+        """نتائج البحث في الجملة (منتجات بسعر جملة فقط — سلوك الشبكة القديم)."""
+        q = (q or "").strip()
+        if not q:
+            return []
+        return [
+            p for p in db.fetch_products(None, q)
+            if float(p.get("wholesale_price") or 0) > 0
+        ]
+
+    def search_return(self):
+        """Enter في البحث: إضافة المنتج إلى سلة الجملة.
+
+        ترتيب الحسم: تطابق تام (باركود/sku/اسم) ← نتيجة وحيدة ←
+        عدة نتائج → رسالة توضيحية (بلا إضافة خاطئة) · لا شيء → تحذير.
+        """
+        q = self.search.text().strip()
+        if not q:
+            self.open_barcode_search()
+            return
+        matches = self._find_matches(q)
+        if not matches:
+            QMessageBox.warning(self, "جملة", f"غير موجود: {q}")
+            return
+        exact = [p for p in matches
+                 if str(p.get("barcode") or "").strip() == q
+                 or str(p.get("sku") or "").strip() == q
+                 or str(p.get("name_ar") or "").strip() == q]
+        if len(exact) == 1 or (not exact and len(matches) == 1):
+            self.add(exact[0] if exact else matches[0])
+            self.search.clear()
+            return
+        if exact:  # تطابقات تامة متعددة (اسم مكرر)
+            QMessageBox.information(
+                self, "جملة", f"{len(exact)} نتائج بنفس الاسم — استخدم الباركود")
+            return
+        QMessageBox.information(
+            self, "جملة",
+            f"{len(matches)} نتائج — اكتب اسم أدق أو الباركود")
+
+    def reload(self):
+        """تحديث العدّاد والنغمات عند كل تغيير في البحث (بلا شبكة منتجات)."""
+        self._matches = self._find_matches(self.search.text())
+        self._update_counts()
+        self._beep_barcode()
+
+    def _beep_barcode(self):
+        """نغمة تأكيد عند قراءة باركود منتج (مطابقة تامة فقط — لا أثناء الكتابة)."""
+        code = self.search.text().strip()
+        if not code:
+            self._last_beep = ""
+            return
+        if code != self._last_beep and db.find_by_barcode(code):
+            self._last_beep = code
+            self.main.scan_beep()
+
+    def _update_counts(self):
+        self.count_chip.setText(f"{len(self.cart)} سطر · {len(self._matches)} منتج")
+
+    # ------------------------------------------------------------------ السلة
     def del_selected(self):
         """حذف الصنف المحدد من السلة (Del)."""
         r = self.tbl.currentRow()
@@ -211,93 +258,9 @@ class WholesalePage(QWidget):
             it["qty"] = float(dlg.spin.value())
             self.refresh()
 
-    def rebuild_cats(self):
-        while self.cat_row.count():
-            w = self.cat_row.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        for c in db.fetch_categories():
-            b = QPushButton(c["name_ar"])
-            on = c["id"] == self.cat_id
-            b.setStyleSheet(
-                "background:#2ea44f;color:white;border:1px solid #0a2452;border-radius:4px;padding:8px;font-weight:800;"
-                if on else
-                "background:#1b58c0;color:#eaf2ff;border:1px solid #0a2452;border-radius:4px;padding:8px;font-weight:800;"
-            )
-            b.clicked.connect(lambda _, i=c["id"]: self.set_cat(i))
-            self.cat_row.addWidget(b)
-        self.cat_row.addStretch()
-
-    def set_cat(self, i):
-        self.cat_id = i
-        self.rebuild_cats()
-        self.reload()
-
     def _price(self, p):
         wp = p.get("wholesale_price") or 0
         return float(wp) if wp else round(float(p["price"]) * 0.85, 2)
-
-    def reload(self):
-        while self.grid.count():
-            w = self.grid.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        items = [
-            p for p in db.fetch_products(self.cat_id, self.search.text())
-            if float(p.get("wholesale_price") or 0) > 0
-        ]
-        self._shown = len(items)
-        for i, p in enumerate(items):
-            self.grid.addWidget(self._card(p), i // 4, i % 4)
-        self._update_counts()
-        self._beep_barcode()
-
-    def _beep_barcode(self):
-        """نغمة تأكيد عند قراءة باركود منتج (مطابقة تامة فقط — لا أثناء الكتابة)."""
-        code = self.search.text().strip()
-        if not code:
-            self._last_beep = ""
-            return
-        if code != self._last_beep and db.find_by_barcode(code):
-            self._last_beep = code
-            self.main.scan_beep()
-
-    def _update_counts(self):
-        self.count_chip.setText(f"{len(self.cart)} سطر · {self._shown} منتج")
-
-    def _card(self, p):
-        f = QFrame()
-        f.setObjectName("productCard")
-        fs = getattr(self.main, "font_size", 16)
-        f.setFixedSize(180 + max(0, fs - 16), 230 + max(0, fs - 16))
-        v = QVBoxLayout(f)
-        img = QLabel()
-        img.setAlignment(Qt.AlignCenter)
-        img.setFixedHeight(90)
-        path = ROOT / "assets" / (p.get("image") or "")
-        if p.get("image") and path.exists():
-            img.setPixmap(QPixmap(str(path)).scaled(140, 85, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        else:
-            img.setText(p.get("emoji") or "📦")
-            img.setStyleSheet("font-size:40px;")
-        v.addWidget(img)
-        n = QLabel(p["name_ar"])
-        n.setObjectName("pName")
-        n.setAlignment(Qt.AlignCenter)
-        n.setWordWrap(True)
-        v.addWidget(n)
-        wp = self._price(p)
-        mn = float(p.get("wholesale_min") or 5)
-        wu = p.get("wholesale_unit") or p.get("unit") or ""
-        pr = QLabel(f"جملة {wp:.2f} د.ج / {wu}\nمن {mn:g}")
-        pr.setObjectName("pPrice")
-        pr.setAlignment(Qt.AlignCenter)
-        v.addWidget(pr)
-        add = QPushButton("إضافة جملة")
-        add.setObjectName("addBtn")
-        add.clicked.connect(lambda _, x=p: self.add(x))
-        v.addWidget(add)
-        return f
 
     def add(self, product):
         mn = float(product.get("wholesale_min") or 5)
