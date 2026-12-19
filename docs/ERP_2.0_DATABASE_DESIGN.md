@@ -514,35 +514,39 @@ sync_log:  بلا FK (branch_id مرجعي)
 devices / branches: مستقلة
 ```
 
-###5.2 جدول FK الكامل (الجديدة فقط)
+###5.2 جدول FK الكامل (الجديدة فقط) — **السلوك الفعلي المنفَّذ**
+
+> **قرار معتمد (خيار B —2026-11-28 — يُغلق F1):** كل الأعمدة المكتوبة `REFERENCES …` **بلا `ON DELETE`** في SQL §3/§6.2 تعني **`NO ACTION`**: **حذف السجل المرجع ممنوع ما دامت توجد سجلات مرتبطة به** (لا تفريغ تلقائي). هذا الجدول يوثّق **السلوك الفعلي المطابق لـSQL** — لا وعوداً غير منفَّذة. (سابقاً وعد القسم بـتفريغ تلقائي لـ12 عموداً دون مقابل في SQL — صحُّحت الوثيقة فقط، **بلا تغيير أي SQL**.)
 
 | الجدول | العمود | → الجدول | ON DELETE | ملاحظة |
 |---|---|---|---|---|
-| warehouse_stock | warehouse_id | warehouses | RESTRICT (افتراضي) | حذف مخزن برصيد = ممنوع |
-| warehouse_stock | product_id | products | RESTRICT | حذف منتج له رصيد = ممنوع |
-| inventory_sessions | category_id | categories | SET NULL | |
-| inventory_sessions | warehouse_id | warehouses | SET NULL | |
+| warehouse_stock | warehouse_id | warehouses | NO ACTION (الافتراضي — يمنع الحذف) | حذف مخزن برصيد = ممنوع |
+| warehouse_stock | product_id | products | NO ACTION (يمنع الحذف) | حذف منتج له رصيد = ممنوع |
+| inventory_sessions | category_id | categories | NO ACTION (يمنع الحذف) | حذف الفئة ممنوع ما دامت لها جلسات جرد |
+| inventory_sessions | warehouse_id | warehouses | NO ACTION (يمنع الحذف) | حذف المخزن ممنوع ما دامت له جلسات |
 | inventory_session_items | session_id | inventory_sessions | **CASCADE** | |
-| inventory_session_items | product_id | products | RESTRICT | |
-| stock_transfers | from/to_warehouse_id | warehouses | RESTRICT | + CHECK ≠ |
+| inventory_session_items | product_id | products | NO ACTION (يمنع الحذف) | |
+| stock_transfers | from/to_warehouse_id | warehouses | NO ACTION (يمنع الحذف) | + CHECK ≠ |
 | stock_transfer_items | transfer_id | stock_transfers | **CASCADE** | |
-| stock_transfer_items | product_id | products | RESTRICT | |
-| purchase_orders | supplier_id | suppliers | SET NULL | |
+| stock_transfer_items | product_id | products | NO ACTION (يمنع الحذف) | |
+| purchase_orders | supplier_id | suppliers | NO ACTION (يمنع الحذف) | حذف المورّد ممنوع ما دامت له طلبات شراء |
 | purchase_order_items | po_id | purchase_orders | **CASCADE** | |
-| purchase_order_items | product_id | products | SET NULL | منتج جديد مسموح NULL |
-| purchase_receipts | po_id | purchase_orders | SET NULL | |
-| purchase_receipts | warehouse_id | warehouses | SET NULL | |
+| purchase_order_items | product_id | products | NO ACTION (يمنع الحذف) | `NULL` مسموح عند الإدراج (منتج جديد) — الحذف بعده ممنوع |
+| purchase_receipts | po_id | purchase_orders | NO ACTION (يمنع الحذف) | حذف الطلب ممنوع ما دامت له أوراق استلام |
+| purchase_receipts | warehouse_id | warehouses | NO ACTION (يمنع الحذف) | |
 | purchase_receipt_items | receipt_id | purchase_receipts | **CASCADE** | |
-| purchase_receipt_items | po_item_id | purchase_order_items | SET NULL | + UNIQUE(receipt_id, po_item_id) |
-| loyalty_points | customer_id | customers | RESTRICT | |
-| loyalty_points | sale_id | sales | SET NULL | |
-| coupons | customer_id | customers | SET NULL | |
-| promotions | category_id / customer_id | categories / customers | SET NULL | |
+| purchase_receipt_items | po_item_id | purchase_order_items | NO ACTION (يمنع الحذف) | + UNIQUE(receipt_id, po_item_id) |
+| loyalty_points | customer_id | customers | NO ACTION (يمنع الحذف) | |
+| loyalty_points | sale_id | sales | NO ACTION (يمنع الحذف) | **ملاحظة مستقبلية:** حذف فاتورة لها نقاط ولاء = محظور — يُعالَج حين تشغيل الولاء بحذف صريح لنقاطها داخل نفس الـTx (نمط D11) |
+| coupons | customer_id | customers | NO ACTION (يمنع الحذف) | حذف العميل ممنوع ما دامت له كوبونات |
+| promotions | category_id / customer_id | categories / customers | NO ACTION (يمنع الحذف) | حذف الفئة/العميل ممنوع ما دامت له عروض |
 | **sale_discount_lines** | **sale_id** | **sales** | **CASCADE (D11)** | + حذف صريح احتياطي |
-| product_batches | product_id | products | RESTRICT | |
-| product_batches | warehouse_id | warehouses | SET NULL | |
+| product_batches | product_id | products | NO ACTION (يمنع الحذف) | |
+| product_batches | warehouse_id | warehouses | NO ACTION (يمنع الحذف) | |
 
-**لماذا `RESTRICT` كثير؟** حذف منتج/مخزن له رصيد = منع على مستوى القاعدة (شرط «سلامة البيانات») — والحذف القائم للمنتجات في البرنامج يبقى كما هو لأنه يُنفَّذ على بيانات بلا رصيد في `warehouse_stock` (أو يُرفض صراحة — سلوك أأمن، ويُوثَّق في اختبارات التوافق).
+**لماذا `NO ACTION` (منع الحذف) كثير؟** حذف منتج/مخزن له رصيد = منع على مستوى القاعدة (شرط «سلامة البيانات») — والحذف القائم للمنتجات في البرنامج يبقى كما هو لأنه يُنفَّذ على بيانات بلا رصيد في `warehouse_stock` (أو يُرفض صراحة — سلوك أأمن، ويُوثَّق في اختبارات التوافق).
+
+**F2 — الفرق بين `NO ACTION` و`RESTRICT` في SQLite (توثيق — القيود لم تتغيّر):** كلاهما **يمنع الحذف** عند وجود سجلات مرتبطة، والنتيجة العملية واحدة في استخدامنا. الفرق الدقيق: `RESTRICT` يرفض فوراً ودون تأجيل حتى لو كان قيد الـFK مؤجَّلاً (`DEFERRABLE`)، بينما `NO ACTION` (الافتراضي عند كتابة `REFERENCES` بلا `ON DELETE`) يُفحص عند نهاية العبارة. نحتفظ بالـDDL كما هو (`NO ACTION`) ليطابق نمط الجداول القائمة — **لا تغيير في أي قيد**.
 
 ---
 
@@ -905,7 +909,7 @@ cd /home/user/ALasil && timeout 180 env QT_QPA_PLATFORM=offscreen \
 2. **تسجيل الترحيلات في `audit_log`** إضافة إلى `schema_migrations`؟ **مقترح: لا** (الوسيلة تكفي وتفادي تضخّم) — أم توثيق كل ترحيل كقيد `migration.*`؟
 3. **سياسة النسخ الاحتياطية:** بلا حذف تلقائي (يُنظَّف يدوياً) — **مقترح: نعم** — أم الاحتفاظ بآخر N نسخ تلقائياً؟
 4. **`warehouse_stock.qty REAL` مقابل `products.stock INTEGER`:** مطابقة عددية (5 = 5.0) — **مقترح: موافق** — أم جعل `qty INTEGER` ليطابق؟
-5. **حذف منتج/مخزن له رصيد في `warehouse_stock`:** رفض صريح بـFK RESTRICT — **مقترح: نعم (سلامة)** — أم وضع `is_default`/`SET NULL`؟
+5. **حذف منتج/مخزن له رصيد في `warehouse_stock`:** ~~مفتوح~~ → **مُحسم (خيار B —2026-11-28):** الرفض على مستوى القاعدة بـ`NO ACTION` (§5.2) — حذف ممنوع ما دامت هناك أرصدة/سجلات مرتبطة. لا يلزم قرار إضافي.
 6. **الاستلام بدون طلب شراء (سند مستقل):** مسموح — **مقترح: نعم (توافق مع `purchases` القائم)** — أم إلزام الربط بـPO؟
 
 ---
