@@ -124,8 +124,9 @@ def main():
         "0006_purchase_orders",
         "0007_loyalty_promotions",
         "0008_branches_sync_devices",
-        "0009_indexes_legacy"]
-    ok("SQL المعتمد + ترتيب السجل:0000 ←… ←0009")
+        "0009_indexes_legacy",
+        "0010_warehouse_backfill"]
+    ok("SQL المعتمد + ترتيب السجل:0000 ←… ←0010")
 
     # ===== T1) قاعدة جديدة =====
     new_db = WORK / "new.db"

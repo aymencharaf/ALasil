@@ -114,7 +114,8 @@ def main():
                         "0006_purchase_orders",
                         "0007_loyalty_promotions",
                         "0008_branches_sync_devices",
-                        "0009_indexes_legacy"], versions
+                        "0009_indexes_legacy",
+                        "0010_warehouse_backfill"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:7] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003, SHA_0004,
                         SHA_0005, SHA_0006], shas[:7]
@@ -139,7 +140,7 @@ def main():
     # ===== S1 =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions, rep
+    assert rep["applied"] == versions[:10], rep
     c = sqlite3.connect(str(new))
     for t, n in (("loyalty_points", 7), ("coupons", 13), ("customer_tiers", 4),
                  ("promotions", 16), ("sale_discount_lines", 5)):
@@ -162,7 +163,7 @@ def main():
               "categories", "settings"]
     before = fingerprint(legacy, TABLES)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions, rep2
+    assert rep2["applied"] == versions[:10], rep2
     after = fingerprint(legacy, TABLES)
     assert before == after, "الفواتير القديمة تغيّرت!"
     c = sqlite3.connect(str(legacy))
@@ -287,7 +288,7 @@ def main():
 
     # ===== S6أ =====
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
     t_fail = mig.Migration(version="T_fail_after_0007",
                            sql="CREATE TABLE t7x (x);"
                                " SELECT * FROM no_such_t7;")
@@ -306,7 +307,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t7x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions) and err == 1 and gone == 0
+    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
     ok("إعادة تشغيل skipped8 · فشل محقَّن بعد0007: رُجع + خطأ مسجَّل")
 
     # ===== S6ب =====

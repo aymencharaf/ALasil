@@ -61,6 +61,11 @@ class MigrationGateError(MigrationError):
     """بوابة بيانات غير متوافقة (مثل stock سالب) — إيقاف قبل أي إنشاء."""
 
 
+class MigrationDeferredError(MigrationGateError):
+    """ترحيل مؤجَّل بشروط (0010): لا يُسجَّل ولا يُعدّ خطأ — يُعاد لاحقاً
+    بعد اكتمال شرطه السابق (§7.1/§7.2 المزامنة تسبق النقل)."""
+
+
 @dataclass(frozen=True)
 class Migration:
     """ترحيل واحد: نص SQL (جمل مفصولة بـ;) أو دالة Python تتلقى الاتصال.
@@ -200,7 +205,8 @@ def applied_versions(db_path) -> dict[str, str]:
 
 
 def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) -> dict:
-    """تنفيذ الترحيلات المعلَّقة بالترتيب — التقرير: applied / skipped / backup.
+    """تنفيذ الترحيلات المعلَّقة بالترتيب — التقرير: applied / skipped /
+    backup / deferred (مؤجَّل بلا خطأ مثل0010).
 
     التدفّق (§6.1): جداول تحكم (autocommit) ← فحص checksums ← نسخة احتياطية
     ← لكل ترحيل: BEGIN IMMEDIATE ← تنفيذ ← INSERT السجل داخل Tx ← COMMIT
@@ -211,7 +217,8 @@ def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) ->
     if len(set(versions)) != len(versions):
         raise ValueError("إصدارات مكررة في قائمة الترحيلات")
 
-    report: dict = {"applied": [], "skipped": [], "backup": None}
+    report: dict = {"applied": [], "skipped": [], "backup": None,
+                    "deferred": []}
     conn = _connect(db_path)
     try:
         #1) جداول التحكم — autocommit خارج أي معاملة (شرط5.1/5.2)
@@ -255,6 +262,15 @@ def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) ->
                 )
                 conn.execute("COMMIT")
                 report["applied"].append(m.version)
+            except MigrationDeferredError:
+                # تأجيل متوقَّع (0010): تراجع بلا تسجيل ولا خطأ — يُعاد
+                # في تشغيل لاحق بعد تجهيز شرطه السابق
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                report["deferred"].append(m.version)
+                continue
             except Exception as exc:
                 try:
                     conn.execute("ROLLBACK")
@@ -1319,4 +1335,98 @@ if not any(m.version == "0009_indexes_legacy" for m in MIGRATIONS):
         fn=_fn_0009,
         description="22 فهرساً على15 جدولاً قديماً (IF NOT EXISTS)"
                     " — تحقق من الأعمدة والوجود قبل/بعد",
+    ))
+
+
+# ---------- 0010_warehouse_backfill (آخر مرحلة · مؤجَّل) ----------
+
+_BKF_0010_SQL = """-- داخل BEGIN IMMEDIATE (نفس الترتيب: أنشئ MAIN إن غاب → انسخ → تحقق → COMMIT)
+INSERT OR IGNORE INTO warehouses (code, name, is_default, active, address, created_at)
+VALUES ('MAIN', 'المخزن الرئيسي', 1, 1, '', :now);
+
+INSERT INTO warehouse_stock (warehouse_id, product_id, qty, updated_at)
+SELECT w.id, p.id, COALESCE(p.stock, 0), :now
+FROM products p
+CROSS JOIN (SELECT id FROM warehouses WHERE code='MAIN') w
+WHERE NOT EXISTS (
+  SELECT 1 FROM warehouse_stock s
+  WHERE s.warehouse_id = w.id AND s.product_id = p.id
+);"""
+
+
+def _sync_ready() -> tuple[bool, str]:
+    """شرط ترتيب §7.1/§7.2: المزامنة تسبق النقل — لا نقل بلا مرآة موصولة.
+
+    الجاهزية = وجود وحدة warehouses.py بدالة sync_main_stock قابلة
+    للاستدعاء + استدعاءات خطافات المرآة داخل database.py (§7.2).
+    """
+    try:
+        import warehouses  # type: ignore  # noqa: F401
+    except Exception as exc:
+        return False, ("وحدة warehouses.py غير موجودة"
+                       f" (sync_main_stock غير جاهزة: {type(exc).__name__})")
+    fn = getattr(warehouses, "sync_main_stock", None)
+    if not callable(fn):
+        return False, "sync_main_stock غير معرّفة أو غير قابلة للاستدعاء"
+    try:
+        src = inspect.getsource(__import__("database"))
+    except Exception as exc:
+        return False, f"تعذّرت قراءة database.py ({type(exc).__name__})"
+    if "sync_main_stock" not in src:
+        return False, "خطافات المرآة غير موصولة في database.py (§7.2)"
+    return True, ""
+
+
+def _backfill_0010(conn: sqlite3.Connection) -> None:
+    """النقل الفعلي (§6.2): نسخ COALESCE(stock,0) إلى MAIN ثم تحقق إلزامي
+    منتجًا بمنتج بهامش 1e-6 — أي فشل ⇒ استثناء ⇒ ROLLBACK كامل (لا جزئية).
+
+    · INSERT عادي مع WHERE NOT EXISTS على الأرصدة (ممنوع OR IGNORE هناك)
+    · INSERT OR IGNORE مسموح فقط لصف MAIN الدفاعي
+    · products.stock قراءة فقط — لا UPDATE/INSERT على products
+    """
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for st in _stmts(_BKF_0010_SQL):
+        if st.strip().upper().startswith("INSERT INTO WAREHOUSE_STOCK"):
+            if "OR IGNORE" in st.upper():
+                raise MigrationGateError(
+                    "0010: INSERT OR IGNORE على الأرصدة ممنوع (شرط §6.2)")
+        conn.execute(st, {"now": now})
+    main = conn.execute(
+        "SELECT id FROM warehouses WHERE code='MAIN'").fetchone()
+    if not main:
+        raise MigrationGateError("0010: المخزن MAIN مفقود بعد الإنشاء الدفاعي")
+    mismatch = conn.execute(
+        "SELECT COUNT(*) FROM products p WHERE NOT EXISTS ("
+        "  SELECT 1 FROM warehouse_stock s"
+        "  WHERE s.warehouse_id = ? AND s.product_id = p.id"
+        "    AND ABS(s.qty - COALESCE(p.stock, 0)) < 1e-6)",
+        (main[0],)).fetchone()[0]
+    if mismatch:
+        raise MigrationGateError(
+            f"فشل تحقق0010: {mismatch} منتج خارج هامش 1e-6 من products.stock"
+            " — رُجع النقل كاملاً (لا جزئية)")
+
+
+def _fn_0010(conn: sqlite3.Connection) -> None:
+    """0010 — نقل الأرصدة إلى MAIN: مؤجَّل حتى جاهزية المزامنة (§7.1/§7.2).
+
+    بدون جاهزية → MigrationDeferredError: المحرك لا يُسجِّل ولا يُعدّها
+    خطأ بل يُعيد المحاولة لاحقاً (report["deferred"]).
+    """
+    ready, why = _sync_ready()
+    if not ready:
+        raise MigrationDeferredError(
+            f"0010_warehouse_backfill مؤجَّل — {why} (شرط ترتيب: تفعيل"
+            " sync_main_stock §7.1 وخطافات المرآة §7.2 يسبق النقل)"
+        )
+    _backfill_0010(conn)
+
+
+if not any(m.version == "0010_warehouse_backfill" for m in MIGRATIONS):
+    register(Migration(
+        version="0010_warehouse_backfill",
+        fn=_fn_0010,
+        description="نقل COALESCE(stock,0) → MAIN + تحقق 1e-6 — مؤجَّل"
+                    " حتى جاهزية sync_main_stock (لا نقل بلا مرآة)",
     ))

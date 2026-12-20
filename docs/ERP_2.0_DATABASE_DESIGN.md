@@ -689,7 +689,9 @@ CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity, entity_id);
 
 الفهرس الكامل مطابق للفقرة §4. **التحقق قبل الإضافة:** 20 نمط استعلام مُثبت في كود النظام + فهرسان وقائيان (`idx_sales_customer`/`idx_sales_user`) — رُصدت عند التنفيذ. على قاعدة جديدة بلا جداول `init_db` يتخطّى0009 بلا خطأ (الفهارس تُنشأ عند تشغيله على قاعدة فيها الجداول).
 
-#### `0010_warehouse_backfill` — نقل الأرصدة إلى MAIN (آخر مرحلة · **مؤجَّل**)
+#### `0010_warehouse_backfill` — نقل الأرصدة إلى MAIN (آخر مرحلة · **منفَّذ ✓ · مؤجَّل تشغيلياً**)
+
+> **حالة التنفيذ:** الكود والبوابة والتحقق مُنفَّذة ومُختبرة — لكن النقل **لا يعمل اليوم**: `_sync_ready()` ترفض (`warehouses.py`/`sync_main_stock` وخطافات §7.2 غائبة) → `MigrationDeferredError` → المحرك يُؤجِّل بلا تسجيل ولا خطأ (`report["deferred"]`) ويُعيد المحاولة لاحقاً. آليات النقل (تغطية/هامش `1e-6`/NULL/عشرية/ROLLBACK بلا جزئية) مُختبرة باستدعاء مباشر في `_migration_0010_test.py`.
 
 ```sql
 -- داخل BEGIN IMMEDIATE (نفس الترتيب: أنشئ MAIN إن غاب → انسخ → تحقق → COMMIT)
@@ -920,7 +922,7 @@ cd /home/user/ALasil && timeout 180 env QT_QPA_PLATFORM=offscreen \
 
 | الحالة | الملف | المحتوى | حالة التنفيذ |
 |---|---|---|---|
-| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ**: `0000`–`0009` — 📋 **مخطط**: `0010` |
+| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ**: `0000`–`0010` — `0010` **مؤجَّل تشغيلياً** (`MigrationDeferredError` حتى جاهزية `sync_main_stock` §7.1) |
 | 🆕 | `audit.py` | `audit(conn, …)` + `correlation_id` + سياسة عدم الحذف | 📋 مخطط — لم يُنشأ بعد |
 | 🆕 | `warehouses.py` | MAIN + `sync_main_stock` + `reconcile_stock` + التحويلات | 📋 مخطط — لم يُنشأ بعد |
 | 🆕 | `inventory.py` | الجرد والتسوية | 📋 مخطط — لم يُنشأ بعد |

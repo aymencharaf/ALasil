@@ -112,7 +112,8 @@ def main():
                         "0004_inventory", "0005_transfers",
                         "0006_purchase_orders", "0007_loyalty_promotions",
                         "0008_branches_sync_devices",
-                        "0009_indexes_legacy"], versions
+                        "0009_indexes_legacy",
+                        "0010_warehouse_backfill"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:7] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003, SHA_0004,
                         SHA_0005, SHA_0006], shas[:7]
@@ -137,7 +138,7 @@ def main():
     # ===== S1 =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions, rep
+    assert rep["applied"] == versions[:10], rep
     c = sqlite3.connect(str(new))
     for t, n in (("branches", 6), ("sync_log", 11), ("devices", 7),
                  ("product_batches", 8)):
@@ -163,7 +164,7 @@ def main():
         "SELECT name FROM sqlite_master WHERE type='table'")}
     c.close()
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions, rep2
+    assert rep2["applied"] == versions[:10], rep2
     print(f"   integrity_check(legacy) = {integrity(legacy)}")
     fp_after = fingerprint(legacy, ("users", "categories", "products",
                                     "customers", "sales", "sale_items"))
@@ -195,7 +196,7 @@ def main():
                 "branches", "sync_log", "devices", "product_batches"}
     assert delta == expected, f"جداول جديدة غير متوقعة: {delta ^ expected}"
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
     c.close()
     ok("قاعدة قديمة بفواتير: بصمة Identical ·0 سطر في جداول ERP الجديدة"
        " ·0 خطأ ·0 ERP آخر · إعادة skipped9")
@@ -356,7 +357,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t8x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions) and err == 1 and gone == 0
+    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
     ok("فشل محقَّن بعد0008:0008 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 
     # ===== S6ب =====

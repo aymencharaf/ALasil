@@ -150,7 +150,8 @@ def main():
                         "0004_inventory", "0005_transfers",
                         "0006_purchase_orders", "0007_loyalty_promotions",
                         "0008_branches_sync_devices",
-                        "0009_indexes_legacy"], versions
+                        "0009_indexes_legacy",
+                        "0010_warehouse_backfill"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:8] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003, SHA_0004,
                         SHA_0005, SHA_0006, SHA_0007], shas[:8]
@@ -186,7 +187,7 @@ def main():
     # ===== S1 — قاعدة جديدة: تخطٍّ بلا خطأ =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions, rep
+    assert rep["applied"] == versions[:10], rep
     present_new = [n for n in IX_NAMES if has_index(new, n)]
     assert present_new == [], present_new  # لا جداول init_db → لا فهارس
     print(f"   integrity_check(new) = {integrity(new)}")
@@ -234,7 +235,7 @@ def main():
     c.close()
     assert names_after == tnames, "0009 أنشأ جدولاً — فهارس فقط!"
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
     ok("قاعدة قديمة:22 فهرساً بأعمدة صحيحة (PRAGMA index_info) ·"
        " بصمة Identical ·0 جدول جديد · إعادة skipped10")
 
@@ -292,7 +293,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t9x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions) and err2 == 1 and gone == 0
+    assert applied == sorted(versions)[:10] and err2 == 1 and gone == 0
     ok("فشل محقَّن بعد0009:0009 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 
     print("ALL OK")
