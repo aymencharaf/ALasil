@@ -901,3 +901,180 @@ if not any(m.version == "0006_purchase_orders" for m in MIGRATIONS):
         description="purchase_orders/items + receipts — استلام جزئي ·"
                     " CHECK لا تجاوز · UNIQUE منع التكرار (شرط4.7–4.9)",
     ))
+
+
+# ---------- 0007_loyalty_promotions ----------
+
+_LOY_0007_SQL = """-- 0007_loyalty_promotions
+CREATE TABLE IF NOT EXISTS loyalty_points (
+  id          INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  sale_id     INTEGER REFERENCES sales(id),
+  delta       REAL NOT NULL,                   -- +كسب / -استبدال
+  kind        TEXT NOT NULL CHECK (kind IN ('earn','redeem','adjust')),
+  created_at  TEXT NOT NULL,
+  note        TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_points_customer ON loyalty_points(customer_id, created_at);
+
+CREATE TABLE IF NOT EXISTS coupons (
+  id          INTEGER PRIMARY KEY,
+  code        TEXT UNIQUE NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('percent','fixed')),
+  value       REAL NOT NULL CHECK (value > 0),
+  min_total   REAL NOT NULL DEFAULT 0,
+  starts_at   TEXT,
+  ends_at     TEXT,
+  max_uses    INTEGER NOT NULL DEFAULT 0,      -- 0 = بلا حد
+  used_count  INTEGER NOT NULL DEFAULT 0,
+  customer_id INTEGER REFERENCES customers(id), -- NULL = عام
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT NOT NULL,
+  created_by  INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_coupons_active ON coupons(active, ends_at);
+
+CREATE TABLE IF NOT EXISTS customer_tiers (
+  id               INTEGER PRIMARY KEY,
+  name             TEXT UNIQUE NOT NULL,
+  min_spent        REAL NOT NULL,
+  discount_percent REAL NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100)
+);
+
+CREATE TABLE IF NOT EXISTS promotions (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('percent','fixed','bxgx','qty_break','category_percent')),
+  value        REAL NOT NULL DEFAULT 0,
+  buy_qty      REAL,
+  get_qty      REAL,
+  min_qty      REAL,
+  tier_json    TEXT,                           -- [{"min":5,"unit_price":90}, …]
+  category_id  INTEGER REFERENCES categories(id),
+  scope        TEXT NOT NULL DEFAULT 'retail' CHECK (scope IN ('retail','wholesale','both')),
+  customer_id  INTEGER REFERENCES customers(id),
+  starts_at    TEXT,
+  ends_at      TEXT,
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT NOT NULL,
+  created_by   INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS sale_discount_lines (     -- D11: CASCADE عند حذف الفاتورة
+  id            INTEGER PRIMARY KEY,
+  sale_id       INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+  promotion_id  INTEGER,
+  label         TEXT NOT NULL,
+  amount        REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_disc_sale ON sale_discount_lines(sale_id);"""
+
+_LOY_POINTS_COLS = {
+    "id":          ("INTEGER", 0, None, 1),
+    "customer_id": ("INTEGER", 1, None, 0),
+    "sale_id":     ("INTEGER", 0, None, 0),
+    "delta":       ("REAL", 1, None, 0),
+    "kind":        ("TEXT", 1, None, 0),
+    "created_at":  ("TEXT", 1, None, 0),
+    "note":        ("TEXT", 0, "''", 0),
+}
+_COUPONS_COLS = {
+    "id":          ("INTEGER", 0, None, 1),
+    "code":        ("TEXT", 1, None, 0),
+    "kind":        ("TEXT", 1, None, 0),
+    "value":       ("REAL", 1, None, 0),
+    "min_total":   ("REAL", 1, "0", 0),
+    "starts_at":   ("TEXT", 0, None, 0),
+    "ends_at":     ("TEXT", 0, None, 0),
+    "max_uses":    ("INTEGER", 1, "0", 0),
+    "used_count":  ("INTEGER", 1, "0", 0),
+    "customer_id": ("INTEGER", 0, None, 0),
+    "active":      ("INTEGER", 1, "1", 0),
+    "created_at":  ("TEXT", 1, None, 0),
+    "created_by":  ("INTEGER", 0, None, 0),
+}
+_TIERS_COLS = {
+    "id":               ("INTEGER", 0, None, 1),
+    "name":             ("TEXT", 1, None, 0),
+    "min_spent":        ("REAL", 1, None, 0),
+    "discount_percent": ("REAL", 1, "0", 0),
+}
+_PROMOS_COLS = {
+    "id":          ("INTEGER", 0, None, 1),
+    "name":        ("TEXT", 1, None, 0),
+    "kind":        ("TEXT", 1, None, 0),
+    "value":       ("REAL", 1, "0", 0),
+    "buy_qty":     ("REAL", 0, None, 0),
+    "get_qty":     ("REAL", 0, None, 0),
+    "min_qty":     ("REAL", 0, None, 0),
+    "tier_json":   ("TEXT", 0, None, 0),
+    "category_id": ("INTEGER", 0, None, 0),
+    "scope":       ("TEXT", 1, "'retail'", 0),
+    "customer_id": ("INTEGER", 0, None, 0),
+    "starts_at":   ("TEXT", 0, None, 0),
+    "ends_at":     ("TEXT", 0, None, 0),
+    "active":      ("INTEGER", 1, "1", 0),
+    "created_at":  ("TEXT", 1, None, 0),
+    "created_by":  ("INTEGER", 0, None, 0),
+}
+_DISC_COLS = {
+    "id":           ("INTEGER", 0, None, 1),
+    "sale_id":      ("INTEGER", 1, None, 0),
+    "promotion_id": ("INTEGER", 0, None, 0),
+    "label":        ("TEXT", 1, None, 0),
+    "amount":       ("REAL", 1, None, 0),
+}
+
+
+def _fn_0007(conn: sqlite3.Connection) -> None:
+    """0007 — الولاء والكوبونات والعروض: بلا أي لمس للفواتير القائمة."""
+    problems = (
+        _table_problems(
+            conn, "loyalty_points", _LOY_POINTS_COLS,
+            fks=(("customers", "customer_id", "id", "NO ACTION"),
+                 ("sales", "sale_id", "id", "NO ACTION")),
+            checks=("kind IN ('earn','redeem','adjust')",))
+        + _table_problems(
+            conn, "coupons", _COUPONS_COLS,
+            uniques=(("code",),),
+            fks=(("customers", "customer_id", "id", "NO ACTION"),),
+            checks=("kind IN ('percent','fixed')", "value > 0"))
+        + _table_problems(
+            conn, "customer_tiers", _TIERS_COLS,
+            uniques=(("name",),),
+            checks=("discount_percent BETWEEN 0 AND 100",))
+        + _table_problems(
+            conn, "promotions", _PROMOS_COLS,
+            fks=(("categories", "category_id", "id", "NO ACTION"),
+                 ("customers", "customer_id", "id", "NO ACTION")),
+            checks=("kind IN ('percent','fixed','bxgx','qty_break',"
+                    "'category_percent')",
+                    "scope IN ('retail','wholesale','both')"))
+        + _table_problems(
+            conn, "sale_discount_lines", _DISC_COLS,
+            fks=(("sales", "sale_id", "id", "CASCADE"),)))
+    if problems:
+        raise MigrationGateError(
+            "بنية جداول الولاء/العروض غير مطابقة للتصميم المعتمد — أُوقف0007"
+            " (لا يُسجَّل ولا تُعدَّل الجداول القائمة): " + " · ".join(problems))
+    for st in _stmts(_LOY_0007_SQL):
+        conn.execute(st)
+    checks_idx = {
+        "loyalty_points": "idx_points_customer",
+        "coupons": "idx_coupons_active",
+        "sale_discount_lines": "idx_disc_sale",
+    }
+    for tbl, want in checks_idx.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA index_list({tbl})")}
+        if want not in have:
+            raise MigrationGateError(f"{tbl}: الفهرس {want} غير موجود"
+                                     " بعد الإنشاء")
+
+
+if not any(m.version == "0007_loyalty_promotions" for m in MIGRATIONS):
+    register(Migration(
+        version="0007_loyalty_promotions",
+        fn=_fn_0007,
+        description="loyalty_points + coupons + tiers + promotions +"
+                    " sale_discount_lines (CASCADE D11) — بلا لمس الفواتير",
+    ))

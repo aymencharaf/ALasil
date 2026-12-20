@@ -1,7 +1,7 @@
 """المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — بلا نقل بيانات).
 
 C1) checksums:0000/0001 بقيم مُثبّتة (لم تتغيّر قط) +0002 من مصدر _fn_0002
-R1) registry بالضبط [0000..0006] + checksums0000–0003 ثابتة
+R1) registry بالضبط [0000..0007] + checksums0000–0003 ثابتة
 R3) لا ربط المحرك بـinit_db: database.py/main.py لا يذكران run_migrations/migrations
 S1) قاعدة جديدة: applied كاملاً (حسب السجل) · الجدول + الفهرسان ·0 صف · لا products (لا نقل أصلاً) · MAIN
 S2) قاعدة قديمة معزولة: منتجات (10 ·12.5 ·0 ·NULL) → بعد الترحيل الكامل:
@@ -46,8 +46,7 @@ SHA_0003 = "5fda0fab22689961418f062c0ddee85a3939e31cc1198268d0f1858e375b460a"
 # warehouse_stock معتمدة في0002 — الباقون ممنوعون في هذه الخطوة
 # جداول لم يُعتمد بعد (0004–0008) — تُحذف من القائمة عند اعتماد كل ترحيل
 ERP_NOT_ALLOWED = (
-    "loyalty_points,coupons,customer_tiers,promotions,"
-    "sale_discount_lines,branches,sync_log,devices,product_batches"
+    "branches,sync_log,devices,product_batches"
 ).split(",")
 
 
@@ -111,7 +110,8 @@ def main():
     assert versions == ["0000_preflight_data", "0001_warehouses",
                         "0002_warehouse_stock",
                         "0003_audit_log", "0004_inventory",
-                        "0005_transfers", "0006_purchase_orders"], versions
+                        "0005_transfers", "0006_purchase_orders",
+ "0007_loyalty_promotions"], versions
     c0, c1, c2 = (m.checksum() for m in mig.MIGRATIONS[:3])
     assert c0 == SHA_0000, f"checksum0000 تغيّر! {c0}"
     assert c1 == SHA_0001, f"checksum0001 تغيّر! {c1}"
