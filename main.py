@@ -70,9 +70,13 @@ class ProductCard(QFrame):
         iw.addWidget(img_lab)
         lay.addWidget(img_wrap)
 
-        stock = product.get("stock") or 0
-        if stock <= 5:
-            btxt = f"{int(stock)} فقط" if lang == "ar" else f"{int(stock)}"
+        # C2+C3: مقارنة أرصدة رقمية (لا نصية) بهامش دقة 1e-6 + عرض الكسر كما هو.
+        try:
+            stock = float(product.get("stock") or 0)
+        except (TypeError, ValueError):
+            stock = 0.0
+        if stock <= 5 + 1e-6:
+            btxt = f"{stock:g} فقط" if lang == "ar" else f"{stock:g}"
             bcol = "#f59e0b"
         else:
             btxt = "متوفر" if lang == "ar" else "Dispo"
@@ -2022,8 +2026,11 @@ class MainWindow(QMainWindow):
         price.setValue(float(p["price"]) if p else 0)
         cost = QDoubleSpinBox(); cost.setRange(0, 1e7); cost.setDecimals(2)
         cost.setValue(float(p.get("cost") or 0) if p else 0)
-        stock = QSpinBox(); stock.setRange(0, 10_000_000)
-        stock.setValue(int(float(p.get("stock") or 0)) if p else 0)
+        # C1: أرصدة عشرية — QDoubleSpinBox(3) بدل QSpinBox + بلا int():
+        # القيمة الأصلية (0.500 مثلاً) تظهر وتُحفظ كما هي دون تقريب.
+        stock = QDoubleSpinBox(); stock.setRange(0, 10_000_000); stock.setDecimals(3)
+        stock.setObjectName("stockSpin")
+        stock.setValue(float(p.get("stock") or 0) if p else 0)
         unit = QComboBox(); unit.setEditable(True)
         try:
             units = db.list_units()
