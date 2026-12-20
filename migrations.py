@@ -449,3 +449,134 @@ if not any(m.version == "0002_warehouse_stock" for m in MIGRATIONS):
         description="جدول warehouse_stock + الفهرسان — بنية فقط + تحقق بنيوي"
                     " (بلا نقل بيانات)",
     ))
+
+
+# ===== المرحلة3 — توسعة0003–0010 (تُضاف تباعاً — لا يُغيَّر ما سبقها) =====
+
+def _table_problems(conn: sqlite3.Connection, table: str, cols: dict,
+                    uniques: Sequence[Sequence[str]] = (),
+                    fks: Sequence[Sequence[str]] = (),
+                    checks: Sequence[str] = ()) -> list[str]:
+    """فحص جدول موجود مسبقاً مقابل البنية المتوقعة — قراءة فقط.
+
+    cols = {الاسم: (TYPE, notnull, default, pk)} كما يعيده PRAGMA table_info.
+    جدول غائب = [] (سيُنشأ). لا DROP ولا إعادة إنشاء ولا أي كتابة.
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+        (table,)).fetchone()
+    if row is None:
+        return []
+    problems: list[str] = []
+    actual = {}
+    for r in conn.execute(f"PRAGMA table_info({table})"):
+        actual[r[1]] = (str(r[2]).upper(), r[3], r[4], r[5])
+    missing = sorted(set(cols) - set(actual))
+    extra = sorted(set(actual) - set(cols))
+    if missing:
+        problems.append(f"{table}: أعمدة ناقصة {missing}")
+    if extra:
+        problems.append(f"{table}: أعمدة زائدة {extra}")
+    for name, exp in cols.items():
+        got = actual.get(name)
+        if got is not None and got != exp:
+            problems.append(f"{table}.{name}: {got} != {exp}")
+    have_u = set()
+    for r in conn.execute(f"PRAGMA index_list({table})"):
+        if r[2] == 1 and r[4] == 0:
+            have_u.add(frozenset(
+                i[2] for i in conn.execute(f"PRAGMA index_info({r[1]})")))
+    for u in uniques:
+        if frozenset(u) not in have_u:
+            problems.append(f"{table}: UNIQUE {sorted(u)} مفقود")
+    have_fk = set()
+    for r in conn.execute(f"PRAGMA foreign_key_list({table})"):
+        have_fk.add((r[2], r[3], r[4], r[6]))
+    if have_fk != {tuple(x) for x in fks}:
+        problems.append(f"{table}: FK غير مطابق {sorted(have_fk)}")
+    stored = " ".join((row[0] or "").split())
+    for c in checks:
+        if " ".join(c.split()) not in stored:
+            problems.append(f"{table}: CHECK ({c}) مفقود")
+    return problems
+
+
+def _stmts(sql: str) -> list[str]:
+    """تفكيك نص SQL إلى جمل — نفس منطق Migration.statements() (بلا تسجيل)."""
+    return Migration(version="_ddl_split", sql=sql).statements()
+
+
+# ---------- 0003_audit_log ----------
+
+_AUDIT_0003_SQL = """-- 0003_audit_log
+CREATE TABLE IF NOT EXISTS audit_log (
+  id             INTEGER PRIMARY KEY,
+  created_at     TEXT NOT NULL,
+  user_id        INTEGER,                    -- بلا FK عمداً: يبقى بعد حذف المستخدم (شرط4.12)
+  username       TEXT NOT NULL DEFAULT '',   -- اسم المستخدم وقت تنفيذ العملية (شرط4.11)
+  action         TEXT NOT NULL,              -- login|logout|product.create|product.update|
+                                             -- price.update|invoice.return|invoice.delete|
+                                             -- sale|purchase|po.receive|debt.pay|
+                                             -- stock.transfer|inventory.approve|stock.adjust|
+                                             -- settings|backup|restore|user.delete|migration.error
+  entity         TEXT DEFAULT '',
+  entity_id      TEXT DEFAULT '',
+  before_json    TEXT,                       -- JSON الحالة قبل (إن وُجدت)
+  after_json    TEXT,                       -- JSON الحالة بعد
+  correlation_id TEXT NOT NULL DEFAULT '',   -- مُولَّد لكل عملية؛ يجمع صفوفها (شرط4.10)
+  device         TEXT DEFAULT '',
+  ip             TEXT DEFAULT '',
+  result         TEXT NOT NULL DEFAULT 'ok'  -- ok | denied | error
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_user    ON audit_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_action  ON audit_log(action, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_corr    ON audit_log(correlation_id);
+CREATE INDEX IF NOT EXISTS idx_audit_entity  ON audit_log(entity, entity_id);"""
+
+_AUDIT_0003_COLS = {
+    "id":             ("INTEGER", 0, None, 1),
+    "created_at":     ("TEXT", 1, None, 0),
+    "user_id":        ("INTEGER", 0, None, 0),
+    "username":       ("TEXT", 1, "''", 0),
+    "action":         ("TEXT", 1, None, 0),
+    "entity":         ("TEXT", 0, "''", 0),
+    "entity_id":      ("TEXT", 0, "''", 0),
+    "before_json":    ("TEXT", 0, None, 0),
+    "after_json":     ("TEXT", 0, None, 0),
+    "correlation_id": ("TEXT", 1, "''", 0),
+    "device":         ("TEXT", 0, "''", 0),
+    "ip":             ("TEXT", 0, "''", 0),
+    "result":         ("TEXT", 1, "'ok'", 0),
+}
+
+
+def _fn_0003(conn: sqlite3.Connection) -> None:
+    """0003 — audit_log +5 فهارس: بلا FK (شرط4.12) + لقطة username + correlation_id.
+
+    · جدول غائب → إنشاء بالـDDL المعتمد كما هو.
+    · موجود مطابق → لا أثر (IF NOT EXISTS) + تحقق بعد الإنشاء من الفهارس.
+    · موجود غير مطابق → MigrationGateError → ROLLBACK بلا تسجيل (نمط0002).
+    """
+    problems = _table_problems(conn, "audit_log", _AUDIT_0003_COLS)
+    if problems:
+        raise MigrationGateError(
+            "بنية audit_log غير مطابقة للتصميم المعتمد — أُوقف0003"
+            " (لا يُسجَّل ولا يُعدَّل الجدول القائم): " + " · ".join(problems))
+    for st in _stmts(_AUDIT_0003_SQL):
+        conn.execute(st)
+    have = {r[1] for r in conn.execute("PRAGMA index_list(audit_log)")}
+    want = {"idx_audit_created", "idx_audit_user", "idx_audit_action",
+            "idx_audit_corr", "idx_audit_entity"}
+    if not want <= have:
+        raise MigrationGateError(
+            f"audit_log: فهارس مفقودة بعد الإنشاء {sorted(want - have)}")
+
+
+if not any(m.version == "0003_audit_log" for m in MIGRATIONS):
+    register(Migration(
+        version="0003_audit_log",
+        fn=_fn_0003,
+        description="audit_log (لقطة username + correlation_id بلا FK/بلا حذف)"
+                    " +5 فهارس",
+    ))

@@ -656,7 +656,7 @@ CREATE INDEX IF NOT EXISTS idx_whstock_product ON warehouse_stock(product_id);
 - **موجود وبنيته غير مطابقة** → يُرفع `MigrationGateError` برسالة تسرد الاختلافات، فيُنفّذ المحرك **`ROLLBACK` ولا يُسجَّل الترحيل في `schema_migrations`** — والجدول القائم وصفوفه تبقى كما هي (بلا `DROP` ولا إعادة إنشاء) — **وتُسجَّل تفاصيل الخطأ في `migration_errors`** باتصال مستقل بعد الرجوع (§3.0 · شرط5.9).
 - **نقل الأرصدة (backfill) مؤجَّل إلى `0010_warehouse_backfill`** — آخر مرحلة، **بعد تفعيل مزامنة المخزون `sync_main_stock` (§7.1)** (قرار الخيار ج2).
 
-#### `0003_audit_log`
+#### `0003_audit_log` (معتمد ومُنفَّذ)
 
 ```sql
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -920,7 +920,7 @@ cd /home/user/ALasil && timeout 180 env QT_QPA_PLATFORM=offscreen \
 
 | الحالة | الملف | المحتوى | حالة التنفيذ |
 |---|---|---|---|
-| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ ومدموج**: `0000_preflight_data` · `0001_warehouses` · `0002_warehouse_stock` — 📋 **مخطط ولم يُنفذ بعد**: `0003`–`0010` |
+| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ**: `0000` · `0001` · `0002` · `0003` — 📋 **مخطط**: `0004`–`0010` |
 | 🆕 | `audit.py` | `audit(conn, …)` + `correlation_id` + سياسة عدم الحذف | 📋 مخطط — لم يُنشأ بعد |
 | 🆕 | `warehouses.py` | MAIN + `sync_main_stock` + `reconcile_stock` + التحويلات | 📋 مخطط — لم يُنشأ بعد |
 | 🆕 | `inventory.py` | الجرد والتسوية | 📋 مخطط — لم يُنشأ بعد |
