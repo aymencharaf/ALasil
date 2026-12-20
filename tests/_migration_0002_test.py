@@ -1,7 +1,7 @@
 """المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — بلا نقل بيانات).
 
 C1) checksums:0000/0001 بقيم مُثبّتة (لم تتغيّر قط) +0002 من مصدر _fn_0002
-R1) registry بالضبط [0000..0008] + checksums0000–0003 ثابتة
+R1) registry بالضبط [0000..0009] + checksums0000–0003 ثابتة
 R3) لا ربط المحرك بـinit_db: database.py/main.py لا يذكران run_migrations/migrations
 S1) قاعدة جديدة: applied كاملاً (حسب السجل) · الجدول + الفهرسان ·0 صف · لا products (لا نقل أصلاً) · MAIN
 S2) قاعدة قديمة معزولة: منتجات (10 ·12.5 ·0 ·NULL) → بعد الترحيل الكامل:
@@ -111,7 +111,8 @@ def main():
                         "0003_audit_log", "0004_inventory",
                         "0005_transfers", "0006_purchase_orders",
  "0007_loyalty_promotions",
- "0008_branches_sync_devices"], versions
+ "0008_branches_sync_devices",
+ "0009_indexes_legacy"], versions
     c0, c1, c2 = (m.checksum() for m in mig.MIGRATIONS[:3])
     assert c0 == SHA_0000, f"checksum0000 تغيّر! {c0}"
     assert c1 == SHA_0001, f"checksum0001 تغيّر! {c1}"

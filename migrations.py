@@ -1212,3 +1212,111 @@ if not any(m.version == "0008_branches_sync_devices" for m in MIGRATIONS):
         description="branches + sync_log (بلا FK) + devices (token_hash)"
                     " + product_batches — بنية فقط بلا مزامنة فعلية",
     ))
+
+
+# ---------- 0009_indexes_legacy ----------
+
+_IX_0009_SQL = """-- 0009_indexes_legacy  (كلها IF NOT EXISTS — آمنة على أي نسخة)
+-- منتجات / فئات
+CREATE INDEX IF NOT EXISTS idx_products_barcode  ON products(barcode);
+CREATE INDEX IF NOT EXISTS idx_products_sku      ON products(sku);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
+-- مبيعات
+CREATE INDEX IF NOT EXISTS idx_sales_created    ON sales(created_at);
+CREATE INDEX IF NOT EXISTS idx_sales_customer   ON sales(customer_id);
+CREATE INDEX IF NOT EXISTS idx_sales_user       ON sales(user_id);
+CREATE INDEX IF NOT EXISTS idx_sale_items_sale    ON sale_items(sale_id);
+CREATE INDEX IF NOT EXISTS idx_sale_items_product ON sale_items(product_id);
+-- حركات مخزون/مشتريات
+CREATE INDEX IF NOT EXISTS idx_stock_moves_product    ON stock_moves(product_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_stock_moves_created    ON stock_moves(created_at);
+CREATE INDEX IF NOT EXISTS idx_purchases_supplier     ON purchases(supplier_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase ON purchase_items(purchase_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_product  ON purchase_items(product_id);
+-- عملاء/ديون
+CREATE INDEX IF NOT EXISTS idx_customer_ledger_customer ON customer_ledger(customer_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_customers_phone          ON customers(phone);
+CREATE INDEX IF NOT EXISTS idx_debt_reminders_customer  ON debt_reminders(customer_id);
+CREATE INDEX IF NOT EXISTS idx_debt_reminder_log_rem    ON debt_reminder_log(reminder_id);
+-- مصاريف/صندوق/جلسات
+CREATE INDEX IF NOT EXISTS idx_expenses_created     ON expenses(created_at);
+CREATE INDEX IF NOT EXISTS idx_cash_moves_session   ON cash_moves(session_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_cash_sessions_status ON cash_sessions(status);
+-- عامة
+CREATE INDEX IF NOT EXISTS idx_holds_created            ON holds(created_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_created   ON login_attempts(created_at);"""
+
+# (name, table, columns) —22 فهرساً على15 جدولاً من schema init_db
+_IX_0009_TARGETS = (
+    ("idx_products_barcode", "products", ("barcode",)),
+    ("idx_products_sku", "products", ("sku",)),
+    ("idx_products_category", "products", ("category_id",)),
+    ("idx_sales_created", "sales", ("created_at",)),
+    ("idx_sales_customer", "sales", ("customer_id",)),
+    ("idx_sales_user", "sales", ("user_id",)),
+    ("idx_sale_items_sale", "sale_items", ("sale_id",)),
+    ("idx_sale_items_product", "sale_items", ("product_id",)),
+    ("idx_stock_moves_product", "stock_moves", ("product_id", "created_at")),
+    ("idx_stock_moves_created", "stock_moves", ("created_at",)),
+    ("idx_purchases_supplier", "purchases", ("supplier_id", "created_at")),
+    ("idx_purchase_items_purchase", "purchase_items", ("purchase_id",)),
+    ("idx_purchase_items_product", "purchase_items", ("product_id",)),
+    ("idx_customer_ledger_customer", "customer_ledger",
+     ("customer_id", "created_at")),
+    ("idx_customers_phone", "customers", ("phone",)),
+    ("idx_debt_reminders_customer", "debt_reminders", ("customer_id",)),
+    ("idx_debt_reminder_log_rem", "debt_reminder_log", ("reminder_id",)),
+    ("idx_expenses_created", "expenses", ("created_at",)),
+    ("idx_cash_moves_session", "cash_moves", ("session_id", "created_at")),
+    ("idx_cash_sessions_status", "cash_sessions", ("status",)),
+    ("idx_holds_created", "holds", ("created_at",)),
+    ("idx_login_attempts_created", "login_attempts", ("created_at",)),
+)
+
+
+def _fn_0009(conn: sqlite3.Connection) -> None:
+    """0009 — فهارس الجداول القديمة: تحقق من الأعمدة أولاً ثم الإنشاء
+    والتحقق من الوجود. جدول غائب (قاعدة جديدة) → تخطٍّ بلا خطأ —
+    الفهارس تُنشأ عند تشغيل0009 على قاعدة فيها جداول init_db."""
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    problems = []
+    ready = []
+    for name, tbl, cols in _IX_0009_TARGETS:
+        if tbl not in tables:
+            continue  # قاعدة جديدة — لا جداول للفهرسة
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({tbl})")}
+        missing = [c for c in cols if c not in have]
+        if missing:
+            problems.append(f"{tbl}: أعمدة ناقصة {','.join(missing)}")
+        else:
+            ready.append((name, tbl, cols))
+    if problems:
+        raise MigrationGateError(
+            "بنية جداول قديمة ناقصة للفهرسة — أُوقف0009 (لا يُسجَّل ولا"
+            " يُعدَّل أي جدول): " + " · ".join(problems))
+    for st in _stmts(_IX_0009_SQL):
+        # تنفيذ فهارس الجداول الموجودة فقط (قاعدة جديدة → تخطٍّ)
+        if not any(f" ON {tbl}(" in st for _, tbl, _ in ready):
+            continue
+        conn.execute(st)
+    for name, tbl, cols in ready:
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name=?",
+            (name,)).fetchone()
+        if row is None:
+            raise MigrationGateError(f"{tbl}: الفهرس {name} غير موجود"
+                                     " بعد الإنشاء")
+        got = tuple(r[2] for r in conn.execute(f"PRAGMA index_info({name})"))
+        if got != tuple(cols):
+            raise MigrationGateError(
+                f"{name}: أعمدة الفهرس {got} ≠ المتوقعة {tuple(cols)}")
+
+
+if not any(m.version == "0009_indexes_legacy" for m in MIGRATIONS):
+    register(Migration(
+        version="0009_indexes_legacy",
+        fn=_fn_0009,
+        description="22 فهرساً على15 جدولاً قديماً (IF NOT EXISTS)"
+                    " — تحقق من الأعمدة والوجود قبل/بعد",
+    ))

@@ -113,7 +113,8 @@ def main():
                         "0004_inventory", "0005_transfers",
                         "0006_purchase_orders",
                         "0007_loyalty_promotions",
-                        "0008_branches_sync_devices"], versions
+                        "0008_branches_sync_devices",
+                        "0009_indexes_legacy"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:7] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003, SHA_0004,
                         SHA_0005, SHA_0006], shas[:7]

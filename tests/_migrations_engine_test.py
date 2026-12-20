@@ -205,7 +205,8 @@ def main():
                         "0003_audit_log", "0004_inventory",
                         "0005_transfers", "0006_purchase_orders",
  "0007_loyalty_promotions",
- "0008_branches_sync_devices"], versions
+ "0008_branches_sync_devices",
+ "0009_indexes_legacy"], versions
     ok(f"register(): منع تكرار الإصدار + السجل = المعتمد فقط {versions}")
 
     print("ALL OK")
