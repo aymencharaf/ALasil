@@ -331,3 +331,121 @@ if not any(m.version == "0001_warehouses" for m in MIGRATIONS):
         sql=_WHS_0001_SQL,
         description="جدول warehouses + المخزن MAIN (INSERT OR IGNORE — بلا تكرار)",
     ))
+
+# ===== المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — معتمد) =====
+# نطاق معتمد (2026-11-28): الجدول + الفهرسان فقط — بلا نقل أرصدة (backfill
+# مؤجل إلى0010 بعد تفعيل sync_main_stock — docs §6.2/§6.3).
+# DDL مطابق حرفياً لـ§6.1/§6.2 المعتمد — **النص أدناه لم يتغيّر حرفياً**.
+
+_WHS_0002_SQL = """
+CREATE TABLE IF NOT EXISTS warehouse_stock (
+  id INTEGER PRIMARY KEY,
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  qty REAL NOT NULL DEFAULT 0 CHECK (qty >= 0),
+  updated_at TEXT NOT NULL,
+  UNIQUE (warehouse_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_whstock_wh ON warehouse_stock(warehouse_id);
+CREATE INDEX IF NOT EXISTS idx_whstock_product ON warehouse_stock(product_id);
+"""
+
+# جمل الـDDL عبر مقسّم المحرك نفسه (Migration مساعد — غير مسجَّل، لا أثر على السجل)
+_WHS_0002_STMTS = Migration(version="_split_0002", sql=_WHS_0002_SQL).statements()
+
+
+def _validate_warehouse_stock(conn: sqlite3.Connection,
+                              create_sql: str) -> list[str]:
+    """فحص بنائي لجدول موجود مسبقاً مقابل البنية المعتمدة — قراءة فقط.
+
+    يعيد قائمة المشكلات (فارغة = مطابق). لا DROP ولا إعادة إنشاء ولا أي كتابة.
+    قيم المقارنة مأخوذة تجريبياً من جدول أنشأه _WHS_0002_SQL نفسه.
+    """
+    problems: list[str] = []
+
+    #1) الأعمدة: الاسم + النوع + NOT NULL + الافتراضي + المفتاح الأساسي
+    expected_cols = {
+        "id":           ("INTEGER", 0, None, 1),
+        "warehouse_id": ("INTEGER", 1, None, 0),
+        "product_id":   ("INTEGER", 1, None, 0),
+        "qty":          ("REAL", 1, "0", 0),
+        "updated_at":   ("TEXT", 1, None, 0),
+    }
+    actual_cols = {}
+    for r in conn.execute("PRAGMA table_info(warehouse_stock)"):
+        actual_cols[r[1]] = (str(r[2]).upper(), r[3], r[4], r[5])
+    missing = sorted(set(expected_cols) - set(actual_cols))
+    extra = sorted(set(actual_cols) - set(expected_cols))
+    if missing:
+        problems.append(f"أعمدة ناقصة: {missing}")
+    if extra:
+        problems.append(f"أعمدة زائدة: {extra}")
+    for name, exp in expected_cols.items():
+        got = actual_cols.get(name)
+        if got is not None and got != exp:
+            problems.append(f"عمود {name}: {got} != المتوقع {exp}")
+
+    #2) UNIQUE (warehouse_id, product_id) — أي فهرس فريد يغطي الزوج بالضبط
+    uniq_ok = False
+    for r in conn.execute("PRAGMA index_list(warehouse_stock)"):
+        # (seq, name, unique, origin, partial)
+        if r[2] == 1 and r[4] == 0:
+            cols = [i[2] for i in conn.execute(f"PRAGMA index_info({r[1]})")]
+            if set(cols) == {"warehouse_id", "product_id"}:
+                uniq_ok = True
+                break
+    if not uniq_ok:
+        problems.append("UNIQUE (warehouse_id, product_id) مفقود")
+
+    #3) Foreign Keys: كلاهما NO ACTION إلى warehouses وproducts (§5.2)
+    expected_fk = {
+        ("warehouses", "warehouse_id", "id", "NO ACTION"),
+        ("products", "product_id", "id", "NO ACTION"),
+    }
+    actual_fk = set()
+    for r in conn.execute("PRAGMA foreign_key_list(warehouse_stock)"):
+        # (id, seq, table, from, to, on_update, on_delete, match)
+        actual_fk.add((r[2], r[3], r[4], r[6]))
+    if actual_fk != expected_fk:
+        problems.append(f"FK غير مطابقة: {sorted(actual_fk)}")
+
+    #4) CHECK (qty >= 0) — على مستوى النص المخزَّن (بمسافات أو بلاها)
+    norm_spaced = " ".join(create_sql.split())
+    norm_tight = create_sql.replace(" ", "").replace("\n", "").replace("\t", "")
+    if not ("CHECK (qty >= 0)" in norm_spaced or "CHECK(qty>=0)" in norm_tight):
+        problems.append("CHECK (qty >= 0) مفقود")
+
+    return problems
+
+
+def _fn_0002(conn: sqlite3.Connection) -> None:
+    """0002 — بنية warehouse_stock + الفهرسان مع تحقق بنيوي (قراءة فقط).
+
+    · جدول غائب → تنفيذ _WHS_0002_SQL المعتمد (3 جمل) كما هو.
+    · جدول موجود **مطابق** → تنفيذه نفسه (IF NOT EXISTS = بلا أثر على الجدول
+      + الفهرس الناقص يُنشأ) — سلوك «مطابق مع فهرس ناقص».
+    · جدول موجود **غير مطابق** → MigrationGateError برسالة واضحة → المحرك
+      ROLLBACK + تسجيل الخطأ → **لا يُسجَّل كمطبَّق** — والجدول القائم وصفوفه
+      تبقى كما هي (بلا DROP وبلا إعادة إنشاء — ولا أي لمس لـproducts).
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table'"
+        " AND name='warehouse_stock'").fetchone()
+    if row is not None:
+        problems = _validate_warehouse_stock(conn, row[0] or "")
+        if problems:
+            raise MigrationGateError(
+                "بنية warehouse_stock غير مطابقة للتصميم المعتمد — أُوقف"
+                "0002 (لا يُسجَّل ولا يُعدَّل الجدول القائم): "
+                + " · ".join(problems))
+    for st in _WHS_0002_STMTS:
+        conn.execute(st)
+
+
+if not any(m.version == "0002_warehouse_stock" for m in MIGRATIONS):
+    register(Migration(
+        version="0002_warehouse_stock",
+        fn=_fn_0002,
+        description="جدول warehouse_stock + الفهرسان — بنية فقط + تحقق بنيوي"
+                    " (بلا نقل بيانات)",
+    ))

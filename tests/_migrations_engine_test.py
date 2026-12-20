@@ -200,7 +200,8 @@ def main():
         pass
     mig.MIGRATIONS.remove(mreg)
     versions = [m.version for m in mig.MIGRATIONS]
-    assert versions == ["0000_preflight_data", "0001_warehouses"], versions
+    assert versions == ["0000_preflight_data", "0001_warehouses",
+                        "0002_warehouse_stock"], versions
     ok(f"register(): منع تكرار الإصدار + السجل = المعتمد فقط {versions}")
 
     print("ALL OK")
