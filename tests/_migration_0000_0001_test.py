@@ -120,8 +120,8 @@ def main():
     assert mig.MIGRATIONS[0].version == "0000_preflight_data"
     assert [m.version for m in mig.MIGRATIONS] == [
         "0000_preflight_data", "0001_warehouses", "0002_warehouse_stock",
-        "0003_audit_log", "0004_inventory"]
-    ok("SQL المعتمد + ترتيب السجل:0000 ←… ←0004")
+        "0003_audit_log", "0004_inventory", "0005_transfers"]
+    ok("SQL المعتمد + ترتيب السجل:0000 ←… ←0005")
 
     # ===== T1) قاعدة جديدة =====
     new_db = WORK / "new.db"

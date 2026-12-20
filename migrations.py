@@ -670,3 +670,89 @@ if not any(m.version == "0004_inventory" for m in MIGRATIONS):
         description="inventory_sessions + items (UNIQUE زوج · CASCADE بنود"
                     " · بلا لمس البيع)",
     ))
+
+
+# ---------- 0005_transfers ----------
+
+_TRF_0005_SQL = """-- 0005_transfers
+CREATE TABLE IF NOT EXISTS stock_transfers (
+  id                 INTEGER PRIMARY KEY,
+  transfer_no        TEXT UNIQUE NOT NULL,    -- TRF-YYYYMMDD-###
+  from_warehouse_id  INTEGER NOT NULL REFERENCES warehouses(id),
+  to_warehouse_id    INTEGER NOT NULL REFERENCES warehouses(id),
+  status             TEXT NOT NULL DEFAULT 'draft',  -- draft | sent | cancelled
+  note               TEXT DEFAULT '',
+  created_at         TEXT NOT NULL,
+  created_by         INTEGER,
+  created_by_name    TEXT DEFAULT '',
+  sent_at            TEXT,
+  sent_by            INTEGER,
+  sent_by_name       TEXT DEFAULT '',
+  CHECK (from_warehouse_id <> to_warehouse_id)      -- شرط4.4: منع التحويل لنفس المخزن
+);
+
+CREATE TABLE IF NOT EXISTS stock_transfer_items (
+  id           INTEGER PRIMARY KEY,
+  transfer_id  INTEGER NOT NULL REFERENCES stock_transfers(id) ON DELETE CASCADE,
+  product_id   INTEGER NOT NULL REFERENCES products(id),
+  qty          REAL NOT NULL CHECK (qty > 0),
+  UNIQUE (transfer_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_trf_status ON stock_transfers(status, created_at);"""
+
+_TRF_COLS = {
+    "id":                ("INTEGER", 0, None, 1),
+    "transfer_no":       ("TEXT", 1, None, 0),
+    "from_warehouse_id": ("INTEGER", 1, None, 0),
+    "to_warehouse_id":   ("INTEGER", 1, None, 0),
+    "status":            ("TEXT", 1, "'draft'", 0),
+    "note":              ("TEXT", 0, "''", 0),
+    "created_at":        ("TEXT", 1, None, 0),
+    "created_by":        ("INTEGER", 0, None, 0),
+    "created_by_name":   ("TEXT", 0, "''", 0),
+    "sent_at":           ("TEXT", 0, None, 0),
+    "sent_by":           ("INTEGER", 0, None, 0),
+    "sent_by_name":      ("TEXT", 0, "''", 0),
+}
+_TRF_ITEMS_COLS = {
+    "id":          ("INTEGER", 0, None, 1),
+    "transfer_id": ("INTEGER", 1, None, 0),
+    "product_id":  ("INTEGER", 1, None, 0),
+    "qty":         ("REAL", 1, None, 0),
+}
+
+
+def _fn_0005(conn: sqlite3.Connection) -> None:
+    """0005 — التحويلات: from≠to (CHECK) · qty>0 · UNIQUE · حماية الرصيد."""
+    problems = (
+        _table_problems(
+            conn, "stock_transfers", _TRF_COLS,
+            uniques=(("transfer_no",),),
+            fks=(("warehouses", "from_warehouse_id", "id", "NO ACTION"),
+                 ("warehouses", "to_warehouse_id", "id", "NO ACTION")),
+            checks=("from_warehouse_id <> to_warehouse_id",))
+        + _table_problems(
+            conn, "stock_transfer_items", _TRF_ITEMS_COLS,
+            uniques=(("transfer_id", "product_id"),),
+            fks=(("stock_transfers", "transfer_id", "id", "CASCADE"),
+                 ("products", "product_id", "id", "NO ACTION")),
+            checks=("qty > 0",)))
+    if problems:
+        raise MigrationGateError(
+            "بنية جداول التحويلات غير مطابقة للتصميم المعتمد — أُوقف0005"
+            " (لا يُسجَّل ولا تُعدَّل الجداول القائمة): " + " · ".join(problems))
+    for st in _stmts(_TRF_0005_SQL):
+        conn.execute(st)
+    have = {r[1] for r in conn.execute("PRAGMA index_list(stock_transfers)")}
+    if "idx_trf_status" not in have:
+        raise MigrationGateError("stock_transfers: الفهرس idx_trf_status"
+                                 " غير موجود بعد الإنشاء")
+
+
+if not any(m.version == "0005_transfers" for m in MIGRATIONS):
+    register(Migration(
+        version="0005_transfers",
+        fn=_fn_0005,
+        description="stock_transfers + items — CHECK from≠to · qty>0 ·"
+                    " UNIQUE · CASCADE (شرط4.3–4.6)",
+    ))

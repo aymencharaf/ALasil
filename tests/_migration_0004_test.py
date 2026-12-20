@@ -3,7 +3,7 @@
 C1) registry = [0000..0004] + checksums0000–0003 ثابتة +0004 محسوب
 P1) _INV_0004_SQL مطابق لكتلة §3.3 في الوثيقة
 S1) قاعدة جديدة: applied5 · جدولان (13+6 أعمدة) + فهرس · integrity ·
-    جداول0005+ غير موجودة
+    جداول0006+ غير موجودة
 S2) قاعدة قديمة: بصمة الجداول القائمة Identical · جلسات الجرد =0
 S3) **البيع بلا تغيير**: نفس عملية save_sale على قاعدة مُرحَّلة مقابل
     ضابطة بلا ترحيل → نفس الأثر (المخزون/الفواتير/البنود) — لا تغيير سلوك
@@ -119,7 +119,7 @@ def main():
     versions = [m.version for m in mig.MIGRATIONS]
     assert versions == ["0000_preflight_data", "0001_warehouses",
                         "0002_warehouse_stock", "0003_audit_log",
-                        "0004_inventory"], versions
+                        "0004_inventory", "0005_transfers"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:4] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003], shas[:4]
     assert shas[4] == SHA_0004, shas[4]
@@ -152,13 +152,12 @@ def main():
     idx = {r[1] for r in c.execute(
         "PRAGMA index_list(inventory_session_items)")}
     assert "idx_inv_items_session" in idx, idx
-    for t in ("stock_transfers", "purchase_orders", "loyalty_points",
-              "branches"):
+    for t in ("purchase_orders", "loyalty_points", "branches"):
         assert not c.execute("SELECT 1 FROM sqlite_master WHERE name=?",
                              (t,)).fetchone(), f"{t} أُنشئ مبكراً!"
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة: applied5 · جلسات13عموداً + بنود6 · فهرس · جداول0005+"
+    ok("قاعدة جديدة: applied5 · جلسات13عموداً + بنود6 · فهرس · جداول0006+"
        " غائبة · integrity ok")
 
     # ===== S2: قاعدة قديمة =====
