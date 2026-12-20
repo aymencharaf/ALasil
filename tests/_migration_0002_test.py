@@ -1,15 +1,22 @@
 """المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — بلا نقل بيانات).
 
-C1) checksums:0000/0001 بقيم مُثبّتة قبل إضافة0002 (إثبات عدم تغييرهما) +0002 من مصدره
+C1) checksums:0000/0001 بقيم مُثبّتة (لم تتغيّر قط) +0002 من مصدر _fn_0002
 R1) registry = [0000,0001,0002] بالضبط — لا0003+ إطلاقاً
 R3) لا ربط المحرك بـinit_db: database.py/main.py لا يذكران run_migrations/migrations
 S1) قاعدة جديدة: applied3 · الجدول + الفهرسان ·0 صف · لا products (لا نقل أصلاً) · MAIN
 S2) قاعدة قديمة معزولة: منتجات (10 ·12.5 ·0 ·NULL) → بعد الترحيل الكامل:
-    warehouse_stock **0 صف** (لا backfill) · بصمة products Identical · integrity ok
-S4) القيود: CHECK سالب · NOT NULL · UNIQUE · FK مخزن/منتج · NO ACTION حذف · عشري12.5
+    warehouse_stock **0 صف** (لا backfill) · بصمة products **13 عموداً بما فيها
+    image** Identical · integrity ok
+S4) القيود بهوية القيد الفعلي في رسالة SQLite: CHECK · NOT NULL qty ·
+    NOT NULL updated_at · UNIQUE · FK مخزن · FK منتج · حذف مخزن/منتج مرفوض
+    + بقاء السجلات الأصلية بعد فشل الحذف · عشري12.5
 S5) إعادة تشغيل: skipped3 · backup None · الصفوف محفوظة (بلا تكرار)
 S6) Rollback: (أ) فشل اصطناعي بعد0002 → الفشل رُجع ·0002 وبياناته باقية
               (ب) DDL0002 داخل معاملة + خطأ + ROLLBACK → الجدول/Fهرس غائبان
+S7) جدول موجود مطابق + فهرسان ناقصان → التحقق يمرّ والفحص يُنشئ الفهرسين
+S8) جدول موجود **غير مطابق** → MigrationGateError برسالة واضحة → ROLLBACK →
+    **0002 غير مسجَّل** · نص الجدول وصفه الأصلي Identical (بلا DROP/إعادة
+    إنشاء) · لا لمس products · migration_errors مسجَّل
 
 عزل تام: APPDATA=tempfile قبل import database — لا قاعدة عميل إطلاقاً.
 """
@@ -30,10 +37,10 @@ WORK = Path(tempfile.mkdtemp(prefix="step0002_"))
 print(f"   [عزل] APPDATA={os.environ['APPDATA']}")
 print(f"   [عزل] WORK={WORK}")
 
-# ===== قيم checksum المُثبّتة قبل إضافة0002 (التُقطت من الملف قبل التعديل) =====
+# ===== قيم checksum:0000/0001 مُثبّتة (لم تتغيّر قط) ·0002 = مصدر _fn_0002 =====
 SHA_0000 = "0efad3d7456961c7994a754ef4ab2c4bf77e13f06db3a381c6c9dd166ce7c187"
 SHA_0001 = "1250e4f0577f7a7c3b2878384359afb07fd7cae03b0c677fbfff323affd42c97"
-SHA_0002 = "8ba13e0c21937ebfadb627e1ae7b326e63907be1f8d14f4dad4a6cc718f37358"
+SHA_0002 = "de8d1824cf90df9c7f0d461fe05dc61ca87983281e99af453dd1d94b4535fb2b"
 
 # warehouse_stock معتمدة في0002 — الباقون ممنوعون في هذه الخطوة
 ERP_NOT_ALLOWED = (
@@ -79,11 +86,13 @@ def indexes_of(path) -> set:
 
 
 def fingerprint(path) -> list:
+    """بصمة products — كل الأعمدة13 بما فيها image."""
     c = sqlite3.connect(str(path))
     try:
         return c.execute(
             "SELECT id, sku, barcode, name_ar, name_fr, category_id, price,"
-            " cost, stock, unit, emoji, active FROM products ORDER BY id"
+            " cost, stock, unit, emoji, image, active FROM products"
+            " ORDER BY id"
         ).fetchall()
     finally:
         c.close()
@@ -188,44 +197,65 @@ def main():
     ).fetchone()[0]
     assert v == 12.5, f"العشري ضاع: {v!r}"
 
-    def expect_integrity(sql, args, label):
+    def expect_integrity(sql, args, label, msg_part):
+        """يرفض الإدراج ويتحقق من هوية القيد الفعلي في رسالة SQLite."""
         try:
             conn.execute(sql, args)
         except sqlite3.IntegrityError as e:
-            print(f"   [{label}] مرفوض: {str(e)[:70]}")
+            assert msg_part in str(e), \
+                f"{label}: رسالة غير متوقعة (ليس القيد المطلوب): {e}"
+            print(f"   [{label}] مرفوض [{msg_part}]: {str(e)[:60]}")
             return
         raise AssertionError(f"{label} لم يُرفض!")
 
-    # CHECK سالب
+    _INS = ("INSERT INTO warehouse_stock (warehouse_id,product_id,qty,"
+            " updated_at) VALUES (?,?,?,?)")
+    # CHECK تحديدًا (مُتحقق تجريبياً: SQLite يفحص CHECK قبل UNIQUE)
+    expect_integrity(_INS, (main_id, pid, -1, now),
+                     "CHECK qty<0", "CHECK constraint failed")
+    # NOT NULL على qty
+    expect_integrity(_INS, (main_id, pid, None, now),
+                     "NOT NULL qty", "NOT NULL constraint failed")
+    # NOT NULL على updated_at — إدراج دونه
     expect_integrity(
-        "INSERT INTO warehouse_stock (warehouse_id,product_id,qty,updated_at)"
-        " VALUES (?,?,?,?)", (main_id, pid, -1, now), "CHECK qty<0")
-    # NOT NULL
-    expect_integrity(
-        "INSERT INTO warehouse_stock (warehouse_id,product_id,qty,updated_at)"
-        " VALUES (?,?,?,?)", (main_id, pid, None, now), "NOT NULL qty")
+        "INSERT INTO warehouse_stock (warehouse_id,product_id,qty)"
+        " VALUES (?,?,?)", (main_id, pid, 2.0),
+        "updated_at مفقود", "warehouse_stock.updated_at")
     # UNIQUE تكرار نفس (مخزن، منتج)
-    expect_integrity(
-        "INSERT INTO warehouse_stock (warehouse_id,product_id,qty,updated_at)"
-        " VALUES (?,?,?,?)", (main_id, pid, 1.0, now), "UNIQUE pair")
+    expect_integrity(_INS, (main_id, pid, 1.0, now),
+                     "UNIQUE pair", "UNIQUE constraint failed")
     # FK مخزن غائب
-    expect_integrity(
-        "INSERT INTO warehouse_stock (warehouse_id,product_id,qty,updated_at)"
-        " VALUES (?,?,?,?)", (999999, pid, 1.0, now), "FK warehouse")
+    expect_integrity(_INS, (999999, pid, 1.0, now),
+                     "FK warehouse", "FOREIGN KEY constraint failed")
     # FK منتج غائب
-    expect_integrity(
-        "INSERT INTO warehouse_stock (warehouse_id,product_id,qty,updated_at)"
-        " VALUES (?,?,?,?)", (main_id, 999999, 1.0, now), "FK product")
-    # NO ACTION: حذف منتج مُشار إليه
-    expect_integrity("DELETE FROM products WHERE id=?", (pid,), "NO ACTION delete")
+    expect_integrity(_INS, (main_id, 999999, 1.0, now),
+                     "FK product", "FOREIGN KEY constraint failed")
+    # حذف مخزن مُشار إليه → FK المحدد (warehouse_stock → warehouses)
+    expect_integrity("DELETE FROM warehouses WHERE id=?", (main_id,),
+                     "حذف مخزن", "FOREIGN KEY constraint failed")
+    # حذف منتج مُشار إليه → FK المحدد (warehouse_stock → products)
+    expect_integrity("DELETE FROM products WHERE id=?", (pid,),
+                     "حذف منتج", "FOREIGN KEY constraint failed")
+
+    # بقاء السجلات الأصلية بعد فشل الحذف
+    n_wh = conn.execute("SELECT COUNT(*) FROM warehouses WHERE id=?",
+                        (main_id,)).fetchone()[0]
+    n_prod = conn.execute("SELECT COUNT(*) FROM products WHERE id=?",
+                          (pid,)).fetchone()[0]
+    n_pair = conn.execute(
+        "SELECT COUNT(*) FROM warehouse_stock WHERE warehouse_id=?"
+        " AND product_id=?", (main_id, pid)).fetchone()[0]
+    assert (n_wh, n_prod, n_pair) == (1, 1, 1), \
+        f"سجلات مفقودة بعد الحذف الفاشل: {(n_wh, n_prod, n_pair)}"
+
     n_rows = conn.execute("SELECT COUNT(*) FROM warehouse_stock").fetchone()[0]
     conn.commit()
     conn.close()
     assert n_rows == 1, f"صفوف غير متوقعة: {n_rows}"
     assert {"idx_whstock_wh", "idx_whstock_product"} <= indexes_of(legacy)
     print(f"   integrity_check(constraints) = {integrity(legacy)}")
-    ok("قيود: CHECK · NOT NULL · UNIQUE · FK×2 · NO ACTION حذف · "
-       "12.5 عشري محفوظ · فهرسان موجودان")
+    ok("قيود بهوية القيد: CHECK · NOT NULL×2 (بما فيها updated_at) · UNIQUE · "
+       "FK×2 · حذف مخزن/منتج مرفوض + السجلات الأصلية باقية ·12.5 محفوظ")
 
     # ===== S5) إعادة تشغيل =====
     rep3 = mig.run_migrations(legacy)
@@ -266,7 +296,10 @@ def main():
     roll_db = WORK / "ddl_roll.db"
     conn = mig._connect(roll_db)
     conn.execute(mig.BEGIN_SQL)
-    for st in mig.MIGRATIONS[2].statements():
+    stmts_0002 = mig.Migration(version="_s6b_split",
+                               sql=mig._WHS_0002_SQL).statements()
+    assert len(stmts_0002) == 3, stmts_0002
+    for st in stmts_0002:
         conn.execute(st)
     try:
         conn.execute("INSERT INTO no_such_zzz VALUES (1)")
@@ -282,6 +315,75 @@ def main():
         "فهرسا0002 لم يُرجعا!"
     print(f"   integrity_check(ddl_roll) = {integrity(roll_db)}")
     ok("DDL0002 معاملاتي: خطأ بعد الإنشاء → ROLLBACK → الجدول والفهرسان غائبان")
+
+    # ===== S7) جدول موجود مسبقاً مطابق + فهرس ناقص =====
+    pre_db = WORK / "pre_existing.db"
+    c = sqlite3.connect(str(pre_db))
+    # الجدول بالـDDL المعتمد نفسه — بلا فهارس إطلاقاً
+    c.execute(mig.Migration(version="_ddl_only",
+                            sql=mig._WHS_0002_SQL).statements()[0])
+    # الفهرسان المسميان غائبان (autoindex الـUNIQUE موجود بطبيعته)
+    assert not ({"idx_whstock_wh", "idx_whstock_product"} & indexes_of(pre_db)), \
+        indexes_of(pre_db)
+    c.commit()
+    c.close()
+    rep7 = mig.run_migrations(pre_db)
+    assert rep7["applied"] == versions, rep7
+    assert {"idx_whstock_wh", "idx_whstock_product"} <= indexes_of(pre_db), \
+        indexes_of(pre_db)
+    assert wh_count(pre_db) == 0
+    print(f"   integrity_check(pre_existing) = {integrity(pre_db)}")
+    ok("جدول موجود مطابق + فهرسان ناقصان: التحقق يمرّ والفحص يُنشئ الفهرسين "
+       "الناقصين · applied3 ·0 صف")
+
+    # ===== S8) جدول موجود غير مطابق → إيقاف + ROLLBACK + بلا تسجيل =====
+    bad_db = WORK / "bad_existing.db"
+    c = sqlite3.connect(str(bad_db))
+    # بنية خاطئة عمداً: أعمدة ناقصة/أنواع خاطئة + بلا UNIQUE/FK/CHECK/updated_at
+    c.execute("CREATE TABLE warehouse_stock ("
+              "id INTEGER PRIMARY KEY, warehouse_id INTEGER,"
+              " product_id INTEGER, qty INTEGER)")
+    c.execute("INSERT INTO warehouse_stock (warehouse_id, product_id, qty)"
+              " VALUES (1,1,5)")  # صف أصلي يجب أن يبقى كما هو
+    c.commit()
+    bad_sql_before = c.execute(
+        "SELECT sql FROM sqlite_master WHERE name='warehouse_stock'"
+    ).fetchone()[0]
+    c.close()
+    try:
+        mig.run_migrations(bad_db)
+        raise AssertionError("البنية غير المطابقة لم تُوقف0002")
+    except mig.MigrationError as e:
+        assert "warehouse_stock" in str(e) and "غير مطابقة" in str(e), str(e)
+        print(f"   البوابة المتوقعة: {str(e)[:115]}…")
+    c = sqlite3.connect(str(bad_db))
+    applied_bad = [r[0] for r in c.execute(
+        "SELECT version FROM schema_migrations ORDER BY version")]
+    bad_sql_after = c.execute(
+        "SELECT sql FROM sqlite_master WHERE name='warehouse_stock'"
+    ).fetchone()[0]
+    bad_rows = c.execute(
+        "SELECT COUNT(*) FROM warehouse_stock").fetchone()[0]
+    err_0002 = c.execute(
+        "SELECT COUNT(*) FROM migration_errors"
+        " WHERE version='0002_warehouse_stock'").fetchone()[0]
+    has_products = c.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
+        " AND name='products'").fetchone()[0]
+    c.close()
+    #0002 لا يُسجَّل كمطبَّق
+    assert applied_bad == ["0000_preflight_data", "0001_warehouses"], \
+        applied_bad
+    # لا DROP ولا إعادة إنشاء: نص الجدول وصفه الأصلي كما هو
+    assert bad_sql_after == bad_sql_before, "الجدول أُعيد إنشاؤه/عُدِّل!"
+    assert bad_rows == 1, "صف الجدول الأصلي ضاع!"
+    # لا لمس products (لم تُنشأ أصلاً في هذه القاعدة)
+    assert has_products == 0, "products أُنشئت!"
+    # الخطأ مسجَّل باتصال مستقل
+    assert err_0002 == 1, err_0002
+    print(f"   integrity_check(bad_existing) = {integrity(bad_db)}")
+    ok("بنية غير مطابقة: إيقاف برسالة واضحة · ROLLBACK (0002 غير مسجل) · "
+       "نص الجدول وصفه الأصلي Identical (بلا DROP) · migration_errors مسجَّل")
 
     print("ALL OK")
 
