@@ -681,7 +681,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_corr ON audit_log(correlation_id);
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity, entity_id);
 ```
 
-#### `0004_inventory` · `0005_transfers` · `0006_purchase_orders` · `0007_loyalty_promotions` · `0008_branches_sync_devices` — (منفَّذ: `0004` · `0005`)
+#### `0004_inventory` · `0005_transfers` · `0006_purchase_orders` · `0007_loyalty_promotions` · `0008_branches_sync_devices` — (منفَّذ: `0004` · `0005` · `0006`)
 
 الـSQL الكامل مطابق حرفياً للفقرات §3.3 · §3.4 · §3.5 · §3.6 · §3.7 أعلاه (كلها `IF NOT EXISTS` داخل معاملة مستقلة).
 
@@ -920,7 +920,7 @@ cd /home/user/ALasil && timeout 180 env QT_QPA_PLATFORM=offscreen \
 
 | الحالة | الملف | المحتوى | حالة التنفيذ |
 |---|---|---|---|
-| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ**: `0000`–`0005` — 📋 **مخطط**: `0006`–`0010` |
+| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ**: `0000`–`0006` — 📋 **مخطط**: `0007`–`0010` |
 | 🆕 | `audit.py` | `audit(conn, …)` + `correlation_id` + سياسة عدم الحذف | 📋 مخطط — لم يُنشأ بعد |
 | 🆕 | `warehouses.py` | MAIN + `sync_main_stock` + `reconcile_stock` + التحويلات | 📋 مخطط — لم يُنشأ بعد |
 | 🆕 | `inventory.py` | الجرد والتسوية | 📋 مخطط — لم يُنشأ بعد |

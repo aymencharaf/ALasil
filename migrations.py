@@ -756,3 +756,148 @@ if not any(m.version == "0005_transfers" for m in MIGRATIONS):
         description="stock_transfers + items — CHECK from≠to · qty>0 ·"
                     " UNIQUE · CASCADE (شرط4.3–4.6)",
     ))
+
+
+# ---------- 0006_purchase_orders ----------
+
+_PO_0006_SQL = """-- 0006_purchase_orders
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id            INTEGER PRIMARY KEY,
+  po_no         TEXT UNIQUE NOT NULL,         -- PO-YYYYMMDD-###
+  supplier_id   INTEGER REFERENCES suppliers(id),
+  status        TEXT NOT NULL DEFAULT 'draft', -- draft|ordered|partial|received|cancelled
+  expected_date TEXT,
+  total         REAL NOT NULL DEFAULT 0,
+  note          TEXT DEFAULT '',
+  created_at    TEXT NOT NULL,
+  created_by    INTEGER,
+  ordered_at    TEXT,
+  closed_at     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+  id            INTEGER PRIMARY KEY,
+  po_id         INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  product_id    INTEGER REFERENCES products(id),   -- NULL = منتج جديد يُنشأ عند الاستلام
+  name          TEXT NOT NULL,
+  qty_ordered   REAL NOT NULL CHECK (qty_ordered > 0),
+  qty_received  REAL NOT NULL DEFAULT 0 CHECK (qty_received >= 0),
+  cost          REAL NOT NULL DEFAULT 0,
+  CHECK (qty_received <= qty_ordered)              -- شرط4.9: لا تجاوز الكمية المطلوبة
+);
+
+CREATE TABLE IF NOT EXISTS purchase_receipts (
+  id           INTEGER PRIMARY KEY,
+  receipt_no   TEXT UNIQUE NOT NULL,           -- RCPT-YYYYMMDD-###
+  po_id        INTEGER REFERENCES purchase_orders(id),   -- NULL = استلام بدون طلب
+  invoice_no   TEXT,                           -- ربط اختياري بـ purchases.invoice_no
+  warehouse_id INTEGER REFERENCES warehouses(id),        -- NULL = MAIN
+  received_at  TEXT NOT NULL,
+  received_by  INTEGER,
+  received_by_name TEXT DEFAULT '',
+  note         TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS purchase_receipt_items (
+  id           INTEGER PRIMARY KEY,
+  receipt_id   INTEGER NOT NULL REFERENCES purchase_receipts(id) ON DELETE CASCADE,
+  po_item_id   INTEGER REFERENCES purchase_order_items(id),  -- NULL = بدون PO
+  product_id   INTEGER REFERENCES products(id),
+  name         TEXT NOT NULL,
+  qty          REAL NOT NULL CHECK (qty > 0),
+  cost         REAL NOT NULL DEFAULT 0,
+  UNIQUE (receipt_id, po_item_id)              -- شرط4.7: منع تكرار استلام نفس البند في السند
+);
+CREATE INDEX IF NOT EXISTS idx_po_supplier ON purchase_orders(supplier_id, status);
+CREATE INDEX IF NOT EXISTS idx_po_items    ON purchase_order_items(po_id);"""
+
+_PO_COLS = {
+    "id":            ("INTEGER", 0, None, 1),
+    "po_no":         ("TEXT", 1, None, 0),
+    "supplier_id":   ("INTEGER", 0, None, 0),
+    "status":        ("TEXT", 1, "'draft'", 0),
+    "expected_date": ("TEXT", 0, None, 0),
+    "total":         ("REAL", 1, "0", 0),
+    "note":          ("TEXT", 0, "''", 0),
+    "created_at":    ("TEXT", 1, None, 0),
+    "created_by":    ("INTEGER", 0, None, 0),
+    "ordered_at":    ("TEXT", 0, None, 0),
+    "closed_at":     ("TEXT", 0, None, 0),
+}
+_PO_ITEMS_COLS = {
+    "id":           ("INTEGER", 0, None, 1),
+    "po_id":        ("INTEGER", 1, None, 0),
+    "product_id":   ("INTEGER", 0, None, 0),
+    "name":         ("TEXT", 1, None, 0),
+    "qty_ordered":  ("REAL", 1, None, 0),
+    "qty_received": ("REAL", 1, "0", 0),
+    "cost":         ("REAL", 1, "0", 0),
+}
+_PRC_COLS = {
+    "id":              ("INTEGER", 0, None, 1),
+    "receipt_no":      ("TEXT", 1, None, 0),
+    "po_id":           ("INTEGER", 0, None, 0),
+    "invoice_no":      ("TEXT", 0, None, 0),
+    "warehouse_id":    ("INTEGER", 0, None, 0),
+    "received_at":     ("TEXT", 1, None, 0),
+    "received_by":     ("INTEGER", 0, None, 0),
+    "received_by_name": ("TEXT", 0, "''", 0),
+    "note":            ("TEXT", 0, "''", 0),
+}
+_PRC_ITEMS_COLS = {
+    "id":         ("INTEGER", 0, None, 1),
+    "receipt_id": ("INTEGER", 1, None, 0),
+    "po_item_id": ("INTEGER", 0, None, 0),
+    "product_id": ("INTEGER", 0, None, 0),
+    "name":       ("TEXT", 1, None, 0),
+    "qty":        ("REAL", 1, None, 0),
+    "cost":       ("REAL", 1, "0", 0),
+}
+
+
+def _fn_0006(conn: sqlite3.Connection) -> None:
+    """0006 — أوامر الشراء والفاتورة والاستلام: استلام جزئي + منع التجاوز."""
+    problems = (
+        _table_problems(
+            conn, "purchase_orders", _PO_COLS,
+            uniques=(("po_no",),),
+            fks=(("suppliers", "supplier_id", "id", "NO ACTION"),))
+        + _table_problems(
+            conn, "purchase_order_items", _PO_ITEMS_COLS,
+            fks=(("purchase_orders", "po_id", "id", "CASCADE"),
+                 ("products", "product_id", "id", "NO ACTION")),
+            checks=("qty_ordered > 0", "qty_received >= 0",
+                    "qty_received <= qty_ordered"))
+        + _table_problems(
+            conn, "purchase_receipts", _PRC_COLS,
+            uniques=(("receipt_no",),),
+            fks=(("purchase_orders", "po_id", "id", "NO ACTION"),
+                 ("warehouses", "warehouse_id", "id", "NO ACTION")))
+        + _table_problems(
+            conn, "purchase_receipt_items", _PRC_ITEMS_COLS,
+            uniques=(("receipt_id", "po_item_id"),),
+            fks=(("purchase_receipts", "receipt_id", "id", "CASCADE"),
+                 ("purchase_order_items", "po_item_id", "id", "NO ACTION"),
+                 ("products", "product_id", "id", "NO ACTION")),
+            checks=("qty > 0",)))
+    if problems:
+        raise MigrationGateError(
+            "بنية جداول المشتريات غير مطابقة للتصميم المعتمد — أُوقف0006"
+            " (لا يُسجَّل ولا تُعدَّل الجداول القائمة): " + " · ".join(problems))
+    for st in _stmts(_PO_0006_SQL):
+        conn.execute(st)
+    idx_p = {r[1] for r in conn.execute("PRAGMA index_list(purchase_orders)")}
+    idx_i = {r[1] for r in conn.execute(
+        "PRAGMA index_list(purchase_order_items)")}
+    if not {"idx_po_supplier"} <= idx_p or not {"idx_po_items"} <= idx_i:
+        raise MigrationGateError("مشتريات: فهارس idx_po_supplier/idx_po_items"
+                                 " غير موجودة بعد الإنشاء")
+
+
+if not any(m.version == "0006_purchase_orders" for m in MIGRATIONS):
+    register(Migration(
+        version="0006_purchase_orders",
+        fn=_fn_0006,
+        description="purchase_orders/items + receipts — استلام جزئي ·"
+                    " CHECK لا تجاوز · UNIQUE منع التكرار (شرط4.7–4.9)",
+    ))

@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0005] + checksums0000–0004 ثابتة +0005 محسوب
 P1) _TRF_0005_SQL مطابق لكتلة §3.4 في الوثيقة
-S1) قاعدة جديدة: applied6 · جدولا12+4 أعمدة + idx_trf_status · جداول0006+ غائبة
+S1) قاعدة جديدة: applied6 · جدولا12+4 أعمدة + idx_trf_status · جداول0007+ غائبة
 S2) قاعدة قديمة: بصمة Identical ·0 تحويلات
 S4) القيود (شرط4.3–4.6 +4.1):
     · CHECK من_≠_إلى (منع التحويل لنفس المخزن) · CHECK qty>0
@@ -102,7 +102,8 @@ def main():
     versions = [m.version for m in mig.MIGRATIONS]
     assert versions == ["0000_preflight_data", "0001_warehouses",
                         "0002_warehouse_stock", "0003_audit_log",
-                        "0004_inventory", "0005_transfers"], versions
+                        "0004_inventory", "0005_transfers",
+                        "0006_purchase_orders"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:5] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003,
                         SHA_0004], shas[:5]
@@ -134,13 +135,13 @@ def main():
     assert len(tc) == 12 and len(ic) == 4, (len(tc), len(ic))
     idx = {r[1] for r in c.execute("PRAGMA index_list(stock_transfers)")}
     assert "idx_trf_status" in idx, idx
-    for t in ("purchase_orders", "loyalty_points", "branches"):
+    for t in ("loyalty_points", "branches"):
         assert not c.execute("SELECT 1 FROM sqlite_master WHERE name=?",
                              (t,)).fetchone(), f"{t} أُنشئ مبكراً!"
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
     ok("قاعدة جديدة: applied6 · تحويلات12+4 أعمدة · idx_trf_status ·"
-       " جداول0006+ غائبة · integrity ok")
+       " جداول0007+ غائبة · integrity ok")
 
     # ===== S2 =====
     legacy = fresh_db("legacy.db")
