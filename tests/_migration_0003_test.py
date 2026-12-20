@@ -1,6 +1,6 @@
 """المرحلة3 — Migration 0003_audit_log (بنية + سياسات الحماية).
 
-C1) registry = [0000..0003] بالضبط + checksums0000–0002 ثابتة (لم تتغيّر)
+C1) registry = [0000..0004] بالضبط + checksums0000–0003 ثابتة (لم تتغيّر)
 P1) التطابق: _AUDIT_0003_SQL مطابق لكتلة §3.2 في الوثيقة (بعد التعليقات والمسافات)
 S1) قاعدة جديدة: applied4 · جدول13 عموداً +5 فهارس · integrity · لا triggers
     (بلا حذف تلقائي) · fingerprint المنتجات (13 عموداً بما فيها image) سليم
@@ -116,7 +116,7 @@ def main():
     versions = [m.version for m in mig.MIGRATIONS]
     assert versions == ["0000_preflight_data", "0001_warehouses",
                         "0002_warehouse_stock",
-                        "0003_audit_log"], versions
+                        "0003_audit_log", "0004_inventory"], versions
     c0, c1, c2 = (m.checksum() for m in mig.MIGRATIONS[:3])
     assert c0 == SHA_0000, f"checksum0000 تغيّر! {c0}"
     assert c1 == SHA_0001, f"checksum0001 تغيّر! {c1}"

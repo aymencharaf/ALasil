@@ -580,3 +580,93 @@ if not any(m.version == "0003_audit_log" for m in MIGRATIONS):
         description="audit_log (لقطة username + correlation_id بلا FK/بلا حذف)"
                     " +5 فهارس",
     ))
+
+
+# ---------- 0004_inventory ----------
+
+_INV_0004_SQL = """-- 0004_inventory
+CREATE TABLE IF NOT EXISTS inventory_sessions (
+  id               INTEGER PRIMARY KEY,
+  session_no       TEXT UNIQUE NOT NULL,      -- CNT-YYYYMMDD-###
+  scope            TEXT NOT NULL DEFAULT 'all',      -- all | category
+  category_id      INTEGER REFERENCES categories(id),
+  warehouse_id     INTEGER REFERENCES warehouses(id), -- NULL = MAIN
+  status           TEXT NOT NULL DEFAULT 'draft',     -- draft | approved | cancelled
+  note             TEXT DEFAULT '',
+  created_at       TEXT NOT NULL,
+  created_by       INTEGER,
+  created_by_name  TEXT DEFAULT '',           -- لقطة اسم المستخدم
+  approved_at      TEXT,
+  approved_by      INTEGER,
+  approved_by_name TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS inventory_session_items (
+  id          INTEGER PRIMARY KEY,
+  session_id  INTEGER NOT NULL REFERENCES inventory_sessions(id) ON DELETE CASCADE,
+  product_id  INTEGER NOT NULL REFERENCES products(id),
+  system_qty  REAL NOT NULL,                  -- الكمية النظامية وقت الجرد
+  actual_qty  REAL NOT NULL,                  -- الكمية الفعلية المعدودة
+  diff        REAL NOT NULL,                  -- actual - system
+  UNIQUE (session_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_inv_items_session ON inventory_session_items(session_id);"""
+
+_INV_SESSIONS_COLS = {
+    "id":              ("INTEGER", 0, None, 1),
+    "session_no":      ("TEXT", 1, None, 0),
+    "scope":           ("TEXT", 1, "'all'", 0),
+    "category_id":     ("INTEGER", 0, None, 0),
+    "warehouse_id":    ("INTEGER", 0, None, 0),
+    "status":          ("TEXT", 1, "'draft'", 0),
+    "note":            ("TEXT", 0, "''", 0),
+    "created_at":      ("TEXT", 1, None, 0),
+    "created_by":      ("INTEGER", 0, None, 0),
+    "created_by_name": ("TEXT", 0, "''", 0),
+    "approved_at":     ("TEXT", 0, None, 0),
+    "approved_by":     ("INTEGER", 0, None, 0),
+    "approved_by_name": ("TEXT", 0, "''", 0),
+}
+_INV_ITEMS_COLS = {
+    "id":         ("INTEGER", 0, None, 1),
+    "session_id": ("INTEGER", 1, None, 0),
+    "product_id": ("INTEGER", 1, None, 0),
+    "system_qty": ("REAL", 1, None, 0),
+    "actual_qty": ("REAL", 1, None, 0),
+    "diff":       ("REAL", 1, None, 0),
+}
+
+
+def _fn_0004(conn: sqlite3.Connection) -> None:
+    """0004 — جلسات الجرد وبنودها (بنية فقط — لا يلمس سلوك البيع)."""
+    problems = (
+        _table_problems(
+            conn, "inventory_sessions", _INV_SESSIONS_COLS,
+            uniques=(("session_no",),),
+            fks=(("categories", "category_id", "id", "NO ACTION"),
+                 ("warehouses", "warehouse_id", "id", "NO ACTION")))
+        + _table_problems(
+            conn, "inventory_session_items", _INV_ITEMS_COLS,
+            uniques=(("session_id", "product_id"),),
+            fks=(("inventory_sessions", "session_id", "id", "CASCADE"),
+                 ("products", "product_id", "id", "NO ACTION"))))
+    if problems:
+        raise MigrationGateError(
+            "بنية جداول الجرد غير مطابقة للتصميم المعتمد — أُوقف0004"
+            " (لا يُسجَّل ولا تُعدَّل الجداول القائمة): " + " · ".join(problems))
+    for st in _stmts(_INV_0004_SQL):
+        conn.execute(st)
+    have = {r[1] for r in conn.execute(
+        "PRAGMA index_list(inventory_session_items)")}
+    if "idx_inv_items_session" not in have:
+        raise MigrationGateError("inventory_session_items: الفهرس الناقص"
+                                 " idx_inv_items_session غير موجود بعد الإنشاء")
+
+
+if not any(m.version == "0004_inventory" for m in MIGRATIONS):
+    register(Migration(
+        version="0004_inventory",
+        fn=_fn_0004,
+        description="inventory_sessions + items (UNIQUE زوج · CASCADE بنود"
+                    " · بلا لمس البيع)",
+    ))
