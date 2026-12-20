@@ -262,10 +262,10 @@ def main():
 
     # ===== S5) إعادة تشغيل =====
     rep3 = mig.run_migrations(legacy)
-    assert rep3["applied"] == [] and rep3["backup"], rep3
+    assert rep3["applied"] == [] and rep3["backup"] is None, rep3
     assert rep3["skipped"] == versions[:10], rep3
     assert wh_count(legacy) == n_rows, "تكرار صفوف بعد إعادة التشغيل!"
-    ok("إعادة تشغيل: skipped الثلاث · بلا Backup · الصفوف كما هي (بلا تكرار)")
+    ok("إعادة تشغيل: skipped10 (0010 مؤجَّل) · بلا Backup جديد (M-1) · الصفوف كما هي")
 
     # ===== S6أ) فشل اصطناعي بعد0002 =====
     t_fail = mig.Migration(

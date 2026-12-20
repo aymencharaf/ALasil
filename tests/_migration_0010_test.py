@@ -220,11 +220,12 @@ def main():
     rep3 = mig.run_migrations(legacy)
     assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
     assert rep3["deferred"] == ["0010_warehouse_backfill"], rep3
-    assert rep3["backup"], "pending0010 يستلزم نسخة"
+    assert rep3["backup"] is None, \
+        "المتبق كله مؤجَّل → لا نسخة (M-1)"
     fp_after = fingerprint(legacy, ("products", "customers", "sales"))
     assert fp_after == fp_before, "إعادة التشغيل لمست البيانات!"
     ok("قاعدة قديمة: deferred×2 ·0 صف في warehouse_stock (لا نقل) ·"
-       " بصمة Identical · لا خطأ مسجَّل · backup موجود")
+       " بصمة Identical · لا خطأ مسجَّل · بلا backup (المتبق كله مؤجَّل)")
 
     # ===== S4 — آليات النقل (استدعاء مباشر — بعد التجاوز اليدوي للبوابة) =====
     c = sqlite3.connect(str(legacy))

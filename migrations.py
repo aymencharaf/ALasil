@@ -6,7 +6,8 @@
   · checksum (sha256) لكل ترحيل + رفض إعادة تنفيذ ترحيل مطبَّق معدَّل
   · منع التكرار (الإصدارات المسجَّلة تُتخطى)
   · BEGIN IMMEDIATE لكل ترحيل + تنفيذ الجمل جملة-جملة (لا executescript — G1)
-  · نسخة احتياطية عبر SQLite Backup API + integrity_check قبل أول ترحيل معلَّق
+  · نسخة احتياطية عبر SQLite Backup API + integrity_check قبل أول ترحيل
+    يُحفظ فعلياً (نسخة واحدة لكل دورة — ترحيل مؤجَّل بلا نسخة: M-1)
   · ROLLBACK عند الفشل + تسجيل الخطأ باتصال مستقل بعد التراجع (شرط5.9)
 
 ممنوع في هذه الخطوة (بموافقة المستخدم):
@@ -208,9 +209,15 @@ def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) ->
     """تنفيذ الترحيلات المعلَّقة بالترتيب — التقرير: applied / skipped /
     backup / deferred (مؤجَّل بلا خطأ مثل0010).
 
-    التدفّق (§6.1): جداول تحكم (autocommit) ← فحص checksums ← نسخة احتياطية
-    ← لكل ترحيل: BEGIN IMMEDIATE ← تنفيذ ← INSERT السجل داخل Tx ← COMMIT
+    التدفّق (§6.1): جداول تحكم (autocommit) ← فحص checksums
+    ← لكل ترحيل: BEGIN IMMEDIATE ← تنفيذ ← [نسخة واحدة قبل أول حفظ]
+    ← INSERT السجل داخل Tx ← COMMIT
     ← عند الفشل: ROLLBACK ← اتصال مستقل يسجّل الخطأ ← إيقاف فوري.
+
+    النسخة (M-1): تُؤخذ مرة واحدة فقط داخل دورة التنفيذ — قبل COMMIT
+    لأول ترحيل ناجح (أي قبل أن يصبح أي تغيير محفوظاً). ترحيل مؤجَّل
+    يرفض قبل أي كتابة → إن كان كل المتبق مؤجَّلاً فلا نسخة إطلاقاً
+    (report["backup"] = None) ولا تراكم عند إعادة التشغيل.
     """
     items = list(MIGRATIONS if migrations is None else migrations)
     versions = [m.version for m in items]
@@ -239,10 +246,11 @@ def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) ->
         if not pending:
             return report
 
-        #3) نسخة احتياطية قبل أول ترحيل معلَّق (شرط5.3/5.4)
-        report["backup"] = str(backup_before_migration(db_path))
-
-        #4) التنفيذ بالترتيب
+        #3) التنفيذ بالترتيب — نسخة احتياطية واحدة قبل أول تغيير يُحفظ
+        # (شرط5.3/5.4 + إصلاح M-1): التغييرات داخل Tx غير مُرحَّلة بعد،
+        # فنسخة باتصال مستقل ترى الحالة قبل COMMIT. ترحيل مؤجَّل يرفع
+        # قبل أي كتابة → بلا نسخة إن كان كل المتبق مؤجَّلاً.
+        backup_done = False
         for m in pending:
             t0 = time.time()
             try:
@@ -252,6 +260,9 @@ def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) ->
                 else:
                     for st in m.statements():
                         conn.execute(st)
+                if not backup_done:
+                    report["backup"] = str(backup_before_migration(db_path))
+                    backup_done = True
                 ms = int((time.time() - t0) * 1000)
                 conn.execute(
                     "INSERT INTO schema_migrations (version, applied_at, checksum,"
