@@ -33,6 +33,11 @@ import migrations as mig
 
 WORK = Path(tempfile.mkdtemp(prefix="step2_"))
 
+# نطاق هذه الوحدة:0000+0001 فقط —0002 يُختبر في tests/_migration_0002_test.py
+STEP2 = [m for m in mig.MIGRATIONS
+         if m.version in ("0000_preflight_data", "0001_warehouses")]
+assert [m.version for m in STEP2] == ["0000_preflight_data", "0001_warehouses"]
+
 # كل جداول ERP المعتمد في الوثيقة — يُمنع إنشاء أي منها في هذه الخطوة
 # عدا warehouses (المعتمد هنا)
 ERP_NOT_ALLOWED = (
@@ -114,12 +119,12 @@ def main():
     assert "INSERT OR IGNORE" in sql and "'MAIN'" in sql
     assert mig.MIGRATIONS[0].version == "0000_preflight_data"
     assert [m.version for m in mig.MIGRATIONS] == [
-        "0000_preflight_data", "0001_warehouses"]
+        "0000_preflight_data", "0001_warehouses", "0002_warehouse_stock"]
     ok("SQL المعتمد + ترتيب السجل:0000 ←0001 (بلا0002+)")
 
     # ===== T1) قاعدة جديدة =====
     new_db = WORK / "new.db"
-    rep = mig.run_migrations(new_db)
+    rep = mig.run_migrations(new_db, migrations=STEP2)
     assert rep["applied"] == ["0000_preflight_data", "0001_warehouses"], rep
     assert rep["backup"], "لا نسخة احتياطية قبل0001"
     rows = main_rows(new_db)
@@ -134,7 +139,7 @@ def main():
        f"schema_migrations={n_mig} · لا جدول ERP آخر")
 
     # ===== T2) إعادة التنفيذ =====
-    rep2 = mig.run_migrations(new_db)
+    rep2 = mig.run_migrations(new_db, migrations=STEP2)
     assert rep2["applied"] == [] and rep2["backup"] is None, rep2
     assert rep2["skipped"] == ["0000_preflight_data", "0001_warehouses"], rep2
     rows2 = main_rows(new_db)
@@ -148,7 +153,7 @@ def main():
     clone(legacy, old)
     fp_before = fingerprint(old)
     assert len(fp_before) > 0, "قاعدة قديمة بلا منتجات"
-    rep3 = mig.run_migrations(old)
+    rep3 = mig.run_migrations(old, migrations=STEP2)
     assert rep3["applied"] == ["0000_preflight_data", "0001_warehouses"], rep3
     fp_after = fingerprint(old)
     assert fp_before == fp_after, "بيانات المنتجات القديمة تغيّرت!"
@@ -165,7 +170,7 @@ def main():
     c.commit()
     target = c.execute("SELECT MIN(id) FROM products").fetchone()[0]
     c.close()
-    rep4 = mig.run_migrations(null_db)
+    rep4 = mig.run_migrations(null_db, migrations=STEP2)
     assert rep4["applied"] == ["0000_preflight_data", "0001_warehouses"], rep4
     c = sqlite3.connect(str(null_db))
     v = c.execute("SELECT stock FROM products WHERE id=?", (target,)).fetchone()[0]
@@ -183,7 +188,7 @@ def main():
     c.commit()
     target = c.execute("SELECT MIN(id) FROM products").fetchone()[0]
     c.close()
-    rep5 = mig.run_migrations(zero_db)
+    rep5 = mig.run_migrations(zero_db, migrations=STEP2)
     assert rep5["applied"] == ["0000_preflight_data", "0001_warehouses"], rep5
     c = sqlite3.connect(str(zero_db))
     v = c.execute("SELECT stock FROM products WHERE id=?", (target,)).fetchone()[0]
@@ -202,7 +207,7 @@ def main():
     fp_neg = fingerprint(neg_db)
     tables_before_neg = tables_of(neg_db)   # هوية الجداول قبل البوابة
     try:
-        mig.run_migrations(neg_db)
+        mig.run_migrations(neg_db, migrations=STEP2)
         raise AssertionError("الرصيد السالب لم يوقف الترحيل")
     except mig.MigrationError as e:
         assert "سالب" in str(e), str(e)
@@ -234,7 +239,7 @@ def main():
         sql="CREATE TABLE tmp_should_rollback (x INTEGER); "
             "INSERT INTO no_such_zzz VALUES (1);")
     try:
-        mig.run_migrations(fail_db, migrations=list(mig.MIGRATIONS) + [t_fail])
+        mig.run_migrations(fail_db, migrations=list(STEP2) + [t_fail])
         raise AssertionError("الترحيل الفاشل لم يوقف")
     except mig.MigrationError as e:
         assert "T_fail_step2_test" in str(e), str(e)
@@ -275,7 +280,7 @@ def main():
         " FROM warehouses").fetchall()
     tset_pre_before = tables_of(pre_db)
     c.close()
-    rep9 = mig.run_migrations(pre_db)
+    rep9 = mig.run_migrations(pre_db, migrations=STEP2)
     assert rep9["applied"] == ["0000_preflight_data", "0001_warehouses"], rep9
     c = sqlite3.connect(str(pre_db))
     wh_after = c.execute(
@@ -295,7 +300,7 @@ def main():
     assert "WH-02" not in {r[1] for r in main_by_code}
     assert_no_erp(pre_db, "warehouses مسبقة")
     # إعادة التنفيذ: بلا تكرار MAIN + بلا Backup غير ضروري
-    rep9b = mig.run_migrations(pre_db)
+    rep9b = mig.run_migrations(pre_db, migrations=STEP2)
     assert rep9b["applied"] == [] and rep9b["backup"] is None, rep9b
     assert rep9b["skipped"] == ["0000_preflight_data", "0001_warehouses"], rep9b
     c = sqlite3.connect(str(pre_db))
@@ -326,7 +331,7 @@ def main():
         "SELECT id, code, name, is_default, active, address, created_at"
         " FROM warehouses WHERE code='MAIN'").fetchall()
     c.close()
-    rep10 = mig.run_migrations(mainpre_db)
+    rep10 = mig.run_migrations(mainpre_db, migrations=STEP2)
     assert rep10["applied"] == ["0000_preflight_data", "0001_warehouses"], rep10
     c = sqlite3.connect(str(mainpre_db))
     main_after = c.execute(
@@ -336,7 +341,7 @@ def main():
     c.close()
     assert n_total == 1, f"MAIN تكرر أو أُضيف صف: {n_total}"
     assert main_after == main_before, "INSERT OR IGNORE كتب فوق MAIN القائم!"
-    rep10b = mig.run_migrations(mainpre_db)
+    rep10b = mig.run_migrations(mainpre_db, migrations=STEP2)
     assert rep10b["applied"] == [] and rep10b["backup"] is None, rep10b
     c = sqlite3.connect(str(mainpre_db))
     n_total2 = c.execute("SELECT COUNT(*) FROM warehouses").fetchone()[0]

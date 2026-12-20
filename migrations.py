@@ -331,3 +331,28 @@ if not any(m.version == "0001_warehouses" for m in MIGRATIONS):
         sql=_WHS_0001_SQL,
         description="جدول warehouses + المخزن MAIN (INSERT OR IGNORE — بلا تكرار)",
     ))
+
+# ===== المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — معتمد) =====
+# نطاق معتمد (2026-11-28): الجدول + الفهرسان فقط — بلا نقل أرصدة (backfill
+# مؤجل إلى0010 بعد تفعيل sync_main_stock — docs §6.2/§6.3).
+# DDL مطابق حرفياً لـ§6.1/§6.2 المعتمد.
+
+_WHS_0002_SQL = """
+CREATE TABLE IF NOT EXISTS warehouse_stock (
+  id INTEGER PRIMARY KEY,
+  warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  qty REAL NOT NULL DEFAULT 0 CHECK (qty >= 0),
+  updated_at TEXT NOT NULL,
+  UNIQUE (warehouse_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_whstock_wh ON warehouse_stock(warehouse_id);
+CREATE INDEX IF NOT EXISTS idx_whstock_product ON warehouse_stock(product_id);
+"""
+
+if not any(m.version == "0002_warehouse_stock" for m in MIGRATIONS):
+    register(Migration(
+        version="0002_warehouse_stock",
+        sql=_WHS_0002_SQL,
+        description="جدول warehouse_stock + الفهرسان — بنية فقط (بلا نقل بيانات)",
+    ))
