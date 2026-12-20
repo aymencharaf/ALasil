@@ -118,7 +118,8 @@ def main():
                         "0002_warehouse_stock",
                         "0003_audit_log", "0004_inventory",
                         "0005_transfers", "0006_purchase_orders",
- "0007_loyalty_promotions"], versions
+ "0007_loyalty_promotions",
+ "0008_branches_sync_devices"], versions
     c0, c1, c2 = (m.checksum() for m in mig.MIGRATIONS[:3])
     assert c0 == SHA_0000, f"checksum0000 تغيّر! {c0}"
     assert c1 == SHA_0001, f"checksum0001 تغيّر! {c1}"

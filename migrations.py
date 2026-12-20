@@ -1078,3 +1078,137 @@ if not any(m.version == "0007_loyalty_promotions" for m in MIGRATIONS):
         description="loyalty_points + coupons + tiers + promotions +"
                     " sale_discount_lines (CASCADE D11) — بلا لمس الفواتير",
     ))
+
+
+# ---------- 0008_branches_sync_devices ----------
+
+_BR_0008_SQL = """-- 0008_branches_sync_devices
+CREATE TABLE IF NOT EXISTS branches (
+  id         INTEGER PRIMARY KEY,
+  code       TEXT UNIQUE NOT NULL,
+  name       TEXT NOT NULL,
+  is_local   INTEGER NOT NULL DEFAULT 1,
+  active     INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_log (
+  id            INTEGER PRIMARY KEY,
+  created_at    TEXT NOT NULL,
+  branch_id     INTEGER,                       -- بلا FK عمداً (لا حظر حذف/تعديل)
+  entity        TEXT NOT NULL,
+  entity_id     TEXT NOT NULL,
+  op            TEXT NOT NULL,
+  payload_hash  TEXT DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'ok',    -- ok | conflict | error
+  error         TEXT DEFAULT '',
+  retries       INTEGER NOT NULL DEFAULT 0,
+  applied_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sync_status ON sync_log(status, created_at);
+
+CREATE TABLE IF NOT EXISTS devices (
+  id           INTEGER PRIMARY KEY,
+  device_id    TEXT UNIQUE NOT NULL,
+  name         TEXT DEFAULT '',
+  token_hash   TEXT NOT NULL,                  -- لا تخزين رمز صريح (أمان)
+  last_seen_at TEXT,
+  revoked      INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS product_batches (
+  id           INTEGER PRIMARY KEY,
+  product_id   INTEGER NOT NULL REFERENCES products(id),
+  batch_no     TEXT DEFAULT '',
+  qty          REAL NOT NULL DEFAULT 0 CHECK (qty >= 0),
+  produced_at  TEXT,
+  expires_at   TEXT,
+  warehouse_id INTEGER REFERENCES warehouses(id),
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_batches_expiry ON product_batches(expires_at);
+CREATE INDEX IF NOT EXISTS idx_batches_product ON product_batches(product_id);"""
+
+_BRANCHES_COLS = {
+    "id":         ("INTEGER", 0, None, 1),
+    "code":       ("TEXT", 1, None, 0),
+    "name":       ("TEXT", 1, None, 0),
+    "is_local":   ("INTEGER", 1, "1", 0),
+    "active":     ("INTEGER", 1, "1", 0),
+    "created_at": ("TEXT", 1, None, 0),
+}
+_SYNC_LOG_COLS = {
+    "id":           ("INTEGER", 0, None, 1),
+    "created_at":   ("TEXT", 1, None, 0),
+    "branch_id":    ("INTEGER", 0, None, 0),
+    "entity":       ("TEXT", 1, None, 0),
+    "entity_id":    ("TEXT", 1, None, 0),
+    "op":           ("TEXT", 1, None, 0),
+    "payload_hash": ("TEXT", 0, "''", 0),
+    "status":       ("TEXT", 1, "'ok'", 0),
+    "error":        ("TEXT", 0, "''", 0),
+    "retries":      ("INTEGER", 1, "0", 0),
+    "applied_at":   ("TEXT", 0, None, 0),
+}
+_DEVICES_COLS = {
+    "id":           ("INTEGER", 0, None, 1),
+    "device_id":    ("TEXT", 1, None, 0),
+    "name":         ("TEXT", 0, "''", 0),
+    "token_hash":   ("TEXT", 1, None, 0),
+    "last_seen_at": ("TEXT", 0, None, 0),
+    "revoked":      ("INTEGER", 1, "0", 0),
+    "created_at":   ("TEXT", 1, None, 0),
+}
+_BATCHES_COLS = {
+    "id":           ("INTEGER", 0, None, 1),
+    "product_id":   ("INTEGER", 1, None, 0),
+    "batch_no":     ("TEXT", 0, "''", 0),
+    "qty":          ("REAL", 1, "0", 0),
+    "produced_at":  ("TEXT", 0, None, 0),
+    "expires_at":   ("TEXT", 0, None, 0),
+    "warehouse_id": ("INTEGER", 0, None, 0),
+    "created_at":   ("TEXT", 1, None, 0),
+}
+
+
+def _fn_0008(conn: sqlite3.Connection) -> None:
+    """0008 — الفروع/المزامنة/الأجهزة/الدُفعات: بنية فقط بلا أي مزامنة فعلية."""
+    problems = (
+        _table_problems(
+            conn, "branches", _BRANCHES_COLS,
+            uniques=(("code",),))
+        + _table_problems(
+            conn, "sync_log", _SYNC_LOG_COLS,
+            fks=(),  # branch_id مرجعي عمداً — بلا FK (§3.7)
+            checks=())
+        + _table_problems(
+            conn, "devices", _DEVICES_COLS,
+            uniques=(("device_id",),))
+        + _table_problems(
+            conn, "product_batches", _BATCHES_COLS,
+            fks=(("products", "product_id", "id", "NO ACTION"),
+                 ("warehouses", "warehouse_id", "id", "NO ACTION")),
+            checks=("qty >= 0",)))
+    if problems:
+        raise MigrationGateError(
+            "بنية جداول الفروع/المزامنة/الأجهزة غير مطابقة — أُوقف0008"
+            " (لا يُسجَّل ولا تُعدَّل الجداول القائمة): " + " · ".join(problems))
+    for st in _stmts(_BR_0008_SQL):
+        conn.execute(st)
+    for tbl, want in (("sync_log", "idx_sync_status"),
+                      ("product_batches", "idx_batches_expiry"),
+                      ("product_batches", "idx_batches_product")):
+        have = {r[1] for r in conn.execute(f"PRAGMA index_list({tbl})")}
+        if want not in have:
+            raise MigrationGateError(f"{tbl}: الفهرس {want} غير موجود"
+                                     " بعد الإنشاء")
+
+
+if not any(m.version == "0008_branches_sync_devices" for m in MIGRATIONS):
+    register(Migration(
+        version="0008_branches_sync_devices",
+        fn=_fn_0008,
+        description="branches + sync_log (بلا FK) + devices (token_hash)"
+                    " + product_batches — بنية فقط بلا مزامنة فعلية",
+    ))

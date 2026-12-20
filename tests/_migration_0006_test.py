@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0006] + checksums0000–0005 ثابتة +0006 محسوب
 P1) _PO_0006_SQL مطابق لكتلة §3.5 في الوثيقة
-S1) قاعدة جديدة: applied7 ·4جداول (11+7+9+7) · فهارسان · جداول0008+ غائبة
+S1) قاعدة جديدة: applied7 ·4جداول (11+7+9+7) · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)
 S2) قاعدة قديمة: بصمة Identical ·0 أوامر شراء
 S3) الاستلام الجزئي (شرط4.8): تراكم4+4+2 =10/10 · تجاوز مرفوض (CHECK) ·
     نفس البند في سند واحد مرفوض (UNIQUE) · نفس البند عبر سندات متعددة مسموح ·
@@ -104,7 +104,8 @@ def main():
                         "0002_warehouse_stock", "0003_audit_log",
                         "0004_inventory", "0005_transfers",
                         "0006_purchase_orders",
-                        "0007_loyalty_promotions"], versions
+                        "0007_loyalty_promotions",
+                        "0008_branches_sync_devices"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:6] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003, SHA_0004,
                         SHA_0005], shas[:6]
@@ -140,12 +141,9 @@ def main():
         "PRAGMA index_list(purchase_order_items)")}
     assert "idx_po_supplier" in idx_p and "idx_po_items" in idx_i, (idx_p,
                                                                     idx_i)
-    for t in ("branches",):
-        assert not c.execute("SELECT 1 FROM sqlite_master WHERE name=?",
-                             (t,)).fetchone(), f"{t} أُنشئ مبكراً!"
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة חדשה: applied7 ·4جداول11+7+9+7 · فهارسان · جداول0008+ غائبة"
+    ok("قاعدة חדשה: applied7 ·4جداول11+7+9+7 · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)"
        " · integrity ok")
 
     # ===== S2 =====

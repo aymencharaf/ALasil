@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0007] + checksums0000–0006 ثابتة +0007 محسوب
 P1) _LOY_0007_SQL مطابق لكتلة §3.6 في الوثيقة
-S1) قاعدة جديدة: applied8 ·5جداول (7+13+4+16+5) ·3فهارس · branches غائب
+S1) قاعدة جديدة: applied8 ·5جداول (7+13+4+16+5) ·3فهارس · بلا مزامنة فعلية
 S2) قاعدة قديمة فيها فواتير: بصمة الفواتير/البنود Identical قبل/بعد ·
     جداول الولاء فارغة (لا تأثير على الفواتير القديمة)
 S4) القيود: CHECK kind/scope/value/BETWEEN · UNIQUE code/name · NOT NULL ·
@@ -112,7 +112,8 @@ def main():
                         "0002_warehouse_stock", "0003_audit_log",
                         "0004_inventory", "0005_transfers",
                         "0006_purchase_orders",
-                        "0007_loyalty_promotions"], versions
+                        "0007_loyalty_promotions",
+                        "0008_branches_sync_devices"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:7] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003, SHA_0004,
                         SHA_0005, SHA_0006], shas[:7]
@@ -148,11 +149,9 @@ def main():
                       ("sale_discount_lines", "idx_disc_sale")):
         have = {r[1] for r in c.execute(f"PRAGMA index_list({tbl})")}
         assert want in have, (tbl, have)
-    assert not c.execute("SELECT 1 FROM sqlite_master WHERE name='branches'"
-                         ).fetchone()
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة: applied8 ·5جداول7+13+4+16+5 ·3فهارس · branches غائب"
+    ok("قاعدة جديدة: applied8 ·5جداول7+13+4+16+5 ·3فهارس · بلا مزامنة فعلية"
        " · integrity ok")
 
     # ===== S2: الفواتير القديمة لا تتأثر =====

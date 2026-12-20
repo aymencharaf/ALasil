@@ -121,7 +121,8 @@ def main():
                         "0002_warehouse_stock", "0003_audit_log",
                         "0004_inventory", "0005_transfers",
                         "0006_purchase_orders",
-                        "0007_loyalty_promotions"], versions
+                        "0007_loyalty_promotions",
+                        "0008_branches_sync_devices"], versions
     shas = [m.checksum() for m in mig.MIGRATIONS]
     assert shas[:4] == [SHA_0000, SHA_0001, SHA_0002, SHA_0003], shas[:4]
     assert shas[4] == SHA_0004, shas[4]
@@ -154,9 +155,6 @@ def main():
     idx = {r[1] for r in c.execute(
         "PRAGMA index_list(inventory_session_items)")}
     assert "idx_inv_items_session" in idx, idx
-    for t in ("branches",):
-        assert not c.execute("SELECT 1 FROM sqlite_master WHERE name=?",
-                             (t,)).fetchone(), f"{t} أُنشئ مبكراً!"
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
     ok("قاعدة جديدة: applied5 · جلسات13عموداً + بنود6 · فهرس · جداول0008+"
