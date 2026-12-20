@@ -267,3 +267,67 @@ def run_migrations(db_path, migrations: Optional[Sequence[Migration]] = None) ->
         return report
     finally:
         conn.close()
+
+
+# ===== المرحلة3، الخطوة2 — الترحيلات المعتمدة (0000 + 0001) =====
+# نطاق هذه الخطوة (طلب صريح): بوابة0000 + جدول warehouses + المخزن MAIN فقط.
+# warehouse_stock وفهارسها و0002+ مؤجلة لخطوات لاحقة بموافقة — لا يُنشئ هذا
+# الملف أي جدول ERP غير المعتمد هنا.
+
+_WHS_0001_SQL = """
+CREATE TABLE IF NOT EXISTS warehouses (
+  id INTEGER PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  address TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+INSERT OR IGNORE INTO warehouses (code, name, is_default, active, address, created_at)
+VALUES ('MAIN', 'المخزن الرئيسي', 1, 1, '', datetime('now', 'localtime'));
+"""
+
+
+def _preflight_0000(conn: sqlite3.Connection) -> None:
+    """0000 — بوابة توافق البيانات القديمة: قراءة فقط، لا تعديل أي رصيد.
+
+    · فحص بنية قديمة: وجود products وعمود stock (قاعدة جديدة = تجاوز)
+    · الفحص الحسابي بـ COALESCE(stock, 0) — الـNULL يُعامَل صفراً لا عيباً
+    · أي رصيد سالب → MigrationGateError يوقف الترحيل قبل0001 (شرط5.10)
+    """
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    if "products" not in tables:
+        return  # قاعدة جديدة — لا بيانات قديمة للفحص
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(products)")]
+    if "stock" not in cols:
+        raise MigrationGateError(
+            "بنية غير متوقعة: جدول products موجود لكن عمود stock مفقود")
+    bad = conn.execute(
+        "SELECT COUNT(*) FROM products WHERE COALESCE(stock, 0) < 0"
+    ).fetchone()[0]
+    if bad:
+        sample = conn.execute(
+            "SELECT id, name_ar, stock FROM products "
+            "WHERE COALESCE(stock, 0) < 0 LIMIT 20"
+        ).fetchall()
+        listing = ", ".join(f"#{r[0]} {r[1]} ({r[2]})" for r in sample)
+        raise MigrationGateError(
+            f"بيانات قديمة غير متوافقة: {bad} منتج برصيد سالب — "
+            f"أصلحها يدوياً من شاشة المنتجات (لن يُعدَّل أي رصيد تلقائياً). "
+            f"عيّنة: {listing}")
+
+
+if not any(m.version == "0000_preflight_data" for m in MIGRATIONS):
+    register(Migration(
+        version="0000_preflight_data",
+        fn=_preflight_0000,
+        description="بوابة: بنية قديمة + COALESCE(stock,0) — إيقاف عند السالب",
+    ))
+if not any(m.version == "0001_warehouses" for m in MIGRATIONS):
+    register(Migration(
+        version="0001_warehouses",
+        sql=_WHS_0001_SQL,
+        description="جدول warehouses + المخزن MAIN (INSERT OR IGNORE — بلا تكرار)",
+    ))

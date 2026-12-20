@@ -199,8 +199,9 @@ def main():
     except ValueError:
         pass
     mig.MIGRATIONS.remove(mreg)
-    assert mig.MIGRATIONS == [], "السجل يجب أن يبقى فارغاً (بلا ERP في هذه الخطوة)"
-    ok("register(): منع تكرار الإصدار + السجل العام فارغ (صفر جدول ERP)")
+    versions = [m.version for m in mig.MIGRATIONS]
+    assert versions == ["0000_preflight_data", "0001_warehouses"], versions
+    ok(f"register(): منع تكرار الإصدار + السجل = المعتمد فقط {versions}")
 
     print("ALL OK")
 
