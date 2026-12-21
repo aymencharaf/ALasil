@@ -201,8 +201,110 @@ def main():
     mig.MIGRATIONS.remove(mreg)
     versions = [m.version for m in mig.MIGRATIONS]
     assert versions == ["0000_preflight_data", "0001_warehouses",
-                        "0002_warehouse_stock"], versions
+                        "0002_warehouse_stock",
+                        "0003_audit_log", "0004_inventory",
+                        "0005_transfers", "0006_purchase_orders",
+ "0007_loyalty_promotions",
+ "0008_branches_sync_devices",
+ "0009_indexes_legacy",
+ "0010_warehouse_backfill"], versions
     ok(f"register(): منع تكرار الإصدار + السجل = المعتمد فقط {versions}")
+
+    # ===== H) M-1: نسخة واحدة قبل أول حفظ فعلي · تأجيل بلا نسخة =====
+    def _deferred_fn(conn):
+        raise mig.MigrationDeferredError("مؤجَّل للاختبار")
+
+    def fresh(name):
+        d = work / name
+        if d.exists():
+            shutil.rmtree(d)
+        d.mkdir(parents=True)
+        return d / f"{name}.db"
+
+    def backup_files(dbase):
+        bdir = Path(dbase).parent / "backups"
+        if not bdir.exists():
+            return []
+        return sorted(bdir.glob("pre_migration_*.db"))
+
+    # H1) جميع الترحيلات المتبقية مؤجَّلة: صفر نسخة جديدة
+    h1 = fresh("h1")
+    r_h1 = mig.run_migrations(
+        h1, migrations=[mig.Migration("H_defer_a", fn=_deferred_fn),
+                        mig.Migration("H_defer_b", fn=_deferred_fn)])
+    assert r_h1["applied"] == [] and not r_h1["skipped"], r_h1
+    assert r_h1["deferred"] == ["H_defer_a", "H_defer_b"], r_h1
+    assert r_h1["backup"] is None, r_h1
+    assert backup_files(h1) == [], [p.name for p in backup_files(h1)]
+    assert mig.applied_versions(h1) == {}
+    ok("H1) كل المتبق مؤجَّل: صفر Backup · deferred×2 ·0 تسجيل")
+
+    # H2) ترحيل قابل للتنفيذ: Backup قبل التنفيذ — محتواها ما قبل التغيير
+    h2 = fresh("h2")
+    r_h2 = mig.run_migrations(
+        h2, migrations=[mig.Migration("H_ok", sql="CREATE TABLE h2_t (x);")])
+    assert r_h2["applied"] == ["H_ok"] and r_h2["backup"], r_h2
+    assert len(backup_files(h2)) == 1, [p.name for p in backup_files(h2)]
+    bk = sqlite3.connect(str(r_h2["backup"]))
+    assert bk.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE name='h2_t'"
+    ).fetchone()[0] == 0, "النسخة يجب أن تسبق التغيير!"
+    bk.close()
+    cc = sqlite3.connect(str(h2))
+    assert cc.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE name='h2_t'"
+    ).fetchone()[0] == 1, "التطبيق الفعلي مفقود"
+    cc.close()
+    ok("H2) تنفيذ فعلي: Backup1 قبل الحفظ (محتواها ما قبل التغيير) · مطبَّق بعدها")
+
+    # H3) ترحيل قابل يتبعه مؤجَّل: Backup واحد فقط
+    h3 = fresh("h3")
+    r_h3 = mig.run_migrations(
+        h3, migrations=[mig.Migration("H_ok3", sql="CREATE TABLE h3_t (x);"),
+                        mig.Migration("H_defer3", fn=_deferred_fn)])
+    assert r_h3["applied"] == ["H_ok3"], r_h3
+    assert r_h3["deferred"] == ["H_defer3"], r_h3
+    assert r_h3["backup"] is not None
+    assert len(backup_files(h3)) == 1, [p.name for p in backup_files(h3)]
+    ok("H3) قابل يتبعه مؤجَّل: Backup واحد بالضبط (بلا تكرار)")
+
+    # H4) فشل ترحيل بعد Backup: الناجح محفوظ · الفاشل رُجع · خطأ مسجَّل
+    h4 = fresh("h4")
+    try:
+        mig.run_migrations(
+            h4, migrations=[mig.Migration("H_ok4", sql="CREATE TABLE h4_t (x);"),
+                            mig.Migration("H_bad4",
+                                          sql="SELECT * FROM no_such_h4;")])
+        raise AssertionError("الفشل لم يُرفع")
+    except mig.MigrationError as e:
+        assert "H_bad4" in str(e), str(e)
+    cc = sqlite3.connect(str(h4))
+    applied_h4 = [r[0] for r in cc.execute(
+        "SELECT version FROM schema_migrations ORDER BY version")]
+    err_h4 = cc.execute("SELECT COUNT(*) FROM migration_errors"
+                        " WHERE version='H_bad4'").fetchone()[0]
+    t4 = cc.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='h4_t'"
+                    ).fetchone()[0]
+    gone_h4 = cc.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE name='no_such_h4'"
+    ).fetchone()[0]
+    cc.close()
+    assert applied_h4 == ["H_ok4"], applied_h4
+    assert err_h4 == 1 and t4 == 1 and gone_h4 == 0
+    assert len(backup_files(h4)) == 1, [p.name for p in backup_files(h4)]
+    ok("H4) فشل بعد Backup: الناجح مطبَّق · الفاشل رُجع · خطأ مسجَّل · Backup1")
+
+    # H5) إعادة التشغيل بعد التأجيل: لا تراكم Backup جديد
+    h5 = fresh("h5")
+    only_deferred = [mig.Migration("H_defer5", fn=_deferred_fn)]
+    r1 = mig.run_migrations(h5, migrations=only_deferred)
+    n1 = len(backup_files(h5))
+    r2 = mig.run_migrations(h5, migrations=only_deferred)
+    n2 = len(backup_files(h5))
+    assert r1["backup"] is None and r2["backup"] is None, (r1, r2)
+    assert r1["deferred"] == r2["deferred"] == ["H_defer5"]
+    assert n1 == n2 == 0, (n1, n2)
+    ok("H5) إعادة تشغيل بعد التأجيل:0 نسخة في المرتين · صفر تراكم (M-1)")
 
     print("ALL OK")
 

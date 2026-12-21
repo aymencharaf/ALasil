@@ -54,7 +54,7 @@
 
 | # | الحقيقة (مُتحقق) | الأثر على التصميم |
 |---|---|---|
-| R1 | **0 فهرس** في القاعدة (`CREATE INDEX` غير موجود إطلاقاً) | `0008` يضيف أول فهارس — تحسين بلا تغيير سلوكي |
+| R1 | **0 فهرس** في القاعدة (`CREATE INDEX` غير موجود إطلاقاً) | `0009` يضيف أول فهارس — تحسين بلا تغيير سلوكي |
 | R2 | **`PRAGMA foreign_keys = ON` مفعّل** في `get_conn()` (database.py L75) | الـFKs والـCASCADE **تعمل فعلياً** — جداولنا الجديدة ستعمل كما تُصمَّم |
 | R3 | الاتصال per-call عبر `get_conn()` (WAL + busy_timeout=8000 + Row) | الترحيل يستخدم اتصاله الخاص + `BEGIN IMMEDIATE` (يطلب قفل الكتابة فوراً) |
 | R4 | **`backup_db(dest)` و`integrity_ok(path)` موجودان** (Backup API + فحص + حذف النسخة التالفة) | **يُعاد استخدامهما حرفياً** — لا نكتب نسخاً احتياطياً بديلاً |
@@ -72,8 +72,8 @@
 |---|---|---|
 | D1 | لا حذف/تغيير أي جدول أو عمود موجود | كل SQL إضافي فقط؛ لا `DROP`/`ALTER` على قائم |
 | D2 | `products.stock` يبقى كما هو | لا لمسه — حتى في backfill (قراءة فقط) |
-| D3 | إنشاء المخزن الرئيسي تلقائياً اسمه **`MAIN`** | `INSERT` idempotent في `0009` (وليس في `0001` — فصل البيانات عن البنية) |
-| D4 | نقل أرصدة المنتجات القديمة إلى `warehouse_stock` | backfill في `0009` بقراءة `COALESCE(stock,0)` فقط |
+| D3 | إنشاء المخزن الرئيسي تلقائياً اسمه **`MAIN`** | `INSERT` idempotent في `0001` (كما دُمج — PR #39) ودفاعياً في `0010` |
+| D4 | نقل أرصدة المنتجات القديمة إلى `warehouse_stock` | backfill في `0010` (**مؤجَّل — بعد تفعيل المزامنة §7.1**) بقراءة `COALESCE(stock,0)` فقط |
 | D5 | `products.stock` = مرآة **MAIN فقط** | دالة موحدة `sync_main_stock(conn, product_id)` داخل كل Tx |
 | D6 | البيع الحالي من MAIN فقط | دوال البيع الحالية **بلا تغيير استعلامات** — خطاف المرآة فقط |
 | D7 | المخازن الأخرى لا تدخل البيع حتى تطوير اختيار المخزن | لا تعديل منطق POS في هذه المرحلة/التالية قبل اختيار المخزن |
@@ -91,7 +91,7 @@
 
 ```sql
 CREATE TABLE IF NOT EXISTS schema_migrations (
-  version     TEXT PRIMARY KEY,        -- '0000_preflight_data' … '0009_warehouse_backfill'
+  version     TEXT PRIMARY KEY,        -- '0000_preflight_data' … '0010_warehouse_backfill'
   applied_at  TEXT NOT NULL,
   checksum    TEXT NOT NULL,           -- sha256 لنص الترحيل المسجَّل
   duration_ms INTEGER NOT NULL DEFAULT 0
@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS warehouses (
   created_at TEXT NOT NULL
 );
 
+-- 0002_warehouse_stock (بنية فقط — النقل مؤجل إلى 0010)
 CREATE TABLE IF NOT EXISTS warehouse_stock (
   id           INTEGER PRIMARY KEY,
   warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
@@ -142,7 +143,7 @@ CREATE INDEX IF NOT EXISTS idx_whstock_product ON warehouse_stock(product_id);
 ###3.2 `audit_log` — سجل التدقيق
 
 ```sql
--- 0002_audit_log
+-- 0003_audit_log
 CREATE TABLE IF NOT EXISTS audit_log (
   id             INTEGER PRIMARY KEY,
   created_at     TEXT NOT NULL,
@@ -174,7 +175,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_entity  ON audit_log(entity, entity_id);
 ###3.3 `inventory_sessions` + `inventory_session_items` — الجرد
 
 ```sql
--- 0003_inventory
+-- 0004_inventory
 CREATE TABLE IF NOT EXISTS inventory_sessions (
   id               INTEGER PRIMARY KEY,
   session_no       TEXT UNIQUE NOT NULL,      -- CNT-YYYYMMDD-###
@@ -210,7 +211,7 @@ CREATE INDEX IF NOT EXISTS idx_inv_items_session ON inventory_session_items(sess
 > **تصحيح الاسم عن التصميم السابق:** `stock_transfer_items` (كما اعتمد المستخدم) — وليس `stock_transfers_items`.
 
 ```sql
--- 0004_transfers
+-- 0005_transfers
 CREATE TABLE IF NOT EXISTS stock_transfers (
   id                 INTEGER PRIMARY KEY,
   transfer_no        TEXT UNIQUE NOT NULL,    -- TRF-YYYYMMDD-###
@@ -246,7 +247,7 @@ CREATE INDEX IF NOT EXISTS idx_trf_status ON stock_transfers(status, created_at)
 ###3.5 `purchase_orders` + البنود + الاستلام
 
 ```sql
--- 0005_purchase_orders
+-- 0006_purchase_orders
 CREATE TABLE IF NOT EXISTS purchase_orders (
   id            INTEGER PRIMARY KEY,
   po_no         TEXT UNIQUE NOT NULL,         -- PO-YYYYMMDD-###
@@ -306,7 +307,7 @@ CREATE INDEX IF NOT EXISTS idx_po_items    ON purchase_order_items(po_id);
 ###3.6 الولاء + الكوبونات + التصنيفات + العروض
 
 ```sql
--- 0006_loyalty_promotions
+-- 0007_loyalty_promotions
 CREATE TABLE IF NOT EXISTS loyalty_points (
   id          INTEGER PRIMARY KEY,
   customer_id INTEGER NOT NULL REFERENCES customers(id),
@@ -376,7 +377,7 @@ CREATE INDEX IF NOT EXISTS idx_disc_sale ON sale_discount_lines(sale_id);
 ###3.7 الفروع + المزامنة + الأجهزة + الدفعات
 
 ```sql
--- 0007_branches_sync_devices
+-- 0008_branches_sync_devices
 CREATE TABLE IF NOT EXISTS branches (
   id         INTEGER PRIMARY KEY,
   code       TEXT UNIQUE NOT NULL,
@@ -430,7 +431,7 @@ CREATE INDEX IF NOT EXISTS idx_batches_product ON product_batches(product_id);
 ##4. الفهارس على الجداول القائمة (أسماء أعمدة مُتحقق منها — §1.1)
 
 ```sql
--- 0008_indexes_legacy  (كلها IF NOT EXISTS — آمنة على أي نسخة)
+-- 0009_indexes_legacy  (كلها IF NOT EXISTS — آمنة على أي نسخة)
 -- منتجات / فئات
 CREATE INDEX IF NOT EXISTS idx_products_barcode  ON products(barcode);
 CREATE INDEX IF NOT EXISTS idx_products_sku      ON products(sku);
@@ -609,9 +610,9 @@ if count > 0:
 # ناجح = يُسجَّل في schema_migrations كأي ترحيل (لا يُعاد فحصه)
 ```
 - **جديد وقديم معاً:** قاعدة جديدة = `products` فارغة → الفحص يمرّ تلقائياً.
-- لا نُنشئ `warehouse_stock` إلا بعده (التالي `0001`).
+- لا نُنشئ `warehouse_stock` إلا بعد البوابة: `0001_warehouses` (بنية) ثم `0002_warehouse_stock`.
 
-#### `0001_warehouses` — بنية المخازن (بلا بيانات)
+#### `0001_warehouses` — جدول المخازن + صف MAIN (معتمد ومُنفَّذ — لا يتغيّر)
 
 ```sql
 CREATE TABLE IF NOT EXISTS warehouses (
@@ -623,6 +624,16 @@ CREATE TABLE IF NOT EXISTS warehouses (
   address TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
+INSERT OR IGNORE INTO warehouses (code, name, is_default, active, address, created_at)
+VALUES ('MAIN', 'المخزن الرئيسي', 1, 1, '', datetime('now', 'localtime'));
+```
+
+- **مُسجَّل فعلياً بـchecksum ثابت (PR #39) — لا يُعدَّل ولا يُعاد ترقيمه** (قرار2026-11-28).
+- `warehouse_stock` أُخرج من هذا الترحيل إلى `0002_warehouse_stock` الجديد أدناه.
+
+#### `0002_warehouse_stock` — بنية الأرصدة فقط (بلا نقل بيانات)
+
+```sql
 CREATE TABLE IF NOT EXISTS warehouse_stock (
   id INTEGER PRIMARY KEY,
   warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
@@ -635,7 +646,17 @@ CREATE INDEX IF NOT EXISTS idx_whstock_wh ON warehouse_stock(warehouse_id);
 CREATE INDEX IF NOT EXISTS idx_whstock_product ON warehouse_stock(product_id);
 ```
 
-#### `0002_audit_log`
+- **النطاق المعتمد (2026-11-28): الجدول + الفهرسان فقط** — **لا نقل أرصدة إطلاقاً** في هذا الترحيل.
+- FK بدون `ON DELETE` = **NO ACTION** (§5.2 — حذف منتج/مخزن له رصيد ممنوع) · `CHECK (qty >= 0)` (خط دفاع أخير) · `UNIQUE (warehouse_id, product_id)` (صف واحد لكل مخزن/منتج).
+- `qty REAL` مقابل `products.stock INTEGER` → **مطابقة عددية** بهامش `1e-6` (§12.4 · §10).
+- الفهارسان **فقط**: `idx_whstock_wh` + `idx_whstock_product` (لا غير — قرار صريح).
+- **التحقق البنائي قبل الاعتماد (مُنفَّذ فعلياً — `_fn_0002`):** قبل تنفيذ أي جملة يفحص الترحيل بنية جدول `warehouse_stock` القائم بقراءة `PRAGMA` فقط (قراءة بلا أي كتابة): الأعمدة الخمسة — الاسم والنوع و`NOT NULL` والافتراضي والمفتاح الأساسي · تفرّد يغطي `UNIQUE (warehouse_id, product_id)` بالضبط · علاقات `products`/`warehouses` بسلوك `NO ACTION` · وجود نص `CHECK (qty >= 0)`.
+- **الجدول غائب** → يُنشأ بالـDDL المعتمد أعلاه (الجمل الثلاث كما هي).
+- **موجود وبنيته مطابقة** → يستمر الترحيل؛ تنفيذ `IF NOT EXISTS` بلا أثر على الجدول، وإن كان **أحد الفهارسين المطلوبين ناقصاً يُنشأ الفهرس الناقص**.
+- **موجود وبنيته غير مطابقة** → يُرفع `MigrationGateError` برسالة تسرد الاختلافات، فيُنفّذ المحرك **`ROLLBACK` ولا يُسجَّل الترحيل في `schema_migrations`** — والجدول القائم وصفوفه تبقى كما هي (بلا `DROP` ولا إعادة إنشاء) — **وتُسجَّل تفاصيل الخطأ في `migration_errors`** باتصال مستقل بعد الرجوع (§3.0 · شرط5.9).
+- **نقل الأرصدة (backfill) مؤجَّل إلى `0010_warehouse_backfill`** — آخر مرحلة، **بعد تفعيل مزامنة المخزون `sync_main_stock` (§7.1)** (قرار الخيار ج2).
+
+#### `0003_audit_log` (معتمد ومُنفَّذ)
 
 ```sql
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -660,15 +681,17 @@ CREATE INDEX IF NOT EXISTS idx_audit_corr ON audit_log(correlation_id);
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity, entity_id);
 ```
 
-#### `0003_inventory` · `0004_transfers` · `0005_purchase_orders` · `0006_loyalty_promotions` · `0007_branches_sync_devices`
+#### `0004_inventory` · `0005_transfers` · `0006_purchase_orders` · `0007_loyalty_promotions` · `0008_branches_sync_devices` — (منفَّذ: `0004`–`0008`)
 
 الـSQL الكامل مطابق حرفياً للفقرات §3.3 · §3.4 · §3.5 · §3.6 · §3.7 أعلاه (كلها `IF NOT EXISTS` داخل معاملة مستقلة).
 
-#### `0008_indexes_legacy`
+#### `0009_indexes_legacy` — (منفَّذ ✓)
 
-الفهرس الكامل مطابق للفقرة §4.
+الفهرس الكامل مطابق للفقرة §4. **التحقق قبل الإضافة:** 20 نمط استعلام مُثبت في كود النظام + فهرسان وقائيان (`idx_sales_customer`/`idx_sales_user`) — رُصدت عند التنفيذ. على قاعدة جديدة بلا جداول `init_db` يتخطّى0009 بلا خطأ (الفهارس تُنشأ عند تشغيله على قاعدة فيها الجداول).
 
-#### `0009_warehouse_backfill` — نقل الأرصدة إلى MAIN (آخر خطوة بيانات)
+#### `0010_warehouse_backfill` — نقل الأرصدة إلى MAIN (آخر مرحلة · **منفَّذ ✓ · مؤجَّل تشغيلياً**)
+
+> **حالة التنفيذ:** الكود والبوابة والتحقق مُنفَّذة ومُختبرة — لكن النقل **لا يعمل اليوم**: `_sync_ready()` ترفض (`warehouses.py`/`sync_main_stock` وخطافات §7.2 غائبة) → `MigrationDeferredError` → المحرك يُؤجِّل بلا تسجيل ولا خطأ (`report["deferred"]`) ويُعيد المحاولة لاحقاً. آليات النقل (تغطية/هامش `1e-6`/NULL/عشرية/ROLLBACK بلا جزئية) مُختبرة باستدعاء مباشر في `_migration_0010_test.py`.
 
 ```sql
 -- داخل BEGIN IMMEDIATE (نفس الترتيب: أنشئ MAIN إن غاب → انسخ → تحقق → COMMIT)
@@ -685,14 +708,25 @@ WHERE NOT EXISTS (
 );
 -- (يشمل المنتجات برصيد 0 لضمان صفرية التطابق)
 
--- تحقق إلزامي قبل COMMIT (فشل ≠0 صف ⇒ رفع استثناء ⇒ ROLLBACK كامل):
---   A = SELECT COALESCE(SUM(COALESCE(stock,0)),0) FROM products
---   B = SELECT COALESCE(SUM(qty),0) FROM warehouse_stock
---        WHERE warehouse_id = (SELECT id FROM warehouses WHERE code='MAIN')
---   يجب A == B (مطابقة عددية)
+-- تحقق إلزامي قبل COMMIT — منتجًا بمنتج بهامش 1e-6 (قرار2026-11-28):
+--   mismatch = SELECT COUNT(*) FROM products p
+--     WHERE NOT EXISTS (
+--       SELECT 1 FROM warehouse_stock s
+--       WHERE s.warehouse_id = (SELECT id FROM warehouses WHERE code='MAIN')
+--         AND s.product_id = p.id
+--         AND ABS(s.qty - COALESCE(p.stock, 0)) < 1e-6)
+--   يجب mismatch = 0  ⇒ يغطي اكتمال التغطية + التطابق + صفرية NULL/0،
+--   ويستلزم رياضيًا SUM(COALESCE(stock,0)) == SUM(qty@MAIN).
+--   أي فشل ≠ 0 ⇒ رفع استثناء ⇒ ROLLBACK كامل (لا جزئية)
 ```
 
-**ضمانات:** `products.stock` **لا يُقرأ إلا للقراءة** — لا `UPDATE`/`INSERT` على `products` إطلاقاً (شرط5.11) · idempotent (لأن `NOT EXISTS`) · `INSERT OR IGNORE` لـMAIN · التطابق مُتحقَّق منه داخل نفس المعاملة.
+**ضمانات وشروط التنفيذ (قرارات2026-11-28):**
+- **مؤجَّل إلى آخر مرحلة** — لا يُنفَّذ إلا بعد تجهيز منطق المزامنة في التطبيق.
+- **شرط سابق إلزامي:** تفعيل `sync_main_stock` (§7.1) وخطافات المرآة (§7.2) **يسبق** هذا النقل — وإلا انحراف فوري بين `products.stock` و`warehouse_stock[MAIN]` بلا مصلِّح (`reconcile_stock` §7.4 كاشف لا مصلِح).
+- `products.stock` **قراءة فقط** — لا `UPDATE`/`INSERT` على `products` إطلاقاً (شرط5.11).
+- **`INSERT` عادي مع `WHERE NOT EXISTS`** — ممنوع `INSERT OR IGNORE` على صفوف الأرصدة (لا إخفاء لانتهاكات `CHECK`/`UNIQUE` — الفشل صريح ⇒ تراجع) · `INSERT OR IGNORE` يبقى مسموحًا فقط لصف `MAIN` الدفاعي أعلاه.
+- idempotent بثلاث طبقات: قفز `skipped` من المحرك + `NOT EXISTS` + `UNIQUE(warehouse_id, product_id)`.
+- التطابق **منتَجًا بمنتج بهامش `1e-6`** داخل نفس المعاملة قبل `COMMIT` (أقوى من فحص SUM وحده).
 
 ###6.3 ملخص الترتيب
 
@@ -700,11 +734,12 @@ WHERE NOT EXISTS (
 |---|---|---|---|
 | — | محرك: `schema_migrations` + `migration_errors` | تحكم | قبل أي ترحيل، خارج معاملات |
 | **1** | `0000_preflight_data` | بوابة بيانات | **فحص `products.stock` قبل إنشاء `warehouse_stock` (مع CHECK)** |
-| 2 | `0001_warehouses` | بنية | الجداول جاهزة للـbackfill |
-| 3 | `0002_audit_log` | بنية | التدقيق جاهز قبل أي جدول عمليات |
-| 4–8 | `0003…0007` | بنية | جداول المرحلة2+ (لا تغيير قائم) |
-| 9 | `0008_indexes_legacy` | أداء | فهارس الجداول القائمة (بأسماء مُتحقق منها) |
-| **10** | `0009_warehouse_backfill` | **بيانات** | آخر خطوة: نسخ + تحقق التطابق |
+| 2 | `0001_warehouses` | بنية | `warehouses` + صف `MAIN` — **معتمد ومُسجَّل، بلا تغيير** |
+| **3** | `0002_warehouse_stock` | بنية | `warehouse_stock` + الفهرسان — **بلا نقل بيانات** |
+| 4 | `0003_audit_log` | بنية | التدقيق جاهز قبل أي جدول عمليات |
+| 5–9 | `0004…0008` | بنية | جداول المرحلة2+ (لا تغيير قائم) |
+| 10 | `0009_indexes_legacy` | أداء | فهارس الجداول القائمة (بأسماء مُتحقق منها) |
+| **11** | `0010_warehouse_backfill` | **بيانات** | **آخر مرحلة — مؤجَّل: بعد تفعيل `sync_main_stock` (§7.1) فقط** |
 
 ###6.4 النسخ الاحتياطي والاسترجاع
 
@@ -730,7 +765,7 @@ backup_db(dest)     # ← SQLite Backup API (آمن مع WAL) + integrity_check
 
 | # | السيناريو | السلوك المتوقع (مُتحقَّق في الاختبارات) |
 |---|---|---|
-| M1 | **قاعدة جديدة** | كل الترحيلات تُطبَّق تباعاً · `schema_migrations` =10 صفوف (0000–0009) · `products` فارغة → backfill ينسخ صفرياً · MAIN موجود |
+| M1 | **قاعدة جديدة** | كل الترحيلات تُطبَّق تباعاً · `schema_migrations` =11 صفاً (0000–0010) · `products` فارغة → backfill ينسخ صفرياً · MAIN موجود |
 | M2 | **قاعدة قديمة ببيانات فعلية** | بوابة0000 تمرّ → نسخ احتياطي → بنية → فهارس → نسخ الأرصدة → `SUM(products) == SUM(MAIN)` · **`products.stock` بلا أي تغيير** |
 | M3 | نقل أرصدة | كل منتج له صف في `warehouse_stock[MAIN]` بقيمة `COALESCE(stock,0)` |
 | M4 | تطابق المرآة | `ABS(products.stock − warehouse_stock[MAIN]) < 1e-6` لكل منتج |
@@ -753,6 +788,8 @@ backup_db(dest)     # ← SQLite Backup API (آمن مع WAL) + integrity_check
 
 > **`products.stock` ≡ `warehouse_stock.qty WHERE warehouse_id = MAIN`** (D5/D9)
 > يُصان عبر دالة واحدة `sync_main_stock(conn, product_id)` تُستدعى **داخل نفس الـTransaction** بعد أي حركة لمنتج في MAIN · لا استثناءات · لا استعلامات بيع تتغير (D6/D12).
+>
+> **شرط ترتيب (2026-11-28):** تفعيل `sync_main_stock` وخطافات المرآة (§7.2) **يسبق إلزامياً** `0010_warehouse_backfill` (§6.2/§6.3) — النقل قبل المزامنة = انحراف بين المرآتين بلا مصلِّح.
 
 ###7.2 جدول العمليات
 
@@ -786,7 +823,7 @@ backup_db(dest)     # ← SQLite Backup API (آمن مع WAL) + integrity_check
 | # | الشرط | الفرض على مستوى القاعدة | الفرض على مستوى التطبيق |
 |---|---|---|---|
 | 4.1 | منع المخزون السالب | `CHECK(qty>=0)` · `CHECK(qty>0)` للبنود | فحص `new_qty>=0` قبل كل حركة |
-| 4.2 | لا `warehouse_stock` قبل فحص الأرصدة | ترتيب `0000 ← 0001` (§6.3) | المحرّك يرفض تجاوز البوابة |
+| 4.2 | لا `warehouse_stock` قبل فحص الأرصدة | ترتيب `0000 ← 0001 ← 0002` (§6.3) | المحرّك يرفض تجاوز البوابة |
 | 4.3 | منع اعتماد التحويل مرتين | — | `UPDATE … WHERE status='draft'` + rowcount |
 | 4.4 | منع التحويل لنفس المخزن | `CHECK (from<>to)` | فحص مبكر برسالة عربية |
 | 4.5 | منع التعديل بعد الاعتماد | — | كل CRUD مشترط `status='draft'` |
@@ -808,7 +845,7 @@ backup_db(dest)     # ← SQLite Backup API (آمن مع WAL) + integrity_check
 **`tests/_migration_test.py`** — الترحيل والنسخ الاحتياطي:
 | # | السيناريو | إدعاء الاختبار |
 |---|---|---|
-| T1 | قاعدة جديدة | `init + run_migrations` →10 إصدارات في `schema_migrations` · MAIN موجود |
+| T1 | قاعدة جديدة | `init + run_migrations` →11 إصداراً (0000–0010) في `schema_migrations` · MAIN موجود |
 | T2 | قاعدة قديمة ببيانات فعلية | fixture (منتجات+مبيعات+عملاء حقيقيون) → ترحيل → كل صفوف `sales/customers/products` **بالعدد والقيم نفسها** قبل/بعد |
 | T3 | نقل الأرصدة إلى MAIN | لكل منتج: `warehouse_stock[MAIN].qty == COALESCE(stock,0)` |
 | T4 | تطابق المرآة | `reconcile` =0 فروقات بعد الترحيل |
@@ -883,17 +920,17 @@ cd /home/user/ALasil && timeout 180 env QT_QPA_PLATFORM=offscreen \
 
 ##11. ملفات التنفيذ المقترحة (المرحلة3 — بعد موافقة صريحة فقط)
 
-| الحالة | الملف | المحتوى |
-|---|---|---|
-| 🆕 | `migrations.py` | المحرّك + `0000–0009` + البوابة + checksum + `backup_db` |
-| 🆕 | `audit.py` | `audit(conn, …)` + `correlation_id` + سياسة عدم الحذف |
-| 🆕 | `warehouses.py` | MAIN + `sync_main_stock` + `reconcile_stock` + التحويلات |
-| 🆕 | `inventory.py` | الجرد والتسوية |
-| 🆕 | `purchase_orders.py` | PO + الاستلام الجزئي |
-| 🆕 | `tests/_migration_test.py` · `_warehouse_test.py` · `_po_test.py` · `_audit_test.py` | §9.1 |
-| ✏️ محدود | `database.py` | سطر واحد: استدعاء `run_migrations` في نهاية `init_db()` + خطافات المرآة في دوال البيع/الشراء/الإرجاع/الحذف/التسوية (بلا تغيير استعلامات قراءة) |
-| ✏️ محدود | `main.py` | صفحات الواجهة (لاحقاً — ليس في أول خطوة) |
-| 🚫 بلا تغيير | `receipt.py` · استعلامات البيع · الجداول القائمة ·14 حزمة اختبار موجودة | D1/D12 |
+| الحالة | الملف | المحتوى | حالة التنفيذ |
+|---|---|---|---|
+| 🆕 | `migrations.py` | المحرّك + `0000–0010` + البوابة + checksum + `backup_db` | ✅ **منفَّذ**: `0000`–`0010` — `0010` **مؤجَّل تشغيلياً** (`MigrationDeferredError` حتى جاهزية `sync_main_stock` §7.1) |
+| 🆕 | `audit.py` | `audit(conn, …)` + `correlation_id` + سياسة عدم الحذف | 📋 مخطط — لم يُنشأ بعد |
+| 🆕 | `warehouses.py` | MAIN + `sync_main_stock` + `reconcile_stock` + التحويلات | 📋 مخطط — لم يُنشأ بعد |
+| 🆕 | `inventory.py` | الجرد والتسوية | 📋 مخطط — لم يُنشأ بعد |
+| 🆕 | `purchase_orders.py` | PO + الاستلام الجزئي | 📋 مخطط — لم يُنشأ بعد |
+| 🆕 | `tests/_migration_test.py` · `_warehouse_test.py` · `_po_test.py` · `_audit_test.py` | §9.1 | 📋 مخطط — هذه الملفات غير موجودة بعد (تغطية `0000–0002` موجودة في `tests/_migration_0000_0001_test.py` · `_migration_0002_test.py` · `_migrations_engine_test.py`) |
+| ✏️ محدود | `database.py` | سطر واحد: استدعاء `run_migrations` في نهاية `init_db()` + خطافات المرآة في دوال البيع/الشراء/الإرجاع/الحذف/التسوية (بلا تغيير استعلامات قراءة) | 📋 مخطط — **لم يُعدَّل بعد** (بلا استدعاء `run_migrations`) |
+| ✏️ محدود | `main.py` | صفحات الواجهة (لاحقاً — ليس في أول خطوة) | 📋 مخطط — لم يُعدَّل بعد |
+| 🚫 بلا تغيير | `receipt.py` · استعلامات البيع · الجداول القائمة ·14 حزمة اختبار موجودة | D1/D12 | ✅ مُلتزم به — بلا تغيير (كما هو) |
 
 **ترتيب التنفيذ المقترح (كل خطوة: اختبارات + ALL OK قبل التالية — شرط10):**
 1. `migrations.py` + `_migration_test` (قاعدة قديمة ببيانات فعلية) ← بوابة + نسخ احتياطي + تطابق.

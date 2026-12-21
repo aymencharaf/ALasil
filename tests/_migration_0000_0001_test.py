@@ -119,8 +119,14 @@ def main():
     assert "INSERT OR IGNORE" in sql and "'MAIN'" in sql
     assert mig.MIGRATIONS[0].version == "0000_preflight_data"
     assert [m.version for m in mig.MIGRATIONS] == [
-        "0000_preflight_data", "0001_warehouses", "0002_warehouse_stock"]
-    ok("SQL المعتمد + ترتيب السجل:0000 ←0001 (بلا0002+)")
+        "0000_preflight_data", "0001_warehouses", "0002_warehouse_stock",
+        "0003_audit_log", "0004_inventory", "0005_transfers",
+        "0006_purchase_orders",
+        "0007_loyalty_promotions",
+        "0008_branches_sync_devices",
+        "0009_indexes_legacy",
+        "0010_warehouse_backfill"]
+    ok("SQL المعتمد + ترتيب السجل:0000 ←… ←0010")
 
     # ===== T1) قاعدة جديدة =====
     new_db = WORK / "new.db"

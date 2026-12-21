@@ -1,16 +1,16 @@
 """المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — بلا نقل بيانات).
 
 C1) checksums:0000/0001 بقيم مُثبّتة (لم تتغيّر قط) +0002 من مصدر _fn_0002
-R1) registry = [0000,0001,0002] بالضبط — لا0003+ إطلاقاً
+R1) registry بالضبط [0000..0009] + checksums0000–0003 ثابتة
 R3) لا ربط المحرك بـinit_db: database.py/main.py لا يذكران run_migrations/migrations
-S1) قاعدة جديدة: applied3 · الجدول + الفهرسان ·0 صف · لا products (لا نقل أصلاً) · MAIN
+S1) قاعدة جديدة: applied كاملاً (حسب السجل) · الجدول + الفهرسان ·0 صف · لا products (لا نقل أصلاً) · MAIN
 S2) قاعدة قديمة معزولة: منتجات (10 ·12.5 ·0 ·NULL) → بعد الترحيل الكامل:
     warehouse_stock **0 صف** (لا backfill) · بصمة products **13 عموداً بما فيها
     image** Identical · integrity ok
 S4) القيود بهوية القيد الفعلي في رسالة SQLite: CHECK · NOT NULL qty ·
     NOT NULL updated_at · UNIQUE · FK مخزن · FK منتج · حذف مخزن/منتج مرفوض
     + بقاء السجلات الأصلية بعد فشل الحذف · عشري12.5
-S5) إعادة تشغيل: skipped3 · backup None · الصفوف محفوظة (بلا تكرار)
+S5) إعادة تشغيل: skipped كاملاً (0010 مؤجَّل) · backup موجود (pending دائماً) · الصفوف محفوظة
 S6) Rollback: (أ) فشل اصطناعي بعد0002 → الفشل رُجع ·0002 وبياناته باقية
               (ب) DDL0002 داخل معاملة + خطأ + ROLLBACK → الجدول/Fهرس غائبان
 S7) جدول موجود مطابق + فهرسان ناقصان → التحقق يمرّ والفحص يُنشئ الفهرسين
@@ -41,15 +41,12 @@ print(f"   [عزل] WORK={WORK}")
 SHA_0000 = "0efad3d7456961c7994a754ef4ab2c4bf77e13f06db3a381c6c9dd166ce7c187"
 SHA_0001 = "1250e4f0577f7a7c3b2878384359afb07fd7cae03b0c677fbfff323affd42c97"
 SHA_0002 = "de8d1824cf90df9c7f0d461fe05dc61ca87983281e99af453dd1d94b4535fb2b"
+SHA_0003 = "5fda0fab22689961418f062c0ddee85a3939e31cc1198268d0f1858e375b460a"
 
 # warehouse_stock معتمدة في0002 — الباقون ممنوعون في هذه الخطوة
-ERP_NOT_ALLOWED = (
-    "audit_log,inventory_sessions,inventory_session_items,"
-    "stock_transfers,stock_transfer_items,purchase_orders,"
-    "purchase_order_items,purchase_receipts,purchase_receipt_items,"
-    "loyalty_points,coupons,customer_tiers,promotions,"
-    "sale_discount_lines,branches,sync_log,devices,product_batches"
-).split(",")
+# جداول لم يُعتمد بعد (0004–0008) — تُحذف من القائمة عند اعتماد كل ترحيل
+# لا جداول ممنوعة بعد0008 — المتبقي0009 (فهارس) +0010 (بيانات) بلا CREATE TABLE
+ERP_NOT_ALLOWED = []
 
 
 def ok(msg):
@@ -110,9 +107,14 @@ def main():
     # ===== C1 + R1: السجل والchecksums =====
     versions = [m.version for m in mig.MIGRATIONS]
     assert versions == ["0000_preflight_data", "0001_warehouses",
-                        "0002_warehouse_stock"], versions
-    assert not any(v.startswith("0003") for v in versions), versions
-    c0, c1, c2 = (m.checksum() for m in mig.MIGRATIONS)
+                        "0002_warehouse_stock",
+                        "0003_audit_log", "0004_inventory",
+                        "0005_transfers", "0006_purchase_orders",
+ "0007_loyalty_promotions",
+ "0008_branches_sync_devices",
+ "0009_indexes_legacy",
+ "0010_warehouse_backfill"], versions
+    c0, c1, c2 = (m.checksum() for m in mig.MIGRATIONS[:3])
     assert c0 == SHA_0000, f"checksum0000 تغيّر! {c0}"
     assert c1 == SHA_0001, f"checksum0001 تغيّر! {c1}"
     assert c2 == SHA_0002, f"checksum0002 غير متوقع {c2}"
@@ -129,7 +131,7 @@ def main():
     # ===== S1) قاعدة جديدة =====
     new_db = WORK / "new.db"
     rep = mig.run_migrations(new_db)
-    assert rep["applied"] == versions, rep
+    assert rep["applied"] == versions[:10], rep
     assert rep["backup"], "لا نسخة احتياطية"
     tset = tables_of(new_db)
     assert "warehouse_stock" in tset, "الجدول غير موجود"
@@ -142,11 +144,12 @@ def main():
     n_main = c.execute(
         "SELECT COUNT(*) FROM warehouses WHERE code='MAIN'").fetchone()[0]
     c.close()
-    assert n_mig == 3 and n_main == 1, (n_mig, n_main)
+    #0010 مؤجَّل دائماً اليوم (لا مرآة مزامنة) →10 صفوف فقط
+    assert n_mig == len(versions) - 1 and n_main == 1, (n_mig, n_main)
     present = [n for n in ERP_NOT_ALLOWED if n in tset]
     assert not present, f"ERP غير معتمد أُنشئ: {present}"
     print(f"   integrity_check(new) = {integrity(new_db)}")
-    ok(f"قاعدة جديدة: applied3 · الجدول + فهرسان ·0 صف · لا products · MAIN1")
+    ok(f"قاعدة جديدة: applied{len(versions)-1}+deferred0010 · الجدول + فهرسان ·0 صف · لا products · MAIN1")
 
     # ===== S2) قاعدة قديمة معزولة — بلا نقل + بصمة Identical =====
     db.init_db()
@@ -167,7 +170,7 @@ def main():
     fp_before = fingerprint(legacy)
     assert len(fp_before) >= 4, len(fp_before)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions, rep2
+    assert rep2["applied"] == versions[:10], rep2
     fp_after = fingerprint(legacy)
     assert fp_before == fp_after, "بيانات products تغيّرت!"
     assert wh_count(legacy) == 0, \
@@ -260,9 +263,9 @@ def main():
     # ===== S5) إعادة تشغيل =====
     rep3 = mig.run_migrations(legacy)
     assert rep3["applied"] == [] and rep3["backup"] is None, rep3
-    assert rep3["skipped"] == versions, rep3
+    assert rep3["skipped"] == versions[:10], rep3
     assert wh_count(legacy) == n_rows, "تكرار صفوف بعد إعادة التشغيل!"
-    ok("إعادة تشغيل: skipped الثلاث · بلا Backup · الصفوف كما هي (بلا تكرار)")
+    ok("إعادة تشغيل: skipped10 (0010 مؤجَّل) · بلا Backup جديد (M-1) · الصفوف كما هي")
 
     # ===== S6أ) فشل اصطناعي بعد0002 =====
     t_fail = mig.Migration(
@@ -285,7 +288,7 @@ def main():
         " WHERE version='T_fail_0002_test'").fetchone()[0]
     c.close()
     assert probe == 0, "ROLLBACK فشل — probe باقٍ"
-    assert applied == versions, applied
+    assert applied == versions[:10], applied
     assert err == 1, err
     assert wh_count(legacy) == n_rows, "بيانات0002 تأثرت بالفشل!"
     print(f"   integrity_check(after_fail) = {integrity(legacy)}")
@@ -328,13 +331,13 @@ def main():
     c.commit()
     c.close()
     rep7 = mig.run_migrations(pre_db)
-    assert rep7["applied"] == versions, rep7
+    assert rep7["applied"] == versions[:10], rep7
     assert {"idx_whstock_wh", "idx_whstock_product"} <= indexes_of(pre_db), \
         indexes_of(pre_db)
     assert wh_count(pre_db) == 0
     print(f"   integrity_check(pre_existing) = {integrity(pre_db)}")
     ok("جدول موجود مطابق + فهرسان ناقصان: التحقق يمرّ والفحص يُنشئ الفهرسين "
-       "الناقصين · applied3 ·0 صف")
+       "الناقصين · applied كاملاً ·0 صف")
 
     # ===== S8) جدول موجود غير مطابق → إيقاف + ROLLBACK + بلا تسجيل =====
     bad_db = WORK / "bad_existing.db"
