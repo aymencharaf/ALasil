@@ -11,7 +11,7 @@ import wa_reminder as wa
 from urllib.parse import quote
 
 from PySide6.QtCore import Qt, QTimer, QSize, QLocale, QDate
-from PySide6.QtGui import QFont, QColor, QPalette, QIcon, QPixmap, QPainter, QLinearGradient, QShortcut, QKeySequence, QCursor
+from PySide6.QtGui import QFont, QColor, QPalette, QIcon, QPixmap, QPainter, QLinearGradient, QShortcut, QKeySequence, QCursor, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QLineEdit, QFrame, QScrollArea, QGridLayout, QStackedWidget,
@@ -31,6 +31,10 @@ from spec_office import PhotoOffice, resolve_img
 from erp_pages import AdminHub
 from wholesale_page import WholesalePage
 from calculator import Calculator
+# إعدادات TPE (المرحلة3B) — ConfigStore فقط: بلا اتصال ولا بروتوكول
+from payment_terminal import ConfigStore, ConfigError, PTERM_DEFAULTS, PaymentStatus
+from payment_terminal import registry as pt_registry
+from payment_terminal import checkout as tpe_checkout
 
 ROOT = Path(__file__).resolve().parent
 UI = {"font": 13}
@@ -70,9 +74,13 @@ class ProductCard(QFrame):
         iw.addWidget(img_lab)
         lay.addWidget(img_wrap)
 
-        stock = product.get("stock") or 0
-        if stock <= 5:
-            btxt = f"{int(stock)} فقط" if lang == "ar" else f"{int(stock)}"
+        # C2+C3: مقارنة أرصدة رقمية (لا نصية) بهامش دقة 1e-6 + عرض الكسر كما هو.
+        try:
+            stock = float(product.get("stock") or 0)
+        except (TypeError, ValueError):
+            stock = 0.0
+        if stock <= 5 + 1e-6:
+            btxt = f"{stock:g} فقط" if lang == "ar" else f"{stock:g}"
             bcol = "#f59e0b"
         else:
             btxt = "متوفر" if lang == "ar" else "Dispo"
@@ -171,6 +179,219 @@ class PayDialog(QDialog):
         return self.spin.value(), self.method
 
 
+class TpePayDialog(QDialog):
+    """تحصيل دفعة TPE **قبل** تسجيل الفاتورة (المرحلةD).
+
+    · write-ahead: الجلسة تُكتب قبل أي اتصال (TerminalManager)
+    · موافقة فقط = بيع · أي حالة أخرى = لا بيع (السلة تبقى كما هي)
+    · مجهول/مهلة: استعلام قبل أي إعادة — لا إعادة إرسال تلقائية أبداً
+    · يدوي: قرار مشغّل بمرجع تفويض (APPROVED يتطلب auth_code)
+    · «بيع غير متصل»: تجاوز **صريح** لتسجيل بطاقة بلا جهاز (سلوك اليوم
+      القديم — غير صامت ولا افتراضي) — لا ينشئ جلسة دفع أبداً
+    · لا حقول بطاقة إطلاقاً (PCI DSS بالتصميم)
+    """
+
+    def __init__(self, total, lang, cfg, manager, parent=None):
+        super().__init__(parent)
+        self.lang = lang
+        self.cfg = cfg
+        self.mgr = manager
+        self.total = float(total)
+        self.request = tpe_checkout.make_request(self.total, cfg)
+        self.session = None          # ناتج العملية (APPROVED/DECLINED/UNKNOWN…)
+        self.offline = False         # تجاوز صريح: بيع بلا جهاز
+        ar = (lang != "fr")
+        self.setWindowTitle("دفع عبر TPE · Paiement TPE")
+        self.setLayoutDirection(Qt.RightToLeft if ar else Qt.LeftToRight)
+        self.setMinimumWidth(470)
+        lay = QVBoxLayout(self)
+        amt = QLabel(money(self.total, lang))
+        amt.setStyleSheet("font-size:26px;font-weight:800;color:#ffd700;")
+        amt.setAlignment(Qt.AlignCenter)
+        lay.addWidget(amt)
+        who = QLabel(f"{manager.adapter.display_name} · "
+                     f"{cfg.get('pterm.adapter')} · {cfg.get('pterm.currency')}")
+        who.setAlignment(Qt.AlignCenter)
+        who.setStyleSheet("color:#9dbcec;font-weight:700;")
+        lay.addWidget(who)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet("font-weight:700;color:#e5e7eb;")
+        lay.addWidget(self.status)
+        self.form_box = QVBoxLayout()
+        lay.addLayout(self.form_box)
+        self.btn_row = QHBoxLayout()
+        lay.addLayout(self.btn_row)
+        self.offline_btn = QPushButton(
+            "بيع بطاقة بدون تسجيل جهاز (غير متصل)" if ar
+            else "Vente carte sans terminal (hors ligne)")
+        self.offline_btn.setStyleSheet(
+            "color:#fbbf24;font-weight:700;background:#374151;"
+            "border:1px solid #fbbf24;border-radius:8px;padding:8px;")
+        self.offline_btn.clicked.connect(self._offline)
+        lay.addWidget(self.offline_btn)
+        note = QLabel(
+            "بلا جهاز: لا تأكيد بنكي — المخاطرة على التاجر (بيع مسجَّل فقط)."
+            if ar else "Sans terminal : aucune confirmation bancaire — "
+                       "risque marchand.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#9ca3af;font-size:12px;")
+        lay.addWidget(note)
+        close = QPushButton("إلغاء · Annuler")
+        close.clicked.connect(self.reject)
+        lay.addWidget(close)
+        if manager.adapter.payment_source == "manual":
+            self._build_manual()
+        else:
+            self._build_device()
+            # البدء التلقائي لجهاز عند الفتح (لا ضغط إضافي) — بعد دخول
+            # حلقة الأحداث (accept() قبل exec() لا يُغلق النافذة)
+            QTimer.singleShot(0, self._start_device)
+
+    # —— أدوات ——
+    def _clear_row(self):
+        while self.btn_row.count():
+            item = self.btn_row.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+    def _btn(self, label, slot, accent="#eef5ff"):
+        b = QPushButton(label)
+        b.setStyleSheet(f"background:{accent};font-weight:800;border-radius:8px;"
+                        "padding:10px;color:#111827;")
+        b.clicked.connect(slot)
+        self.btn_row.addWidget(b)
+        return b
+
+    def _fail(self, msg):
+        self.status.setStyleSheet("color:#f87171;font-weight:700;")
+        self.status.setText(msg)
+
+    # —— جهاز (محاكي/مستقبلي) ——
+    def _build_device(self):
+        self._clear_row()
+        self._btn("بدء الدفع · Démarrer", self._start_device, "#22c55e")
+
+    def _start_device(self):
+        self.status.setStyleSheet("color:#9dbcec;font-weight:700;")
+        self.status.setText("جارٍ تنفيذ العملية… / Exécution…")
+        QApplication.processEvents()
+        try:
+            session = self.mgr.purchase(self.request)
+        except Exception as e:
+            self._fail(f"خطأ: {e}")
+            return
+        self._show_session(session)
+
+    def _show_session(self, session):
+        self.session = session
+        st = session.status
+        detail = f" — {session.message}" if session.message else ""
+        self._clear_row()
+        if st is PaymentStatus.APPROVED:
+            self.status.setStyleSheet("color:#4ade80;font-weight:800;")
+            self.status.setText(f"✅ تمت الموافقة · Approuvé{detail}")
+            self.accept()
+            return
+        if st is PaymentStatus.DECLINED:
+            self._fail(f"مرفوض · Refusé{detail}")
+            self._btn("إعادة المحاولة · Réessayer", self._retry_new, "#fca5a5")
+        elif session.retryable and not session.sent:
+            self._fail(f"فشل قبل أي إرسال · Échec avant envoi{detail}")
+            self._btn("إعادة المحاولة · Réessayer", self._retry_same, "#fca5a5")
+        else:
+            self.status.setStyleSheet("color:#fbbf24;font-weight:700;")
+            self.status.setText(
+                "⚠️ نتيجة مجهولة — لا إعادة إرسال. استعلم أو ألغِ "
+                "(تبقى تُراجع عند التشغيل).\n"
+                f"Inconnu · aucune reprise automatique{detail}")
+            self._btn("استعلام · Interroger", self._query, "#fde68a")
+        self._btn("إلغاء · Annuler", self.reject)
+
+    def _retry_new(self):
+        self.request = tpe_checkout.make_request(self.total, self.cfg)
+        self._start_device()
+
+    def _retry_same(self):
+        self._start_device()
+
+    def _query(self):
+        try:
+            session = self.mgr.query(self.request.idempotency_key)
+        except Exception as e:
+            self._fail(f"استعلام فاشل · Échec requête: {e}")
+            self._btn("إلغاء · Annuler", self.reject)
+            return
+        self._show_session(session)
+
+    # —— قرار يدوي (manual) ——
+    def _build_manual(self):
+        self.m_confirm = QPushButton("تأكيد · Confirmer")
+        self.m_confirm.setCheckable(True)
+        self.m_confirm.setChecked(True)
+        self.m_decline = QPushButton("رفض · Refuser")
+        self.m_decline.setCheckable(True)
+        row = QHBoxLayout()
+        for b in (self.m_confirm, self.m_decline):
+            b.setStyleSheet("padding:8px;border-radius:8px;background:#eef5ff;"
+                           "font-weight:800;color:#111827;")
+            b.clicked.connect(lambda _=False, btn=b: self._manual_toggle(btn))
+            row.addWidget(b)
+        self.form_box.addLayout(row)
+        self.m_auth = QLineEdit()
+        self.m_auth.setPlaceholderText(
+            "مرجع التفويض (إلزامي للتأكيد) · Réf. d'authentification")
+        self.form_box.addWidget(self.m_auth)
+        self.m_reason = QLineEdit()
+        self.m_reason.setPlaceholderText("سبب الرفض · Motif du refus")
+        self.form_box.addWidget(self.m_reason)
+        self._btn("تسجيل القرار · Enregistrer", self._manual_decide, "#22c55e")
+
+    def _manual_toggle(self, btn):
+        other = self.m_decline if btn is self.m_confirm else self.m_confirm
+        btn.setChecked(True)
+        other.setChecked(False)
+
+    def _manual_decide(self):
+        key = self.request.idempotency_key
+        #1) write-ahead: صف العملية يُكتب أولاً (المعايرة لا تُعرض — ERROR
+        #    مؤقت سليم يُستبدل بالقرار الدائم في الخطوة2)
+        try:
+            self.mgr.purchase(self.request)
+        except Exception as e:
+            self._fail(f"خطأ في التسجيل المسبق: {e}")
+            return
+        #2) القرار الدائم — يُحفظ في المتجر قبل أي انقطاع
+        try:
+            if self.m_confirm.isChecked():
+                auth = self.m_auth.text().strip()
+                if not auth:
+                    self._fail("مرجع التفويض إلزامي لتأكيد الدفع · "
+                               "Réf. obligatoire pour confirmer.")
+                    return
+                self.session = self.mgr.register_manual_decision(
+                    key, PaymentStatus.APPROVED, auth_code=auth,
+                    message="دفع يدوي بمرجع تفويض")
+            else:
+                reason = self.m_reason.text().strip() or "رفض يدوي"
+                self.session = self.mgr.register_manual_decision(
+                    key, PaymentStatus.DECLINED, message=reason)
+        except Exception as e:
+            self._fail(f"خطأ في القرار: {e}")
+            return
+        if self.session.status is PaymentStatus.APPROVED:
+            self.accept()
+        else:
+            self._fail("سُجّل الرفض — لن يُسجَّل البيع · Refus enregistré.")
+
+    def _offline(self):
+        """تجاوز صريح: تسجيل بطاقة بلا جهاز (سلوك اليوم القديم) — بلا جلسة."""
+        self.offline = True
+        self.session = None
+        self.accept()
+
+
 class QtyDialog(QDialog):
     def __init__(self, product, lang="ar", parent=None):
         super().__init__(parent)
@@ -234,6 +455,12 @@ class ActivationWindow(QWidget):
     def go(self):
         ok, msg = license_mod.activate(self.code.text())
         if ok:
+            # قيد تدقيق التفعيل (لا يُسجَّل الكود — فقط الحدث والنتيجة)
+            db.audit_event(
+                "license.activate", entity="license",
+                after={"machine": license_mod.machine_id(),
+                       "status": (license_mod.activation_status() or {}).get("status")},
+                result="ok")
             QMessageBox.information(
                 self,
                 "تم التفعيل",
@@ -988,6 +1215,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(700, self._startup_alerts)
         # فحص الديون المستحقة لتذكيرات واتساب (مرة واحدة يومياً — بلا تكرار)
         QTimer.singleShot(1100, self._check_debt_reminders)
+        # استرداد عمليات TPE غير المنتهية بعد الانهيار (إعلان فقط — بلا إعادة)
+        QTimer.singleShot(1400, self._tpe_recovery_check)
 
     def _aronium_btn(self, title, key="", accent="#0a2c66", bar="#4d7fd6", icon=""):
         b = QPushButton()
@@ -1539,15 +1768,27 @@ class MainWindow(QMainWindow):
             paid, change = 0.0, 0.0
         else:
             change = paid - total
+        # ===== TPE (المرحلةD): التحصيل قبل تسجيل الفاتورة =====
+        tpe_state, tpe_session, tpe_mgr = "skip", None, None
+        if method == "card":
+            tpe_state, tpe_session, tpe_mgr = self._tpe_collect(total)
+            if tpe_state in ("blocked", "aborted"):
+                return   # رسالة/جلسة معروضة — لا بيع (السلة تبقى كما هي)
         cid = self.current_customer["id"] if self.current_customer else None
         try:
             inv = db.save_sale(self.user["id"], self.cart, sub, disc, tax, total, paid, change, method, customer_id=cid)
         except ValueError as e:
             QMessageBox.warning(self, "ALASIL", str(e))
             return
+        except Exception as e:
+            # أي فشل غير متوقع: تراجع كامل داخل save_sale — السلة كما هي
+            QMessageBox.critical(
+                self, "ALASIL",
+                f"تعذّر حفظ الفاتورة — لم يتغيّر أي شيء (تراجع كامل):\n{e}\n"
+                f"Échec de l'enregistrement — aucune modification (rollback).")
+            return
         if method == "credit" and self.current_customer:
-            sale, _ = db.get_sale_by_invoice(inv)
-            db.add_debt(self.current_customer["id"], total, f"فاتورة {inv}", sale["id"] if sale else None)
+            # الدين سُجِّل داخل معاملة البيع أعلاه — نحدّث العرض فقط
             self.current_customer = db.get_customer(self.current_customer["id"])
             self.update_cust_label()
             try:
@@ -1555,8 +1796,27 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(
                     "🟢 أُنشئ تذكير واتساب لهذا الدين (موعد +7 أيام) — عدّله من صفحة «تذكيرات الديون»",
                     10000)
-            except Exception:
-                pass
+            except Exception as e:
+                # الفاتورة والدين محفوظان — التذكير ميزة مساعدة تُبلَّغ لا تُبتلع
+                self.statusBar().showMessage(
+                    f"⚠️ حُفظت الفاتورة والدين — لكن تعذّر إنشاء التذكير التلقائي: {e}",
+                    12000)
+        if tpe_mgr is not None and tpe_session is not None:
+            # المطابقة: ربط الفاتورة بالعملية المعتمدة (المتطلب13)
+            try:
+                tpe_mgr.link_invoice(tpe_session.idempotency_key, inv)
+            except Exception as e:
+                self.statusBar().showMessage(
+                    f"⚠️ حُفظت الفاتورة {inv} — وتعذّر ربط عملية الدفع: {e}",
+                    12000)
+        if tpe_state in ("approved", "offline"):
+            # قيد تدقيق مخرج الدفع (حالة + مفتاح العملية — بلا بيانات بطاقة)
+            db.audit_event(
+                "tpe.payment", entity="sales", entity_id=inv,
+                user_id=self.user.get("id"),
+                after={"state": tpe_state, "invoice": inv,
+                       "key": getattr(tpe_session, "idempotency_key", None)},
+                result="ok")
         self.last_invoice = inv
         QMessageBox.information(self, self.t("success"), f"{self.t('invoice')}: {inv}\n{self.t('change')}: {money(change, self.lang)}")
         sale, items = db.get_sale_by_invoice(inv)
@@ -1572,6 +1832,80 @@ class MainWindow(QMainWindow):
         self.refresh_products()
         self.refresh_stats()
         self.reload_sales_table()
+
+    # ===== TPE (المرحلةD): التحصيل + الاسترداد بعد الانهيار =====
+    def _tpe_payments(self):
+        """متجر الدفع المعزول (يُنشئ الجدول صراحة عند الإعداد فقط)."""
+        return tpe_checkout.payments_store(db.APP_DIR)
+
+    def _tpe_collect(self, total):
+        """تحصيل دفعة بطاقة عبر TPE — يُعيد (state, session, manager).
+
+        state: skip = TPE معطّل (بيع بلا جهاز كما اليوم) · approved =
+        موافقة موثوقة (سجّل الفاتورة ثم link_invoice) · offline = تجاوز
+        صريح بلا جهاز · aborted = إلغاء/فشل/مجهول — لا بيع · blocked =
+        إعداد غير صالح — رسالة عُرضت ولا بيع.
+        """
+        try:
+            cfg = (self.tpe_store.as_dict() if hasattr(self, "tpe_store")
+                   else dict(PTERM_DEFAULTS))
+        except ConfigError as e:
+            QMessageBox.warning(
+                self, "ALASIL",
+                f"إعدادات TPE تالفة — لم يُسجَّل البيع:\n{e}\n"
+                f"Réglages TPE corrompus — aucune vente enregistrée.")
+            return "blocked", None, None
+        if not tpe_checkout.is_enabled(cfg):
+            return "skip", None, None
+        try:
+            store = self._tpe_payments()
+            mgr = tpe_checkout.build_manager(cfg, store)
+        except Exception as e:
+            QMessageBox.critical(
+                self, "ALASIL",
+                f"إعداد TPE غير صالح — لم يُسجَّل البيع:\n{e}\n"
+                f"Configuration TPE invalide — aucune vente enregistrée.")
+            return "blocked", None, None
+        dlg = TpePayDialog(total, self.lang, cfg, mgr, parent=self)
+        dlg.exec()
+        if dlg.offline:
+            return "offline", None, None
+        if (dlg.result() == QDialog.Accepted
+                and dlg.session is not None
+                and dlg.session.status is PaymentStatus.APPROVED):
+            return "approved", dlg.session, mgr
+        return "aborted", dlg.session, mgr
+
+    def _tpe_recovery_check(self):
+        """استرداد بعد الانهيار: أي عملية غير منتهية تُعلَّن عند التشغيل.
+
+        لا إعادة إرسال تلقائية أبداً — فقط إعلان + مراجعة (§المرحلةD).
+        """
+        path = db.APP_DIR / tpe_checkout.PAYMENTS_FILE
+        if not path.exists():
+            return
+        try:
+            store = self._tpe_payments()
+            rows = store.list_non_final()
+        except Exception:
+            return
+        if not rows:
+            return
+        lines = []
+        for r in rows[:8]:
+            amt = (r.get("amount_minor") or 0) / 100.0
+            inv = r.get("invoice_no") or "—"
+            lines.append(f"• {str(r.get('idempotency_key'))[:10]}… · "
+                         f"{r.get('status')} · {amt:.2f} "
+                         f"{r.get('currency') or ''} · فاتورة {inv}")
+        more = f"\n… و{len(rows) - 8} أخرى" if len(rows) > 8 else ""
+        QMessageBox.warning(
+            self, "TPE",
+            "عمليات دفع غير منتهية (معلقة/مجهولة النتيجة) — لا إعادة إرسال "
+            "تلقائية؛ راجعها وسجّل قراراً/تسوية يدوياً:\n\n"
+            + "\n".join(lines) + more +
+            "\n\nOpérations TPE non finalisées — aucune reprise "
+            "automatique. Réconciliation manuelle requise.")
 
     def _apply_network(self):
         import net_sync
@@ -2022,8 +2356,11 @@ class MainWindow(QMainWindow):
         price.setValue(float(p["price"]) if p else 0)
         cost = QDoubleSpinBox(); cost.setRange(0, 1e7); cost.setDecimals(2)
         cost.setValue(float(p.get("cost") or 0) if p else 0)
-        stock = QSpinBox(); stock.setRange(0, 10_000_000)
-        stock.setValue(int(float(p.get("stock") or 0)) if p else 0)
+        # C1: أرصدة عشرية — QDoubleSpinBox(3) بدل QSpinBox + بلا int():
+        # القيمة الأصلية (0.500 مثلاً) تظهر وتُحفظ كما هي دون تقريب.
+        stock = QDoubleSpinBox(); stock.setRange(0, 10_000_000); stock.setDecimals(3)
+        stock.setObjectName("stockSpin")
+        stock.setValue(float(p.get("stock") or 0) if p else 0)
         unit = QComboBox(); unit.setEditable(True)
         try:
             units = db.list_units()
@@ -3116,6 +3453,7 @@ class MainWindow(QMainWindow):
             ("\U0001f4e6  المخزون", 3, True),
             ("\U0001f465  المستخدمون", 4, is_admin),
             ("\u2601  الاتصال", 5, True),
+            ("\U0001f4b3 جهاز الدفع الإلكتروني", 6, True),
         ]
         for label, idx, show in tab_defs:
             if not show:
@@ -3367,6 +3705,124 @@ class MainWindow(QMainWindow):
         ln.addStretch()
         self.set_stack.addWidget(page_net)
 
+        # --- التبويب6: جهاز الدفع الإلكتروني TPE (المرحلة3B) ---
+        # قراءة/حفظ ملف إعدادات فقط — **لا اتصال ولا استدعاء جهاز عند الفتح**
+        page_tpe = QWidget()
+        vtpe = QVBoxLayout(page_tpe)
+        vtpe.setContentsMargins(0, 0, 0, 0)
+        vtpe.setSpacing(12)
+        self.tpe_group = self._settings_group(
+            "\U0001f4b3 جهاز الدفع الإلكتروني (TPE)")
+        vg = QVBoxLayout(self.tpe_group)
+        vg.setSpacing(10)
+        self.tpe_hint = QLabel(
+            "اختر المحول ووسيلة الاتصال — تُحفظ الإعدادات في ملف منفصل "
+            "ولا يُنشأ أي اتصال عند فتح هذه الصفحة.\n"
+            "Choisissez le terminal et le moyen de connexion — aucun "
+            "établissement de connexion à l'ouverture de cette page.")
+        self.tpe_hint.setWordWrap(True)
+        self.tpe_hint.setStyleSheet("color:#5b6f96;font-weight:400;")
+        vg.addWidget(self.tpe_hint)
+
+        tpe_form = QFormLayout()
+        tpe_form.setSpacing(10)
+        self.tpe_l_enabled = QLabel()
+        self.tpe_enabled = QCheckBox()
+        self.tpe_l_adapter = QLabel()
+        self.tpe_adapter = QComboBox()
+        self.tpe_adapter.setModel(QStandardItemModel())
+        self.tpe_l_transport = QLabel()
+        self.tpe_transport = QComboBox()
+        self.tpe_transport.addItem("TCP/IP", "tcp")
+        self.tpe_transport.addItem("Serial / USB", "serial")
+        self.tpe_l_host = QLabel()
+        self.tpe_host = QLineEdit()
+        self.tpe_host.setPlaceholderText("192.168.1.10")
+        self.tpe_l_port = QLabel()
+        self.tpe_port = QSpinBox()
+        self.tpe_port.setRange(0, 65535)
+        self.tpe_port.setSpecialValueText("0 — غير محدد / non défini")
+        self.tpe_l_serial = QLabel()
+        self.tpe_serial = QLineEdit()
+        self.tpe_serial.setPlaceholderText("/dev/ttyUSB0 · COM3")
+        self.tpe_l_baud = QLabel()
+        self.tpe_baud = QSpinBox()
+        self.tpe_baud.setRange(1, 10_000_000)
+        self.tpe_baud.setValue(9600)
+        self.tpe_l_timeout = QLabel()
+        self.tpe_timeout = QDoubleSpinBox()
+        self.tpe_timeout.setRange(0.1, 300.0)
+        self.tpe_timeout.setDecimals(1)
+        self.tpe_timeout.setSuffix(" s")
+        self.tpe_timeout.setValue(60.0)
+        self.tpe_l_tid = QLabel()
+        self.tpe_tid = QLineEdit()
+        self.tpe_l_currency = QLabel()
+        self.tpe_currency = QLineEdit()
+        self.tpe_l_prod = QLabel()
+        self.tpe_prod = QCheckBox()
+        for _lab, _wid in (
+            (self.tpe_l_enabled, self.tpe_enabled),
+            (self.tpe_l_adapter, self.tpe_adapter),
+            (self.tpe_l_transport, self.tpe_transport),
+            (self.tpe_l_host, self.tpe_host),
+            (self.tpe_l_port, self.tpe_port),
+            (self.tpe_l_serial, self.tpe_serial),
+            (self.tpe_l_baud, self.tpe_baud),
+            (self.tpe_l_timeout, self.tpe_timeout),
+            (self.tpe_l_tid, self.tpe_tid),
+            (self.tpe_l_currency, self.tpe_currency),
+            (self.tpe_l_prod, self.tpe_prod),
+        ):
+            _lab.setStyleSheet("font-weight:600;color:#12305e;")
+            tpe_form.addRow(_lab, _wid)
+        vg.addLayout(tpe_form)
+
+        self.tpe_status = QLabel("")
+        self.tpe_status.setWordWrap(True)
+        self.tpe_status.setStyleSheet("font-weight:700;")
+        vg.addWidget(self.tpe_status)
+
+        tpe_btns = QHBoxLayout()
+        self.tpe_save_btn = QPushButton()
+        self.tpe_save_btn.setStyleSheet(
+            "background:#22c55e;color:white;border:none;border-radius:10px;"
+            "padding:10px 20px;font-weight:800;")
+        self.tpe_reload_btn = QPushButton()
+        self.tpe_reload_btn.setStyleSheet(
+            "background:#eef5ff;color:#1e63d8;border:1px solid #c9d8f2;"
+            "border-radius:10px;padding:10px 16px;font-weight:700;")
+        self.tpe_save_btn.clicked.connect(
+            lambda _=False: self.save_tpe_settings())
+        self.tpe_reload_btn.clicked.connect(
+            lambda _=False: self.reload_tpe_settings())
+        tpe_btns.addWidget(self.tpe_save_btn)
+        tpe_btns.addWidget(self.tpe_reload_btn)
+        tpe_btns.addStretch()
+        vg.addLayout(tpe_btns)
+        vtpe.addWidget(self.tpe_group)
+
+        self.tpe_sec = QLabel(
+            "\U0001f512  لا تُخزَّن أي بيانات بطاقة (PAN/CVV/تاريخ صلاحية) "
+            "ولا كلمات مرور — إعدادات اتصال فقط.\n"
+            "\U0001f512  Aucune donnée de carte (PAN/CVC) ni mot de passe "
+            "n'est stocké.")
+        self.tpe_sec.setWordWrap(True)
+        self.tpe_sec.setStyleSheet(
+            "color:#5b6f96;background:#f4f8ff;border:1px solid #d5deeb;"
+            "border-radius:10px;padding:10px;")
+        vtpe.addWidget(self.tpe_sec)
+        vtpe.addStretch()
+
+        self.tpe_store = ConfigStore(db.APP_DIR / "tpe_settings.json")
+        self._tpe_fill_adapter_combo()
+        self.set_stack.addWidget(page_tpe)          # التبويب6
+        self._apply_tpe_texts()
+        self.tpe_transport.currentIndexChanged.connect(
+            lambda _=0: self._tpe_update_field_states())
+        self.tpe_prod.toggled.connect(self._tpe_on_prod_toggled)
+        self.reload_tpe_settings()
+
         scroll.setWidget(self.set_stack)
         outer.addWidget(scroll, 1)
 
@@ -3418,6 +3874,12 @@ class MainWindow(QMainWindow):
         self.net_pw.setText("123456")
         if hasattr(self, "save_status"):
             self.save_status.hide()
+        if hasattr(self, "tpe_enabled"):
+            self._tpe_apply_values(dict(PTERM_DEFAULTS))
+            self._tpe_status(
+                True,
+                "أُعيدت حقول TPE إلى الافتراضي (تُطبَّق عند الحفظ) / "
+                "Champs TPE réinitialisés (appliqué à l'enregistrement)")
         QMessageBox.information(
             self, "ALASIL",
             "أُعيدت الحقول إلى القيم الافتراضية — اضغط «حفظ التغييرات» للتأكيد.",
@@ -3678,6 +4140,276 @@ class MainWindow(QMainWindow):
         self.font_val.setText(str(v))
         self.apply_theme(v)
 
+    # ===== إعدادات TPE (المرحلة3B) — ConfigStore فقط · بلا اتصال =====
+    @staticmethod
+    def _tpe_item_text(vid, ar):
+        if vid == "manual":
+            return ("Manual — دفع يدوي (بلا جهاز)" if ar
+                    else "Manual — paiement manuel (sans terminal)")
+        if vid == "simulator":
+            return ("Simulator (للاختبارات فقط)" if ar
+                    else "Simulator (tests seulement)")
+        name = "PAX" if vid == "pax" else vid.capitalize()
+        if ar:
+            return f"{name} (غير متاح — وثائق رسمية مطلوبة)"
+        return f"{name} (indisponible — docs officielles requises)"
+
+    def _tpe_fill_adapter_combo(self):
+        """بناء قائمة المحولات من السجل — غير المتاح يُعطَّل (لا يُفعَّل)."""
+        model = QStandardItemModel()
+        self._tpe_adapter_model = model   # مرجع محفوظ (setModel لا يملكه)
+        for vid in ("manual", "ingenico", "verifone", "pax", "simulator"):
+            try:
+                info = pt_registry.get(vid)
+            except Exception:
+                continue
+            item = QStandardItem(self._tpe_item_text(vid, True))
+            item.setData(vid, Qt.UserRole)   # دور صريح (افتراضي PySide غير UserRole)
+            if not info.available:
+                item.setEnabled(False)
+            model.appendRow(item)
+        self.tpe_adapter.setModel(model)
+        self.tpe_adapter.setCurrentIndex(0)
+
+    def _tpe_sync_simulator_item(self):
+        """المحاكي يُعطَّل في وضع الإنتاج — ليس جهاز دفع حقيقياً."""
+        model = self.tpe_adapter.model()
+        for r in range(model.rowCount()):
+            it = model.item(r)
+            if it.data(Qt.UserRole) == "simulator":
+                try:
+                    available = pt_registry.get("simulator").available
+                except Exception:
+                    available = False
+                it.setEnabled(bool(available)
+                              and not self.tpe_prod.isChecked())
+                break
+
+    def _tpe_on_prod_toggled(self, checked=False):
+        self._tpe_sync_simulator_item()
+        if checked and self.tpe_adapter.currentData() == "simulator":
+            self._tpe_status(
+                False,
+                "Simulator غير متاح في وضع الإنتاج / "
+                "Simulator indisponible en mode production")
+
+    def _tpe_update_field_states(self):
+        """وسيلة الاتصال تفعّل حقولها عند الحاجة فقط."""
+        tcp = self.tpe_transport.currentData() != "serial"
+        self.tpe_host.setEnabled(tcp)
+        self.tpe_port.setEnabled(tcp)
+        self.tpe_serial.setEnabled(not tcp)
+        self.tpe_baud.setEnabled(not tcp)
+
+    def _tpe_status(self, ok, msg):
+        self.tpe_status.setText(msg)
+        self.tpe_status.setStyleSheet(
+            "color:#16a34a;font-weight:700;" if ok
+            else "color:#dc2626;font-weight:700;")
+
+    def _apply_tpe_texts(self):
+        """نصوص ثنائية اللغة لقسم TPE (عند البناء وعند تغيير اللغة)."""
+        if not hasattr(self, "tpe_adapter"):
+            return
+        ar = self.lang == "ar"
+        for b, i in getattr(self, "set_tabs", []):
+            if i == 6:
+                b.setText("  \U0001f4b3  جهاز الدفع الإلكتروني" if ar
+                          else "  \U0001f4b3  Terminal de paiement (TPE)")
+        if hasattr(self, "tpe_group"):
+            self.tpe_group.setTitle(
+                "  \U0001f4b3  جهاز الدفع الإلكتروني (TPE)" if ar
+                else "  \U0001f4b3  Terminal de paiement (TPE)")
+        labels = {
+            "tpe_l_enabled": ("تفعيل نظام TPE", "Activer le système TPE"),
+            "tpe_l_adapter": ("نوع المحول", "Type de terminal"),
+            "tpe_l_transport": ("وسيلة الاتصال", "Moyen de connexion"),
+            "tpe_l_host": ("عنوان IP", "Adresse IP"),
+            "tpe_l_port": ("المنفذ (Port)", "Port"),
+            "tpe_l_serial": ("منفذ Serial / USB", "Port série / USB"),
+            "tpe_l_baud": ("سرعة الاتصال (Baudrate)", "Débit (baudrate)"),
+            "tpe_l_timeout": ("المهلة (ثانية)", "Délai (s)"),
+            "tpe_l_tid": ("Terminal ID", "Terminal ID"),
+            "tpe_l_currency": ("العملة", "Devise"),
+            "tpe_l_prod": ("وضع الإنتاج", "Mode production"),
+        }
+        for attr, (a, f) in labels.items():
+            lbl = getattr(self, attr, None)
+            if lbl is not None:
+                lbl.setText(a if ar else f)
+        if hasattr(self, "tpe_hint"):
+            self.tpe_hint.setText(
+                "اختر المحول ووسيلة الاتصال — تُحفظ الإعدادات في ملف منفصل "
+                "ولا يُنشأ أي اتصال عند فتح هذه الصفحة.\n"
+                "Choisissez le terminal et le moyen de connexion — aucun "
+                "établissement de connexion à l'ouverture de cette page."
+                if ar else
+                "Choisissez le terminal et le moyen de connexion — les "
+                "réglages sont enregistrés dans un fichier séparé et aucune "
+                "connexion n'est établie à l'ouverture de cette page.\n"
+                "اختر المحول ووسيلة الاتصال — حفظ في ملف منفصل بلا اتصال.")
+        if hasattr(self, "tpe_sec"):
+            self.tpe_sec.setText(
+                "\U0001f512  لا تُخزَّن أي بيانات بطاقة (PAN/CVV/تاريخ "
+                "صلاحية) ولا كلمات مرور — إعدادات اتصال فقط.\n"
+                "\U0001f512  Aucune donnée de carte (PAN/CVC) ni mot de "
+                "passe n'est stocké.")
+        if hasattr(self, "tpe_save_btn"):
+            self.tpe_save_btn.setText(
+                "\U0001f4be  حفظ إعدادات TPE" if ar
+                else "\U0001f4be  Enregistrer (TPE)")
+        if hasattr(self, "tpe_reload_btn"):
+            self.tpe_reload_btn.setText(
+                "↺  استعادة من الملف" if ar else "↺  Restaurer")
+        model = self.tpe_adapter.model()
+        for r in range(model.rowCount()):
+            it = model.item(r)
+            vid = it.data(Qt.UserRole)
+            if vid:
+                it.setText(self._tpe_item_text(vid, ar))
+        self._tpe_sync_simulator_item()
+
+    def _tpe_apply_values(self, vals, err=""):
+        """ملء حقول TPE من قاموس إعدادات (ملف أو افتراضات)."""
+        self.tpe_enabled.setChecked(bool(vals.get("pterm.enabled", True)))
+        # وضع الإنتاج أولاً: يحدّد توفر المحاكي قبل اختيار المحول
+        # (إصلاح مراجعة3B:منع عرض محول معطَّل كمُختَار من ملف يدوي)
+        self.tpe_prod.setChecked(bool(vals.get("pterm.production_mode", True)))
+        self._tpe_sync_simulator_item()
+        adapter = vals.get("pterm.adapter", "manual")
+        model = self.tpe_adapter.model()
+        target, found_ok = None, False
+        for r in range(model.rowCount()):
+            it = model.item(r)
+            if it.data(Qt.UserRole) == adapter:
+                target = r
+                found_ok = it.isEnabled()
+                break
+        if target is None or not found_ok:
+            # محول غير متاح في الملف — تحذير + عرض manual (الملف لا يتغير
+            # حتى يضغط المستخدم حفظ)
+            if adapter != "manual":
+                err = ((err + "\n") if err else "") + (
+                    f"محول غير متاح في الملف: {adapter} / "
+                    f"Terminal indisponible dans le fichier: {adapter}")
+            for r in range(model.rowCount()):
+                if model.item(r).data(Qt.UserRole) == "manual":
+                    target = r
+                    break
+        if target is not None:
+            self.tpe_adapter.setCurrentIndex(target)
+        self.tpe_transport.setCurrentIndex(
+            1 if vals.get("pterm.transport", "tcp") == "serial" else 0)
+        self.tpe_host.setText(str(vals.get("pterm.host", "")))
+        try:
+            self.tpe_port.setValue(int(vals.get("pterm.port", 0)))
+        except (TypeError, ValueError):
+            self.tpe_port.setValue(0)
+        self.tpe_serial.setText(str(vals.get("pterm.serial_port", "")))
+        try:
+            self.tpe_baud.setValue(int(vals.get("pterm.baudrate", 9600)))
+        except (TypeError, ValueError):
+            self.tpe_baud.setValue(9600)
+        try:
+            self.tpe_timeout.setValue(float(vals.get("pterm.timeout_s", 60)))
+        except (TypeError, ValueError):
+            self.tpe_timeout.setValue(60.0)
+        self.tpe_tid.setText(str(vals.get("pterm.terminal_id", "")))
+        self.tpe_currency.setText(str(vals.get("pterm.currency", "DZD")))
+        self._tpe_update_field_states()
+        self._tpe_sync_simulator_item()
+        if err:
+            self._tpe_status(False, err)
+        else:
+            self._tpe_status(True, "تمت الاستعادة / Restauré ✓")
+
+    def reload_tpe_settings(self):
+        """استعادة إعدادات TPE من الملف — قراءة فقط بلا أي اتصال."""
+        if not hasattr(self, "tpe_store"):
+            return
+        try:
+            vals = self.tpe_store.as_dict()
+            err = ""
+        except ConfigError as e:
+            vals = dict(PTERM_DEFAULTS)
+            err = str(e)
+        self._tpe_apply_values(vals, err)
+
+    def save_tpe_settings(self):
+        """حفظ إعدادات TPE عبر ConfigStore — يعيد True عند النجاح.
+
+        لا يستدعي أي جهاز أو اتصال — الكتابة في ملف tpe_settings.json فقط.
+        """
+        if not hasattr(self, "tpe_store"):
+            return True
+        values = {
+            "pterm.enabled": self.tpe_enabled.isChecked(),
+            "pterm.adapter": self.tpe_adapter.currentData() or "manual",
+            "pterm.transport": self.tpe_transport.currentData() or "tcp",
+            "pterm.host": self.tpe_host.text().strip(),
+            "pterm.port": int(self.tpe_port.value()),
+            "pterm.serial_port": self.tpe_serial.text().strip(),
+            "pterm.baudrate": int(self.tpe_baud.value()),
+            "pterm.timeout_s": float(self.tpe_timeout.value()),
+            "pterm.terminal_id": self.tpe_tid.text().strip(),
+            "pterm.currency": self.tpe_currency.text().strip(),
+            "pterm.production_mode": self.tpe_prod.isChecked(),
+        }
+        #1) سياسة الواجهة: لا تفعيل محول غير متاح (السجل مصدر الحقيقة)
+        vid = values["pterm.adapter"]
+        try:
+            info = pt_registry.get(vid)
+            avail = bool(info and info.available)
+        except Exception:
+            avail = False
+        if not avail:
+            msg = (f"محول غير متاح: {vid} / Terminal indisponible: {vid}")
+            self._tpe_err = msg
+            self._tpe_status(False, msg)
+            return False
+        #2) المحاكي ليس جهازاً حقيقياً — لا يُفعَّل مع وضع الإنتاج
+        if vid == "simulator" and values["pterm.production_mode"]:
+            msg = ("لا يمكن تفعيل Simulator في وضع الإنتاج — ألغِ وضع "
+                   "الإنتاج أو اختر Manual.\n"
+                   "Simulator impossible en mode production — "
+                   "désactivez-le ou choisissez Manual.")
+            self._tpe_err = msg
+            self._tpe_status(False, msg)
+            return False
+        #3) التحقق من القيم — مصدر واحد: ConfigStore (لا تكرار للقواعد هنا)
+        try:
+            self.tpe_store.set_many(values)
+        except ConfigError as e:
+            if "تالف" not in str(e):
+                # خطأ تحقق عادي — الملف سليم ولا يُلمس
+                self._tpe_err = str(e)
+                self._tpe_status(False, str(e))
+                return False
+            # ملف تالف: ضغطة أولى تنبيه · ثانية يُعاد إنشاؤه
+            # (لا محتوى قابل للقراءة يُفقد أصلاً)
+            if not getattr(self, "_tpe_corrupt_ack", False):
+                self._tpe_corrupt_ack = True
+                self._tpe_err = str(e)
+                self._tpe_status(
+                    False, str(e) + "\nاضغط حفظ مجدداً لإعادة إنشاء الملف"
+                    " / Réenregistrez pour recréer le fichier")
+                return False
+            try:
+                Path(self.tpe_store.path).unlink(missing_ok=True)
+            except OSError:
+                pass
+            try:
+                self.tpe_store.set_many(values)
+            except ConfigError as e2:
+                self._tpe_err = str(e2)
+                self._tpe_status(False, str(e2))
+                return False
+        self._tpe_corrupt_ack = False
+        self._tpe_err = ""
+        self._tpe_status(
+            True, "تم حفظ إعدادات TPE ✓ / Réglages TPE enregistrés ✓")
+        return True
+
     def reload_settings(self):
         self._rebuild_password_rows()
         self._refresh_bt_label()
@@ -3722,6 +4454,9 @@ class MainWindow(QMainWindow):
                 f"{license_mod.TRIAL_DAYS} أيام متبقية — بدأت {st['first_run']}. "
                 "البرنامج يعمل بشكل كامل بدون تفعيل حتى الانتهاء."
             )
+
+        if hasattr(self, "reload_tpe_settings"):
+            self.reload_tpe_settings()
 
     def activate_from_settings(self):
         ok, msg = license_mod.activate(self.act_code.text())
@@ -3793,6 +4528,19 @@ class MainWindow(QMainWindow):
         db.set_setting("net_password", self.net_pw.text().strip() or "123456")
         self.apply_theme(self.font_slider.value())
         self._apply_network()
+        # إعدادات TPE ضمن الحفظ العام — تُحفظ LAST: فشلها يمنع رسالة النجاح.
+        # السلوك الموثَّق (مراجعة3B): باقي الإعدادات سبقت وحُفظت — التحذير
+        # يعلن الحفظ الجزئي صراحةً (متوقَّع) ولا تظهر رسالة نجاح.
+        if hasattr(self, "tpe_store") and not self.save_tpe_settings():
+            QMessageBox.warning(
+                self, "TPE",
+                "حُفظت إعدادات البرنامج الأخرى — تعذّر حفظ إعدادات TPE "
+                "(بقيت على قيمها السابقة):\n"
+                "Autres réglages enregistrés — échec des réglages TPE "
+                "(inchangés):\n"
+                + (getattr(self, "_tpe_err", "") or
+                   "تعذّر حفظ إعدادات TPE / Enregistrement TPE impossible"))
+            return
         if hasattr(self, "l_tax"):
             self.l_tax.setText(f"الضريبة {self.set_tax.value():.0f}%" if self.lang == "ar" else f"TVA {self.set_tax.value():.0f}%")
         self.refresh_cart()
@@ -4195,6 +4943,8 @@ class MainWindow(QMainWindow):
         self.refresh_products()
         self.refresh_cart()
         self.refresh_stats()
+        if hasattr(self, "_apply_tpe_texts"):
+            self._apply_tpe_texts()
         self.tick()
         self._fit_top()
 
