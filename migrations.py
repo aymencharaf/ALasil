@@ -1397,16 +1397,25 @@ def _backfill_0010(conn: sqlite3.Connection) -> None:
     · products.stock قراءة فقط — لا UPDATE/INSERT على products
     """
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # قاعدة جديدة بلا جدول products = لا بيانات قديمة للنسخ (نفس تجاوز0000):
+    # تُنفَّذ الجمل الدفاعية فقط ويُتخطّى نسخ الأرصدة والتحقق المنتجي.
+    has_products = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='products'"
+    ).fetchone() is not None
     for st in _stmts(_BKF_0010_SQL):
         if st.strip().upper().startswith("INSERT INTO WAREHOUSE_STOCK"):
             if "OR IGNORE" in st.upper():
                 raise MigrationGateError(
                     "0010: INSERT OR IGNORE على الأرصدة ممنوع (شرط §6.2)")
+            if not has_products:
+                continue
         conn.execute(st, {"now": now})
     main = conn.execute(
         "SELECT id FROM warehouses WHERE code='MAIN'").fetchone()
     if not main:
         raise MigrationGateError("0010: المخزن MAIN مفقود بعد الإنشاء الدفاعي")
+    if not has_products:
+        return
     mismatch = conn.execute(
         "SELECT COUNT(*) FROM products p WHERE NOT EXISTS ("
         "  SELECT 1 FROM warehouse_stock s"

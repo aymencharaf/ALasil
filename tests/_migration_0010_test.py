@@ -5,15 +5,16 @@
 
 المراحل:
 C1) registry + checksums + تطابق SQL مع §6.2 + سياسة OR-IGNORE
-S1) واقع اليوم: sync_main_stock غير جاهز → _sync_ready() = False
-S2) قاعدة جديدة:0010 مؤجَّل (deferred) — بلا خطأ ولا تسجيل
-S3) قاعدة قديمة: deferred · لا نقل إطلاقاً (warehouse_stock فارغ) ·
-    إعادة التشغيل تؤجّل مجدداً بلا لمس البيانات · لا خطأ في migration_errors
+S1) واقع اليوم: خطافات المرآة موصولة في database.py → _sync_ready() = True
+    (شرط §7.1: التفعيل يسبق النقل — محقق بالبناء)
+S2) قاعدة جديدة:0010 مطبَّق (بلا products = بلا نقل) — بلا خطأ
+S3) قاعدة قديمة:0010 يُطبَّق وينقل إلى MAIN · إعادة التشغيل skipped
+    بلا لمس البيانات · لا خطأ في migration_errors
 S4) آليات النقل (استدعاء مباشر): تغطية كاملة · هامش 1e-6 · صفرية NULL ·
     كسر عشرية3.3333333333 Identical · products Identical · idempotent
 S5) فشل التحقق ⇒ استثناء + ROLLBACK بلا جزئية
-S6) _fn_0010 يرفض بدون جاهزية (MigrationDeferredError)
-S7) المحرك: deferred في report · البيانات محفوظة · لا تسجيل0010
+S6) _fn_0010 يرفض بدون جاهزية (محاكاة) — MigrationDeferredError
+S7) المحرك: إعادة تشغيل skipped كاملاً · البيانات محفوظة
 S8) فشل محقَّن بعد0010 → رُجع + خطأ مسجَّل
 
 عزل تام: APPDATA=tempfile — لا قاعدة عميل إطلاقاً.
@@ -172,42 +173,50 @@ def main():
     ok("تطابق الوثيقة §6.2 · OR-IGNORE لصف MAIN فقط (ممنوع على الأرصدة)"
        " · لا UPDATE/DELETE على products")
 
-    # ===== S1 — واقع اليوم =====
+    # ===== S1 — واقع اليوم: الخطافات موصولة ⇒ الجاهزية True =====
     ready, why = mig._sync_ready()
-    assert ready is False, f"لا جاهزية متوقعة اليوم: {why}"
-    print(f"   _sync_ready() = False — {why}")
-    ok("شرط §7.1/§7.2: sync_main_stock غير جاهزة اليوم → النقل مؤجَّل")
+    assert ready is True, f"الخطافات موصولة لكن الجاهزية False: {why}"
+    print(f"   _sync_ready() = True — {why or 'خطافات database.py + warehouses.py موجودة'}")
+    ok("شرط §7.1/§7.2: خطافات المرآة موصولة في database.py → الجاهزية True"
+       " (التفعيل يسبق النقل — محقق بالبناء)")
 
     # ===== S2 — قاعدة جديدة: deferred بلا خطأ =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
-    assert rep["deferred"] == ["0010_warehouse_backfill"], rep
+    assert rep["applied"] == versions, rep
+    assert rep["deferred"] == [], rep
     c = sqlite3.connect(str(new))
     applied = [r[0] for r in c.execute(
         "SELECT version FROM schema_migrations ORDER BY version")]
     err0010 = c.execute("SELECT COUNT(*) FROM migration_errors"
                         " WHERE version='0010_warehouse_backfill'"
                         ).fetchone()[0]
+    n_wh_new = c.execute("SELECT COUNT(*) FROM warehouse_stock"
+                         ).fetchone()[0]
     c.close()
-    assert "0010_warehouse_backfill" not in applied
+    assert "0010_warehouse_backfill" in applied
     assert err0010 == 0, err0010
+    assert n_wh_new == 0, "قاعدة بلا products — لا نقل إطلاقاً!"
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة: applied10 + deferred0010 · بلا تسجيل · بلا خطأ"
-       " في migration_errors")
+    ok("قاعدة جديدة (بلا products): applied11 بما فيها0010 · بلا نقل"
+       " (حارس الجدول الغائب) · بلا خطأ في migration_errors")
 
     # ===== S3 — قاعدة قديمة: deferred + لا نقل إطلاقاً =====
     legacy = fresh_db("legacy0010.db")
     build_legacy(legacy)
     fp_before = fingerprint(legacy, ("products", "customers", "sales"))
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
-    assert rep2["deferred"] == ["0010_warehouse_backfill"], rep2
+    assert rep2["applied"] == versions, rep2
+    assert rep2["deferred"] == [], rep2
     print(f"   integrity_check(legacy) = {integrity(legacy)}")
     fp_mid = fingerprint(legacy, ("products", "customers", "sales"))
-    assert fp_mid == fp_before, "البيانات تغيّرت عند التأجيل!"
-    assert fingerprint(legacy, ("warehouse_stock",))["warehouse_stock"][1] \
-        == [], "نقل مؤجَّل لكن صفوف موجودة!"
+    assert fp_mid == fp_before, "البيانات القديمة تغيّرت!"
+    rows_mid = wh_rows(legacy)
+    c = sqlite3.connect(str(legacy))
+    n_prod_mid = c.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+    c.close()
+    assert len(rows_mid) == n_prod_mid, \
+        f"نقل0010 غير مكتمل: {len(rows_mid)} صف مقابل {n_prod_mid} منتج"
     c = sqlite3.connect(str(legacy))
     err0010 = c.execute("SELECT COUNT(*) FROM migration_errors"
                         " WHERE version='0010_warehouse_backfill'"
@@ -215,17 +224,19 @@ def main():
     applied2 = [r[0] for r in c.execute(
         "SELECT version FROM schema_migrations ORDER BY version")]
     c.close()
-    assert err0010 == 0 and "0010_warehouse_backfill" not in applied2
-    # إعادة تشغيل: يُؤجَّل مجدداً — بلا نقل وبلا خطأ
+    assert err0010 == 0 and "0010_warehouse_backfill" in applied2
+    # إعادة التشغيل: skipped كاملاً — بلا نقل مكرر وبلا خطأ
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
-    assert rep3["deferred"] == ["0010_warehouse_backfill"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
+    assert rep3["deferred"] == [], rep3
     assert rep3["backup"] is None, \
-        "المتبق كله مؤجَّل → لا نسخة (M-1)"
+        "لا معلَّق → لا نسخة (M-1)"
     fp_after = fingerprint(legacy, ("products", "customers", "sales"))
     assert fp_after == fp_before, "إعادة التشغيل لمست البيانات!"
-    ok("قاعدة قديمة: deferred×2 ·0 صف في warehouse_stock (لا نقل) ·"
-       " بصمة Identical · لا خطأ مسجَّل · بلا backup (المتبق كله مؤجَّل)")
+    assert wh_rows(legacy) == rows_mid, "إعادة التشغيل كرّرت/غيّرت الأرصدة!"
+    ok(f"قاعدة قديمة:0010 مطبَّق + نقل{n_prod_mid}/{n_prod_mid} إلى MAIN · "
+       "إعادة تشغيل skipped11 بلا تكرار · بصمة البيانات القديمة Identical ·"
+       " لا خطأ مسجَّل")
 
     # ===== S4 — آليات النقل (استدعاء مباشر — بعد التجاوز اليدوي للبوابة) =====
     c = sqlite3.connect(str(legacy))
@@ -300,29 +311,37 @@ def main():
     ok("فشل التحقق: استثناء صريح + ROLLBACK كامل (لا جزئية) ·"
        " الحالة Identical قبل/بعد")
 
-    # ===== S6 — _fn_0010 يرفض بدون جاهزية =====
+    # ===== S6 — البوابة: يرفض بدون جاهزية (محاكاة عدم الوصل) =====
     c = sqlite3.connect(str(legacy))
+    real_ready = mig._sync_ready
+    mig._sync_ready = lambda: (False, "محاكاة اختبار: خطاف غير موصول")
     try:
-        mig._fn_0010(c)
-    except mig.MigrationDeferredError as exc:
-        assert "مؤجَّل" in str(exc) and "sync_main_stock" in str(exc), str(exc)
-        print(f"   البوابة: {str(exc)[:90]}…")
-    else:
-        raise AssertionError("_fn_0010 نفّذ بلا جاهزية المزامنة!")
+        try:
+            mig._fn_0010(c)
+        except mig.MigrationDeferredError as exc:
+            assert "مؤجَّل" in str(exc) and "sync_main_stock" in str(exc), str(exc)
+            print(f"   البوابة: {str(exc)[:90]}…")
+        else:
+            raise AssertionError("_fn_0010 نفّذ بلا جاهزية المزامنة!")
+    finally:
+        mig._sync_ready = real_ready
     c.close()
-    ok("_fn_0010: MigrationDeferredError برسالة شرط الترتيب §7.1/§7.2")
+    ok("_fn_0010: بدون جاهزية (محاكاة) → MigrationDeferredError بشرط"
+       " الترتيب §7.1/§7.2 · البوابة تبقى فعّالة")
 
     # ===== S7 — المحرك: deferred + حفظ البيانات =====
     snap7 = wh_rows(legacy)
     rep7 = mig.run_migrations(legacy)
-    assert rep7["applied"] == [] and rep7["deferred"] == ["0010_warehouse_backfill"]
-    assert wh_rows(legacy) == snap7, "التأجيل لمس البيانات المنسوخة!"
+    assert rep7["applied"] == [] and rep7["deferred"] == []
+    assert rep7["skipped"] == versions, rep7
+    assert wh_rows(legacy) == snap7, "إعادة التشغيل لمس البيانات المنسوخة!"
     c = sqlite3.connect(str(legacy))
     applied7 = [r[0] for r in c.execute(
         "SELECT version FROM schema_migrations ORDER BY version")]
     c.close()
-    assert applied7 == versions[:10]
-    ok("المحرك مع deferred: بلا تسجيل · بلا لمس البيانات · report صحيح")
+    assert applied7 == versions
+    ok("المحرك بعد التطبيق الكامل: skipped11 · بلا تسجيل جديد ·"
+       " البيانات المنسوخة Identical")
 
     # ===== S8 — فشل محقَّن بعد0010 =====
     t_fail = mig.Migration(version="T_fail_after_0010",
@@ -343,8 +362,8 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t10x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
-    ok("فشل محقَّن بعد0010:0000–0009 مطبَّقة ·0010 مؤجَّل · الفاشل رُجع")
+    assert applied == sorted(versions) and err == 1 and gone == 0
+    ok("فشل محقَّن بعد0010:0000–0010 مطبَّقة · الفاشل وحده رُجع + مسجَّل")
 
     print("ALL OK")
 

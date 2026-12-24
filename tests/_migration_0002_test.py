@@ -1,16 +1,16 @@
 """المرحلة3 — Migration 0002_warehouse_stock (بنية فقط — بلا نقل بيانات).
 
 C1) checksums:0000/0001 بقيم مُثبّتة (لم تتغيّر قط) +0002 من مصدر _fn_0002
-R1) registry بالضبط [0000..0009] + checksums0000–0003 ثابتة
+R1) registry بالضبط [0000..0010] + checksums0000–0003 ثابتة
 R3) لا ربط المحرك بـinit_db: database.py/main.py لا يذكران run_migrations/migrations
 S1) قاعدة جديدة: applied كاملاً (حسب السجل) · الجدول + الفهرسان ·0 صف · لا products (لا نقل أصلاً) · MAIN
 S2) قاعدة قديمة معزولة: منتجات (10 ·12.5 ·0 ·NULL) → بعد الترحيل الكامل:
-    warehouse_stock **0 صف** (لا backfill) · بصمة products **13 عموداً بما فيها
-    image** Identical · integrity ok
+    warehouse_stock **= عدد المنتجات** (0010 ينقل بعد جاهزية الخطاف §7.1) ·
+    بصمة products **13 عموداً بما فيها image** Identical · integrity ok
 S4) القيود بهوية القيد الفعلي في رسالة SQLite: CHECK · NOT NULL qty ·
     NOT NULL updated_at · UNIQUE · FK مخزن · FK منتج · حذف مخزن/منتج مرفوض
     + بقاء السجلات الأصلية بعد فشل الحذف · عشري12.5
-S5) إعادة تشغيل: skipped كاملاً (0010 مؤجَّل) · backup موجود (pending دائماً) · الصفوف محفوظة
+S5) إعادة تشغيل: skipped كاملاً (0010 مطبَّق + نقل MAIN) · بلا backup جديد · الصفوف محفوظة
 S6) Rollback: (أ) فشل اصطناعي بعد0002 → الفشل رُجع ·0002 وبياناته باقية
               (ب) DDL0002 داخل معاملة + خطأ + ROLLBACK → الجدول/Fهرس غائبان
 S7) جدول موجود مطابق + فهرسان ناقصان → التحقق يمرّ والفحص يُنشئ الفهرسين
@@ -131,7 +131,8 @@ def main():
     # ===== S1) قاعدة جديدة =====
     new_db = WORK / "new.db"
     rep = mig.run_migrations(new_db)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
+    assert rep["deferred"] == [], rep
     assert rep["backup"], "لا نسخة احتياطية"
     tset = tables_of(new_db)
     assert "warehouse_stock" in tset, "الجدول غير موجود"
@@ -144,12 +145,12 @@ def main():
     n_main = c.execute(
         "SELECT COUNT(*) FROM warehouses WHERE code='MAIN'").fetchone()[0]
     c.close()
-    #0010 مؤجَّل دائماً اليوم (لا مرآة مزامنة) →10 صفوف فقط
-    assert n_mig == len(versions) - 1 and n_main == 1, (n_mig, n_main)
+    #0010 يُطبَّق الآن (خطافات المرآة موصولة §7.1) →11 مسجَّلة + صف MAIN
+    assert n_mig == len(versions) and n_main == 1, (n_mig, n_main)
     present = [n for n in ERP_NOT_ALLOWED if n in tset]
     assert not present, f"ERP غير معتمد أُنشئ: {present}"
     print(f"   integrity_check(new) = {integrity(new_db)}")
-    ok(f"قاعدة جديدة: applied{len(versions)-1}+deferred0010 · الجدول + فهرسان ·0 صف · لا products · MAIN1")
+    ok(f"قاعدة جديدة: applied{len(versions)} (بما فيها0010 · بلا products = بلا نقل) · الجدول + فهرسان ·0 صف · MAIN1")
 
     # ===== S2) قاعدة قديمة معزولة — بلا نقل + بصمة Identical =====
     db.init_db()
@@ -170,17 +171,19 @@ def main():
     fp_before = fingerprint(legacy)
     assert len(fp_before) >= 4, len(fp_before)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
+    assert rep2["deferred"] == [], rep2
     fp_after = fingerprint(legacy)
     assert fp_before == fp_after, "بيانات products تغيّرت!"
-    assert wh_count(legacy) == 0, \
-        f"نُقلت بيانات! warehouse_stock={wh_count(legacy)} صف (النطاق بنية فقط)"
+    n_prod = len(fp_before)
+    assert wh_count(legacy) == n_prod, \
+        f"نقل0010 غير مكتمل: {wh_count(legacy)} صف مقابل {n_prod} منتج"
     tset2 = tables_of(legacy)
     present2 = [n for n in ERP_NOT_ALLOWED if n in tset2]
     assert not present2, present2
     print(f"   integrity_check(legacy) = {integrity(legacy)}")
-    ok(f"قاعدة قديمة ({len(fp_before)} منتج): بصمة Identical · "
-       f"warehouse_stock=0 صف (لا نقل) · لا ERP آخر")
+    ok(f"قاعدة قديمة ({len(fp_before)} منتج): بصمة products Identical · "
+       f"warehouse_stock={n_prod} صف (نقل0010 مكتمل) · لا ERP آخر")
 
     # ===== S4) القيود والفهارس والعشرية =====
     conn = sqlite3.connect(str(legacy))
@@ -191,13 +194,10 @@ def main():
         "SELECT id FROM products WHERE sku='M-DEC'").fetchone()[0]
     now = "2026-11-28 12:00:00"
 
-    # عشري12.5 → REAL بالضبط
-    conn.execute(
-        "INSERT INTO warehouse_stock (warehouse_id, product_id, qty,"
-        " updated_at) VALUES (?,?,?,?)", (main_id, pid, 12.5, now))
+    # عشري12.5 → REAL بالضبط (منقولة أصلاً عبر0010 — قراءة لا إدراج)
     v = conn.execute(
-        "SELECT qty FROM warehouse_stock WHERE product_id=?", (pid,)
-    ).fetchone()[0]
+        "SELECT qty FROM warehouse_stock WHERE warehouse_id=? AND product_id=?",
+        (main_id, pid)).fetchone()[0]
     assert v == 12.5, f"العشري ضاع: {v!r}"
 
     def expect_integrity(sql, args, label, msg_part):
@@ -254,7 +254,7 @@ def main():
     n_rows = conn.execute("SELECT COUNT(*) FROM warehouse_stock").fetchone()[0]
     conn.commit()
     conn.close()
-    assert n_rows == 1, f"صفوف غير متوقعة: {n_rows}"
+    assert n_rows == len(fp_before), f"صفوف غير متوقعة: {n_rows}"
     assert {"idx_whstock_wh", "idx_whstock_product"} <= indexes_of(legacy)
     print(f"   integrity_check(constraints) = {integrity(legacy)}")
     ok("قيود بهوية القيد: CHECK · NOT NULL×2 (بما فيها updated_at) · UNIQUE · "
@@ -263,9 +263,9 @@ def main():
     # ===== S5) إعادة تشغيل =====
     rep3 = mig.run_migrations(legacy)
     assert rep3["applied"] == [] and rep3["backup"] is None, rep3
-    assert rep3["skipped"] == versions[:10], rep3
+    assert rep3["skipped"] == versions, rep3
     assert wh_count(legacy) == n_rows, "تكرار صفوف بعد إعادة التشغيل!"
-    ok("إعادة تشغيل: skipped10 (0010 مؤجَّل) · بلا Backup جديد (M-1) · الصفوف كما هي")
+    ok("إعادة تشغيل: skipped11 (كل شيء مطبَّق) · بلا Backup جديد (M-1) · الصفوف كما هي")
 
     # ===== S6أ) فشل اصطناعي بعد0002 =====
     t_fail = mig.Migration(
@@ -288,7 +288,7 @@ def main():
         " WHERE version='T_fail_0002_test'").fetchone()[0]
     c.close()
     assert probe == 0, "ROLLBACK فشل — probe باقٍ"
-    assert applied == versions[:10], applied
+    assert applied == versions, applied
     assert err == 1, err
     assert wh_count(legacy) == n_rows, "بيانات0002 تأثرت بالفشل!"
     print(f"   integrity_check(after_fail) = {integrity(legacy)}")
@@ -331,7 +331,7 @@ def main():
     c.commit()
     c.close()
     rep7 = mig.run_migrations(pre_db)
-    assert rep7["applied"] == versions[:10], rep7
+    assert rep7["applied"] == versions, rep7
     assert {"idx_whstock_wh", "idx_whstock_product"} <= indexes_of(pre_db), \
         indexes_of(pre_db)
     assert wh_count(pre_db) == 0

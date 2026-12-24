@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0005] + checksums0000–0004 ثابتة +0005 محسوب
 P1) _TRF_0005_SQL مطابق لكتلة §3.4 في الوثيقة
-S1) قاعدة جديدة: applied6 · جدولا12+4 أعمدة + idx_trf_status · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)
+S1) قاعدة جديدة: applied11 · جدولا12+4 أعمدة + idx_trf_status · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)
 S2) قاعدة قديمة: بصمة Identical ·0 تحويلات
 S4) القيود (شرط4.3–4.6 +4.1):
     · CHECK من_≠_إلى (منع التحويل لنفس المخزن) · CHECK qty>0
@@ -132,7 +132,7 @@ def main():
     # ===== S1 =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     c = sqlite3.connect(str(new))
     tc = [r[1] for r in c.execute("PRAGMA table_info(stock_transfers)")]
     ic = [r[1] for r in c.execute("PRAGMA table_info(stock_transfer_items)")]
@@ -141,7 +141,7 @@ def main():
     assert "idx_trf_status" in idx, idx
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة: applied6 · تحويلات12+4 أعمدة · idx_trf_status ·"
+    ok("قاعدة جديدة: applied11 · تحويلات12+4 أعمدة · idx_trf_status ·"
        " بلا جداول بعد0008 (0009=فهارس ·0010=بيانات) · integrity ok")
 
     # ===== S2 =====
@@ -151,7 +151,7 @@ def main():
               "categories", "settings"]
     before = fingerprint(legacy, TABLES)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
     after = fingerprint(legacy, TABLES)
     assert before == after, "بيانات قديمة تغيّرت!"
     c = sqlite3.connect(str(legacy))
@@ -164,8 +164,12 @@ def main():
                         ).fetchone()[0]
     wh2 = c.execute("SELECT id FROM warehouses WHERE code='WH-02'"
                     ).fetchone()[0]
+    # صف91 موجود أصلاً من نقل0010 — upsert يضبط الرصيد12 لضوابط السالب
     c.execute("INSERT INTO warehouse_stock (warehouse_id, product_id, qty,"
-              " updated_at) VALUES (?,91,12,'t')", (main_id,))
+              " updated_at) VALUES (?,91,12,'t')"
+              " ON CONFLICT (warehouse_id, product_id)"
+              " DO UPDATE SET qty=excluded.qty, updated_at=excluded.updated_at",
+              (main_id,))
     c.commit()
     c.close()
     print(f"   integrity_check(legacy) = {integrity(legacy)}")
@@ -276,7 +280,7 @@ def main():
 
     # ===== S5 =====
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     ok("إعادة تشغيل: skipped6 · بلا تغيير")
 
     # ===== S6أ =====
@@ -298,7 +302,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t5x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
+    assert applied == sorted(versions) and err == 1 and gone == 0
     ok("فشل محقَّن بعد0005:0005 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 
     # ===== S6ب =====

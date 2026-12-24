@@ -187,11 +187,11 @@ def main():
     # ===== S1 — قاعدة جديدة: تخطٍّ بلا خطأ =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     present_new = [n for n in IX_NAMES if has_index(new, n)]
     assert present_new == [], present_new  # لا جداول init_db → لا فهارس
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة (بلا جداول init_db): applied10 · تخطٍّ بلا خطأ"
+    ok("قاعدة جديدة (بلا جداول init_db): applied11 · تخطٍّ بلا خطأ"
        " ·0 فهرس (لا جداول للفهرسة) · integrity ok")
 
     # ===== S2 — قاعدة قديمة: قبل/بعد =====
@@ -204,7 +204,8 @@ def main():
     rep_pre = mig.run_migrations(
         legacy, migrations=[m for m in mig.MIGRATIONS
                             if m.version != "0009_indexes_legacy"])
-    assert len(rep_pre["applied"]) == 9, rep_pre
+    # بدون0009 فقط →10 ترحيلات (0000–0008 +0010 المطبَّق)
+    assert len(rep_pre["applied"]) == 10, rep_pre
     present_pre = [n for n in IX_NAMES if has_index(legacy, n)]
     assert present_pre == [], f"فهارس موجودة قبل0009: {present_pre}"
     # أعمدة الجداول15 كلها موجودة (شرط البوابة)
@@ -235,7 +236,7 @@ def main():
     c.close()
     assert names_after == tnames, "0009 أنشأ جدولاً — فهارس فقط!"
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     ok("قاعدة قديمة:22 فهرساً بأعمدة صحيحة (PRAGMA index_info) ·"
        " بصمة Identical ·0 جدول جديد · إعادة skipped10")
 
@@ -266,7 +267,9 @@ def main():
     ix_bad = c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index'"
                        " AND name LIKE 'idx_%'").fetchone()[0]
     c.close()
-    assert applied_bad == sorted(versions)[:9], applied_bad
+    # كل شيء عدا0009 الفاشل (0010 مطبَّق أيضاً — الخطافات موصولة)
+    assert applied_bad == [v for v in sorted(versions)
+                           if v != "0009_indexes_legacy"], applied_bad
     assert err == 1 and "barcode" not in cols_now
     # فهارس الجداول السليمة الأخرى أُنشئت؟ لا — البوابة قبل التنفيذ كاملاً
     # (0009 يفشل في معاملة واحدة → لا فهرس يُسجَّل)
@@ -293,7 +296,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t9x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err2 == 1 and gone == 0
+    assert applied == sorted(versions) and err2 == 1 and gone == 0
     ok("فشل محقَّن بعد0009:0009 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 
     print("ALL OK")

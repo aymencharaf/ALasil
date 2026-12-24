@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0004] + checksums0000–0003 ثابتة +0004 محسوب
 P1) _INV_0004_SQL مطابق لكتلة §3.3 في الوثيقة
-S1) قاعدة جديدة: applied5 · جدولان (13+6 أعمدة) + فهرس · integrity ·
+S1) قاعدة جديدة: applied11 · جدولان (13+6 أعمدة) + فهرس · integrity ·
     جداول0008+ غير موجودة
 S2) قاعدة قديمة: بصمة الجداول القائمة Identical · جلسات الجرد =0
 S3) **البيع بلا تغيير**: نفس عملية save_sale على قاعدة مُرحَّلة مقابل
@@ -148,7 +148,7 @@ def main():
     # ===== S1: قاعدة جديدة =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     c = sqlite3.connect(str(new))
     sc = [r[1] for r in c.execute("PRAGMA table_info(inventory_sessions)")]
     ic = [r[1] for r in c.execute(
@@ -159,7 +159,7 @@ def main():
     assert "idx_inv_items_session" in idx, idx
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة: applied5 · جلسات13عموداً + بنود6 · فهرس · جداول0008+"
+    ok("قاعدة جديدة: applied11 · جلسات13عموداً + بنود6 · فهرس · جداول0008+"
        " غائبة · integrity ok")
 
     # ===== S2: قاعدة قديمة =====
@@ -169,7 +169,7 @@ def main():
               "categories", "settings"]
     before = fingerprint(legacy, TABLES)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
     after = fingerprint(legacy, TABLES)
     assert before == after, "بيانات قديمة تغيّرت!"
     c = sqlite3.connect(str(legacy))
@@ -260,7 +260,7 @@ def main():
 
     # ===== S5: إعادة تشغيل =====
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     ok("إعادة تشغيل: skipped5 · بلا تغيير")
 
     # ===== S6أ: فشل محقَّن =====
@@ -282,7 +282,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t4x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err == 1 and gone == 0, \
+    assert applied == sorted(versions) and err == 1 and gone == 0, \
         (applied, err, gone)
     ok("فشل محقَّن بعد0004:0004 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 

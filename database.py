@@ -6,6 +6,7 @@ from pathlib import Path
 from datetime import datetime
 
 import security as sec
+import audit as _audit
 
 ROOT = Path(__file__).resolve().parent
 # بيانات المستخدم تُحفظ في مكان قابل للكتابة دائماً (%APPDATA%) — لا داخل
@@ -89,6 +90,27 @@ def integrity_ok(path=None):
         return bool(r and r[0] == "ok"), (r[0] if r else "fail")
     finally:
         c.close()
+
+
+def audit_event(action, *, entity="", entity_id=None, user_id=None,
+                after=None, result="ok", correlation_id=None):
+    """قيد تدقيق بمعاملة **مستقلة** — لأحداث خارج DB (ترخيص · نسخ · TPE).
+
+    يُعيد True عند الكتابة · False عند غياب الجدول (قاعدة بلا ترحيل0003).
+    """
+    conn = get_conn()
+    try:
+        written = _audit.audit(
+            conn, action, entity=entity, entity_id=entity_id,
+            user_id=user_id, after=after, result=result,
+            correlation_id=correlation_id or _audit.new_correlation_id())
+        conn.commit()
+        return written
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def backup_db(dest):
@@ -567,6 +589,12 @@ def clear_demo_data(admin_user_id):
         if not state or str(state[0]) != "1":
             raise PermissionError("لا توجد بيانات عرض تجريبي حالية لمسحها.")
 
+        # مرآة MAIN أولاً: حذف منتج مُشار إليه يُرفض بـFK NO ACTION (§5.2)
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='warehouse_stock'"
+        ).fetchone():
+            conn.execute("DELETE FROM warehouse_stock")
         tables = (
             "sale_items", "sales", "customer_ledger", "customers",
             "purchase_items", "purchases", "cash_moves", "cash_sessions",
@@ -1227,11 +1255,39 @@ def _cash_on_conn(conn, kind, amount, note, user_id=1):
     )
 
 
+def _mirror_ready(conn):
+    """هل جدول مرآة MAIN موجود؟ (0001/0002)
+
+    قاعدة عميل بلا ترحيلات = بلا مرآة → لا عملية (توافق رجعي كامل:
+    سلوك اليوم لا يتغيّر إطلاقاً). وجود الجدول = الإلزام بـ§7.2.
+    """
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table'"
+        " AND name='warehouse_stock'"
+    ).fetchone()
+    return row is not None
+
+
+def _sync_mirror(conn, product_id):
+    """خطاف المرآة §7.2: sync_main_stock داخل نفس الـTransaction — يرفع الأخطاء.
+
+    · بلا جداول المرآة (قاعدة بلا ترحيلات) = لا عملية — لا تغيير في السلوك
+    · مع المرآة: أي فشل (MAIN غائب · قيد مخالف · منتج مفقود) يُرفع كما هو
+      → rollback ⇒ لا انحراف بين products.stock و warehouse_stock[MAIN]
+    · لا استيراد في الأعلى (منعاً للتدوير) — الاستدعاء محلي هنا
+    """
+    if not _mirror_ready(conn):
+        return
+    import warehouses
+    warehouses.sync_main_stock(conn, product_id)
+
+
 def save_sale(user_id, items, subtotal, discount, tax, total, paid, change, method, channel="retail", customer_id=None):
     conn = get_conn()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     prefix = "WS-" if channel == "wholesale" else "INV-"
+    corr = _audit.new_correlation_id()
     try:
         cur.execute("BEGIN IMMEDIATE")
         cur.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('invoice_seq','0')")
@@ -1262,12 +1318,33 @@ def save_sale(user_id, items, subtotal, discount, tax, total, paid, change, meth
                 (sale_id, it["id"], it["name"], it["qty"], it["price"], it["qty"] * it["price"], unit_cost),
             )
             cur.execute("UPDATE products SET stock = stock - ? WHERE id=?", (it["qty"], it["id"]))
+            _sync_mirror(conn, it["id"])
             cur.execute(
                 "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
                 (now, it["id"], "بيع", -float(it["qty"]), invoice),
             )
         if method in ("cash", "mixed") and float(paid or 0) > 0:
             _cash_on_conn(conn, "in", paid, f"بيع {invoice}", user_id)
+        # بيع آجل: الدين + قيد الدفتر داخل نفس المعاملة (§B: سجلات مرتبطة
+        # في Tx واحدة — فشل أي جزء = تراجع كامل بلا بيع بلا دين)
+        if method == "credit" and customer_id:
+            amt = float(total or 0)
+            conn.execute(
+                "UPDATE customers SET debt = debt + ? WHERE id=?",
+                (amt, customer_id),
+            )
+            conn.execute(
+                "INSERT INTO customer_ledger (customer_id, created_at, kind,"
+                " amount, note, sale_id) VALUES (?,?,?,?,?,?)",
+                (customer_id, now, "debit", amt,
+                 f"{'جملة' if channel == 'wholesale' else 'فاتورة'} {invoice}",
+                 sale_id),
+            )
+        _audit.audit(conn, "sale", entity="sales", entity_id=invoice,
+                     user_id=user_id, correlation_id=corr,
+                     after={"invoice_no": invoice, "total": total,
+                            "payment_method": method, "channel": channel,
+                            "items": len(items)})
         conn.commit()
     except Exception:
         conn.rollback()
@@ -1306,8 +1383,7 @@ def all_products():
     return [dict(r) for r in rows]
 
 
-def upsert_product(data, pid=None):
-    conn = get_conn()
+def _upsert_product_conn(conn, data, pid=None):
     cur = conn.cursor()
     wp = data.get("wholesale_price")
     if wp is None:
@@ -1342,8 +1418,27 @@ def upsert_product(data, pid=None):
                 data["unit"], data["emoji"], wp, wmin, 1, data.get("expiry_date") or "", data.get("wholesale_unit") or data.get("unit") or "قطعة",
             ),
         )
-    conn.commit()
-    conn.close()
+    return pid if pid else cur.lastrowid
+
+
+def upsert_product(data, pid=None):
+    """إضافة/تعديل منتج (بما فيه المخزون) — معاملة واحدة + مرآة §7.2."""
+    conn = get_conn()
+    try:
+        new_pid = _upsert_product_conn(conn, data, pid)
+        _sync_mirror(conn, new_pid)
+        _audit.audit(conn, "product.update" if pid else "product.create",
+                     entity="products", entity_id=new_pid,
+                     user_id=data.get("user_id"),
+                     after={"sku": data.get("sku"),
+                            "stock": data.get("stock")})
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return new_pid
 
 
 def delete_product(pid):
@@ -1382,36 +1477,65 @@ def apply_role_permissions(user):
 
 def authenticate_user(username, password):
     conn = get_conn()
-    row = conn.execute(
-        "SELECT * FROM users WHERE username=? AND COALESCE(active,1)=1",
-        ((username or "").strip(),),
-    ).fetchone()
-    conn.close()
-    if not row:
-        return None
-    u = dict(row)
-    stored = u.get("password") or ""
-    plain = password or ""
-    ok = False
-    if sec.is_hashed(stored):
-        ok = sec.verify_password(plain, stored)
-    elif stored and stored == plain:
-        ok = True
-        set_user_password(u["id"], plain, must_change=True)
-        u["must_change_pw"] = 1
-    if not ok:
-        return None
-    u.pop("password", None)
-    u.pop("pin", None)
-    return apply_role_permissions(u)
+    try:
+        row = conn.execute(
+            "SELECT * FROM users WHERE username=? AND COALESCE(active,1)=1",
+            ((username or "").strip(),),
+        ).fetchone()
+        if not row:
+            _audit.audit(conn, "login", username=(username or "").strip(),
+                         result="denied", after={"reason": "unknown_user"})
+            conn.commit()
+            return None
+        u = dict(row)
+        stored = u.get("password") or ""
+        plain = password or ""
+        ok = False
+        legacy_plain = False
+        if sec.is_hashed(stored):
+            ok = sec.verify_password(plain, stored)
+        elif stored and stored == plain:
+            ok = True
+            legacy_plain = True
+        _audit.audit(conn, "login", user_id=u["id"], username=u["username"],
+                     result="ok" if ok else "denied",
+                     after={"method": "password",
+                            "legacy_upgrade": bool(legacy_plain and ok)})
+        conn.commit()
+        if legacy_plain and ok:
+            conn.execute(
+                "UPDATE users SET password=?, must_change_pw=1 WHERE id=?",
+                (sec.hash_password(plain), u["id"]),
+            )
+            conn.commit()
+            u["must_change_pw"] = 1
+        if not ok:
+            return None
+        u.pop("password", None)
+        u.pop("pin", None)
+        return apply_role_permissions(u)
+    finally:
+        conn.close()
 
 
 def set_user_password(uid, plain, must_change=False):
-    q(
-        "UPDATE users SET password=?, must_change_pw=? WHERE id=?",
-        (sec.hash_password(plain), 1 if must_change else 0, uid),
-        commit=True,
-    )
+    """تغيير كلمة مرور — معاملة واحدة: التحديث + قيد التدقيق (بلا مادة سرية)."""
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE users SET password=?, must_change_pw=? WHERE id=?",
+            (sec.hash_password(plain), 1 if must_change else 0, uid),
+        )
+        _audit.audit(conn, "user.update", entity="users", entity_id=uid,
+                     user_id=uid,
+                     after={"password_changed": True,
+                            "must_change": bool(must_change)})
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def get_sale_by_invoice(invoice):
@@ -1443,11 +1567,24 @@ def get_setting(key, default=""):
     return row["value"] if row else default
 
 
+# إعدادات حساسة تُدقَّق عند تغييرها — **القيمة لا تُسجَّل إطلاقاً** (§F)
+SENSITIVE_SETTINGS = frozenset(
+    {"net_password", "net_mode", "net_host", "net_port", "net_token"})
+
+
 def set_setting(key, value):
     conn = get_conn()
-    conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
+        if key in SENSITIVE_SETTINGS:
+            _audit.audit(conn, "settings", entity="settings", entity_id=key,
+                         after={"key": key})   # المفتاح فقط — لا القيمة
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def tax_rate():
@@ -1484,37 +1621,47 @@ def delete_category(cid):
 
 
 def return_sale(invoice):
+    """إرجاع فاتورة: مخزون+ · حركات · عكس مالي — معاملة واحدة (§B)."""
     conn = get_conn()
-    sale = conn.execute("SELECT * FROM sales WHERE invoice_no=?", (invoice,)).fetchone()
-    if not sale or sale["status"] == "returned":
-        conn.close()
-        return False
-    items = conn.execute("SELECT * FROM sale_items WHERE sale_id=?", (sale["id"],)).fetchall()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    for it in items:
-        if it["product_id"]:
-            conn.execute("UPDATE products SET stock = stock + ? WHERE id=?", (it["qty"], it["product_id"]))
-            conn.execute(
-                "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
-                (now, it["product_id"], "إرجاع", float(it["qty"]), invoice),
-            )
-    conn.execute("UPDATE sales SET status='returned' WHERE id=?", (sale["id"],))
-    paid = float(sale["paid"] or 0)
-    method = sale["payment_method"] or ""
-    if method in ("cash", "mixed") and paid > 0:
-        _cash_on_conn(conn, "out", paid, f"إرجاع {invoice}", sale["user_id"] or 1)
-    cid = sale["customer_id"] if "customer_id" in sale.keys() else None
-    if cid and method == "credit":
-        amt = float(sale["total"] or 0)
+    try:
+        sale = conn.execute("SELECT * FROM sales WHERE invoice_no=?", (invoice,)).fetchone()
+        if not sale or sale["status"] == "returned":
+            return False
+        conn.execute("BEGIN IMMEDIATE")
+        items = conn.execute("SELECT * FROM sale_items WHERE sale_id=?", (sale["id"],)).fetchall()
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        conn.execute("UPDATE customers SET debt = debt - ? WHERE id=?", (amt, cid))
-        conn.execute(
-            "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
-            (cid, now, "payment", -amt, f"إلغاء دين {invoice}", sale["id"]),
-        )
-    conn.commit()
-    conn.close()
-    return True
+        for it in items:
+            if it["product_id"]:
+                conn.execute("UPDATE products SET stock = stock + ? WHERE id=?", (it["qty"], it["product_id"]))
+                _sync_mirror(conn, it["product_id"])
+                conn.execute(
+                    "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
+                    (now, it["product_id"], "إرجاع", float(it["qty"]), invoice),
+                )
+        conn.execute("UPDATE sales SET status='returned' WHERE id=?", (sale["id"],))
+        paid = float(sale["paid"] or 0)
+        method = sale["payment_method"] or ""
+        if method in ("cash", "mixed") and paid > 0:
+            _cash_on_conn(conn, "out", paid, f"إرجاع {invoice}", sale["user_id"] or 1)
+        cid = sale["customer_id"] if "customer_id" in sale.keys() else None
+        if cid and method == "credit":
+            amt = float(sale["total"] or 0)
+            conn.execute("UPDATE customers SET debt = debt - ? WHERE id=?", (amt, cid))
+            conn.execute(
+                "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
+                (cid, now, "payment", -amt, f"إلغاء دين {invoice}", sale["id"]),
+            )
+        _audit.audit(conn, "invoice.return", entity="sales", entity_id=invoice,
+                     user_id=sale["user_id"],
+                     after={"invoice_no": invoice,
+                            "total": sale["total"]})
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def delete_sale(invoice):
@@ -1523,41 +1670,53 @@ def delete_sale(invoice):
     لا يُستدعى لفاتورة مرتجعة (مخزونها سبق إعادته) — الزر معطّل لها في الواجهة.
     """
     conn = get_conn()
-    sale = conn.execute("SELECT * FROM sales WHERE invoice_no=?", (invoice,)).fetchone()
-    if not sale or sale["status"] == "returned":
-        # مرتجع = مخزونه سبق إعادته — حذفه يُزدوج الإرجاع
-        conn.close()
-        return False
-    items = conn.execute("SELECT * FROM sale_items WHERE sale_id=?", (sale["id"],)).fetchall()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    #1) إعادة الكميات للمخزون + حركات مخزون
-    for it in items:
-        if it["product_id"]:
-            conn.execute("UPDATE products SET stock = stock + ? WHERE id=?",
-                         (it["qty"], it["product_id"]))
+    try:
+        sale = conn.execute("SELECT * FROM sales WHERE invoice_no=?", (invoice,)).fetchone()
+        if not sale or sale["status"] == "returned":
+            # مرتجع = مخزونه سبق إعادته — حذفه يُزدوج الإرجاع
+            return False
+        conn.execute("BEGIN IMMEDIATE")
+        items = conn.execute("SELECT * FROM sale_items WHERE sale_id=?", (sale["id"],)).fetchall()
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        #1) إعادة الكميات للمخزون + حركات مخزون
+        for it in items:
+            if it["product_id"]:
+                conn.execute("UPDATE products SET stock = stock + ? WHERE id=?",
+                             (it["qty"], it["product_id"]))
+                _sync_mirror(conn, it["product_id"])
+                conn.execute(
+                    "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
+                    (now, it["product_id"], "حذف فاتورة", float(it["qty"]), invoice),
+                )
+        #2) عكس الحركة المالية (كما في الإرجاع)
+        paid = float(sale["paid"] or 0)
+        method = sale["payment_method"] or ""
+        if method in ("cash", "mixed") and paid > 0:
+            _cash_on_conn(conn, "out", paid, f"حذف فاتورة {invoice}", sale["user_id"] or 1)
+        cid = sale["customer_id"] if "customer_id" in sale.keys() else None
+        if cid and method == "credit":
+            amt = float(sale["total"] or 0)
+            # WHERE إلزامي: بدونه يُخصم من كل العملاء (إصلاح حرج)
+            conn.execute("UPDATE customers SET debt = debt - ? WHERE id=?", (amt, cid))
             conn.execute(
-                "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
-                (now, it["product_id"], "حذف فاتورة", float(it["qty"]), invoice),
+                "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
+                (cid, now, "payment", -amt, f"حذف دين {invoice}", None),
             )
-    #2) عكس الحركة المالية (كما في الإرجاع)
-    paid = float(sale["paid"] or 0)
-    method = sale["payment_method"] or ""
-    if method in ("cash", "mixed") and paid > 0:
-        _cash_on_conn(conn, "out", paid, f"حذف فاتورة {invoice}", sale["user_id"] or 1)
-    cid = sale["customer_id"] if "customer_id" in sale.keys() else None
-    if cid and method == "credit":
-        amt = float(sale["total"] or 0)
-        conn.execute("UPDATE customers SET debt = debt - ?", (amt,))
-        conn.execute(
-            "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
-            (cid, now, "payment", -amt, f"حذف دين {invoice}", None),
-        )
-    #3) فك ربط القيود ثم الحذف
-    conn.execute("UPDATE customer_ledger SET sale_id=NULL WHERE sale_id=?", (sale["id"],))
-    conn.execute("DELETE FROM sale_items WHERE sale_id=?", (sale["id"],))
-    conn.execute("DELETE FROM sales WHERE id=?", (sale["id"],))
-    conn.commit()
-    conn.close()
+        #3) فك ربط القيود ثم الحذف
+        conn.execute("UPDATE customer_ledger SET sale_id=NULL WHERE sale_id=?", (sale["id"],))
+        conn.execute("DELETE FROM sale_items WHERE sale_id=?", (sale["id"],))
+        conn.execute("DELETE FROM sales WHERE id=?", (sale["id"],))
+        _audit.audit(conn, "invoice.delete", entity="sales", entity_id=invoice,
+                     user_id=sale["user_id"],
+                     after={"deleted": invoice, "paid": paid,
+                            "method": method})
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return True
 
 
@@ -2249,32 +2408,45 @@ def list_purchases():
     )
 
 
-def save_purchase(supplier_id, items, paid):
+def save_purchase(supplier_id, items, paid, user_id=None):
+    """استلام شراء فوري: سند + بنود + مخزون + دين مورد + صندوق — معاملة واحدة."""
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     total = sum(i["qty"] * i["cost"] for i in items)
     inv = "PUR-" + datetime.now().strftime("%Y%m%d%H%M%S")
-    pid = q(
-        "INSERT INTO purchases (invoice_no, supplier_id, created_at, total, paid, status) VALUES (?,?,?,?,?,?)",
-        (inv, supplier_id, now, total, paid, "received"), commit=True,
-    )
     conn = get_conn()
-    for it in items:
-        conn.execute(
-            "INSERT INTO purchase_items (purchase_id, product_id, name, qty, cost, total) VALUES (?,?,?,?,?,?)",
-            (pid, it["id"], it["name"], it["qty"], it["cost"], it["qty"] * it["cost"]),
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "INSERT INTO purchases (invoice_no, supplier_id, created_at, total, paid, status) VALUES (?,?,?,?,?,?)",
+            (inv, supplier_id, now, total, paid, "received"),
         )
-        conn.execute("UPDATE products SET stock = stock + ?, cost=? WHERE id=?", (it["qty"], it["cost"], it["id"]))
-        conn.execute(
-            "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
-            (now, it["id"], "شراء", it["qty"], inv),
-        )
-    rest = total - paid
-    if rest > 0 and supplier_id:
-        conn.execute("UPDATE suppliers SET debt = debt + ? WHERE id=?", (rest, supplier_id))
-    if float(paid or 0) > 0:
-        _cash_on_conn(conn, "out", paid, f"شراء {inv}", 1)
-    conn.commit()
-    conn.close()
+        pid = cur.lastrowid
+        for it in items:
+            conn.execute(
+                "INSERT INTO purchase_items (purchase_id, product_id, name, qty, cost, total) VALUES (?,?,?,?,?,?)",
+                (pid, it["id"], it["name"], it["qty"], it["cost"], it["qty"] * it["cost"]),
+            )
+            conn.execute("UPDATE products SET stock = stock + ?, cost=? WHERE id=?", (it["qty"], it["cost"], it["id"]))
+            _sync_mirror(conn, it["id"])
+            conn.execute(
+                "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
+                (now, it["id"], "شراء", it["qty"], inv),
+            )
+        rest = total - paid
+        if rest > 0 and supplier_id:
+            conn.execute("UPDATE suppliers SET debt = debt + ? WHERE id=?", (rest, supplier_id))
+        if float(paid or 0) > 0:
+            _cash_on_conn(conn, "out", paid, f"شراء {inv}", 1)
+        _audit.audit(conn, "purchase", entity="purchases", entity_id=inv,
+                     user_id=user_id,
+                     after={"po_no": inv, "total": total, "paid": paid,
+                            "supplier": supplier_id})
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return inv
 
 
@@ -2295,14 +2467,27 @@ def add_expense(category, amount, note=""):
 
 
 def open_session(user_id, amount):
-    open_one = q("SELECT * FROM cash_sessions WHERE status='open'", one=True)
-    if open_one:
-        return open_one["id"]
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return q(
-        "INSERT INTO cash_sessions (opened_at, user_id, open_amount, status) VALUES (?,?,?, 'open')",
-        (now, user_id, amount), commit=True,
-    )
+    conn = get_conn()
+    try:
+        open_one = conn.execute(
+            "SELECT * FROM cash_sessions WHERE status='open'").fetchone()
+        if open_one:
+            return open_one["id"]
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur = conn.execute(
+            "INSERT INTO cash_sessions (opened_at, user_id, open_amount, status) VALUES (?,?,?, 'open')",
+            (now, user_id, amount),
+        )
+        _audit.audit(conn, "cash.open", entity="cash_sessions",
+                     entity_id=cur.lastrowid, user_id=user_id,
+                     after={"open_amount": amount})
+        conn.commit()
+        return cur.lastrowid
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def current_session():
@@ -2310,25 +2495,58 @@ def current_session():
 
 
 def cash_move(kind, amount, note="", user_id=1):
-    ses = current_session()
-    if not ses:
-        open_session(user_id, 0)
-        ses = current_session()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return q(
-        "INSERT INTO cash_moves (session_id, created_at, kind, amount, note) VALUES (?,?,?,?,?)",
-        (ses["id"], now, kind, amount, note), commit=True,
-    )
+    conn = get_conn()
+    try:
+        ses = conn.execute(
+            "SELECT * FROM cash_sessions WHERE status='open' ORDER BY id DESC"
+        ).fetchone()
+        if not ses:
+            conn.close()
+            open_session(user_id, 0)
+            conn = get_conn()
+            ses = conn.execute(
+                "SELECT * FROM cash_sessions WHERE status='open' ORDER BY id DESC"
+            ).fetchone()
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur = conn.execute(
+            "INSERT INTO cash_moves (session_id, created_at, kind, amount, note) VALUES (?,?,?,?,?)",
+            (ses["id"], now, kind, amount, note),
+        )
+        _audit.audit(conn, "cash.move", entity="cash_moves",
+                     entity_id=cur.lastrowid, user_id=user_id,
+                     after={"kind": kind, "amount": amount, "note": note})
+        conn.commit()
+        return cur.lastrowid
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def close_session(close_amount):
-    ses = current_session()
-    if not ses:
-        return False
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    q("UPDATE cash_sessions SET closed_at=?, close_amount=?, status='closed' WHERE id=?",
-      (now, close_amount, ses["id"]), commit=True)
-    return True
+    conn = get_conn()
+    try:
+        ses = conn.execute(
+            "SELECT * FROM cash_sessions WHERE status='open' ORDER BY id DESC"
+        ).fetchone()
+        if not ses:
+            return False
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+            "UPDATE cash_sessions SET closed_at=?, close_amount=?, status='closed' WHERE id=?",
+            (now, close_amount, ses["id"]),
+        )
+        _audit.audit(conn, "cash.close", entity="cash_sessions",
+                     entity_id=ses["id"], user_id=ses["user_id"],
+                     after={"close_amount": close_amount})
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def list_sessions():
@@ -2339,24 +2557,34 @@ def list_cash_moves():
     return q("SELECT * FROM cash_moves ORDER BY id DESC LIMIT 80")
 
 
-def stock_adjust(product_id, qty, note, kind="تسوية"):
+def stock_adjust(product_id, qty, note, kind="تسوية", user_id=None):
+    """تسوية مخزون: فحص السالب + تحديث + مرآة + حركة — معاملة واحدة."""
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_conn()
-    row = conn.execute("SELECT stock, name_ar FROM products WHERE id=?", (product_id,)).fetchone()
-    if not row:
+    try:
+        row = conn.execute("SELECT stock, name_ar FROM products WHERE id=?", (product_id,)).fetchone()
+        if not row:
+            raise ValueError("منتج غير موجود")
+        new_stock = float(row["stock"] or 0) + float(qty)
+        if new_stock < -1e-9:
+            raise ValueError(f"لا يمكن أن يصبح المخزون سالباً: {row['name_ar']}")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE products SET stock = stock + ? WHERE id=?", (qty, product_id))
+        _sync_mirror(conn, product_id)
+        conn.execute(
+            "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
+            (now, product_id, kind, qty, note),
+        )
+        _audit.audit(conn, "stock.adjust", entity="products",
+                     entity_id=product_id, user_id=user_id,
+                     after={"diff": qty, "new": new_stock,
+                            "reason": note, "kind": kind})
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-        raise ValueError("منتج غير موجود")
-    new_stock = float(row["stock"] or 0) + float(qty)
-    if new_stock < -1e-9:
-        conn.close()
-        raise ValueError(f"لا يمكن أن يصبح المخزون سالباً: {row['name_ar']}")
-    conn.execute("UPDATE products SET stock = stock + ? WHERE id=?", (qty, product_id))
-    conn.execute(
-        "INSERT INTO stock_moves (created_at, product_id, kind, qty, note) VALUES (?,?,?,?,?)",
-        (now, product_id, kind, qty, note),
-    )
-    conn.commit()
-    conn.close()
 
 
 def restore_db(src):
@@ -2493,37 +2721,67 @@ def user_can(user, perm):
 
 
 def upsert_user(data, uid=None):
-    if uid:
-        q(
-            """UPDATE users SET username=?, display_name=?, role=?, permissions=?,
-               phone=?, salary=?, active=?, hire_date=? WHERE id=?""",
+    """إنشاء/تعديل مستخدم — معاملة واحدة للصف + قيد تدقيق (بلا أسرار)."""
+    conn = get_conn()
+    try:
+        if uid:
+            conn.execute(
+                """UPDATE users SET username=?, display_name=?, role=?, permissions=?,
+                   phone=?, salary=?, active=?, hire_date=? WHERE id=?""",
+                (
+                    data["username"], data["display_name"], data["role"],
+                    data["permissions"], data.get("phone", ""),
+                    data.get("salary", 0), data.get("active", 1),
+                    data.get("hire_date", ""), uid,
+                ),
+            )
+            _audit.audit(conn, "user.update", entity="users", entity_id=uid,
+                         after={"username": data["username"],
+                                "role": data["role"]})
+            conn.commit()
+            pw = data.get("password") or data.get("pin")
+            if pw:
+                set_user_password(uid, pw, must_change=False)
+            return uid
+        pw = data.get("password") or data.get("pin") or secrets.token_urlsafe(8)
+        cur = conn.execute(
+            """INSERT INTO users (username, display_name, pin, role, permissions, phone, salary, active, hire_date, password, must_change_pw)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (
-                data["username"], data["display_name"], data["role"], data["permissions"],
-                data.get("phone", ""), data.get("salary", 0), data.get("active", 1),
-                data.get("hire_date", ""), uid,
+                data["username"], data["display_name"], "",
+                data["role"], data["permissions"], data.get("phone", ""),
+                data.get("salary", 0), data.get("active", 1), data.get("hire_date", ""),
+                sec.hash_password(pw), 1 if not data.get("password") else 0,
             ),
-            commit=True,
         )
-        pw = data.get("password") or data.get("pin")
-        if pw:
-            set_user_password(uid, pw, must_change=False)
-        return uid
-    pw = data.get("password") or data.get("pin") or secrets.token_urlsafe(8)
-    return q(
-        """INSERT INTO users (username, display_name, pin, role, permissions, phone, salary, active, hire_date, password, must_change_pw)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-        (
-            data["username"], data["display_name"], "",
-            data["role"], data["permissions"], data.get("phone", ""),
-            data.get("salary", 0), data.get("active", 1), data.get("hire_date", ""),
-            sec.hash_password(pw), 1 if not data.get("password") else 0,
-        ),
-        commit=True,
-    )
+        new_id = cur.lastrowid
+        _audit.audit(conn, "user.create", entity="users", entity_id=new_id,
+                     after={"username": data["username"],
+                            "role": data["role"]})
+        conn.commit()
+        return new_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def deactivate_user(uid):
-    q("UPDATE users SET active=0 WHERE id=?", (uid,), commit=True)
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT username FROM users WHERE id=?",
+                           (uid,)).fetchone()
+        conn.execute("UPDATE users SET active=0 WHERE id=?", (uid,))
+        _audit.audit(conn, "user.update", entity="users", entity_id=uid,
+                     after={"active": 0,
+                            "username": row[0] if row else ""})
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def log_login(pin, ok):

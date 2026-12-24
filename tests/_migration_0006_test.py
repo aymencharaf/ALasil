@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0006] + checksums0000–0005 ثابتة +0006 محسوب
 P1) _PO_0006_SQL مطابق لكتلة §3.5 في الوثيقة
-S1) قاعدة جديدة: applied7 ·4جداول (11+7+9+7) · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)
+S1) قاعدة جديدة: applied11 ·4جداول (11+7+9+7) · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)
 S2) قاعدة قديمة: بصمة Identical ·0 أوامر شراء
 S3) الاستلام الجزئي (شرط4.8): تراكم4+4+2 =10/10 · تجاوز مرفوض (CHECK) ·
     نفس البند في سند واحد مرفوض (UNIQUE) · نفس البند عبر سندات متعددة مسموح ·
@@ -132,7 +132,7 @@ def main():
     # ===== S1 =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     c = sqlite3.connect(str(new))
     for t, n in (("purchase_orders", 11), ("purchase_order_items", 7),
                  ("purchase_receipts", 9), ("purchase_receipt_items", 7)):
@@ -145,7 +145,7 @@ def main():
                                                                     idx_i)
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة חדשה: applied7 ·4جداول11+7+9+7 · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)"
+    ok("قاعدة חדשה: applied11 ·4جداول11+7+9+7 · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات)"
        " · integrity ok")
 
     # ===== S2 =====
@@ -155,7 +155,7 @@ def main():
               "categories", "settings"]
     before = fingerprint(legacy, TABLES)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
     after = fingerprint(legacy, TABLES)
     assert before == after, "بيانات قديمة تغيّرت!"
     c = sqlite3.connect(str(legacy))
@@ -290,7 +290,7 @@ def main():
 
     # ===== S5 =====
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     ok("إعادة تشغيل: skipped7 · بلا تغيير")
 
     # ===== S6أ =====
@@ -312,7 +312,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t6x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
+    assert applied == sorted(versions) and err == 1 and gone == 0
     ok("فشل محقَّن بعد0006:0006 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 
     # ===== S6ب =====

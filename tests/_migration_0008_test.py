@@ -5,7 +5,7 @@
 
 المراحل:
 C1) registry + checksums + تطابق SQL مع الوثيقة (مطابقة تامة)
-S1) قاعدة جديدة: applied9 ·4جداول6+11+7+8 ·3فهارس · integrity ok
+S1) قاعدة جديدة: applied11 ·4جداول6+11+7+8 ·3فهارس · integrity ok
 S2) قاعدة قديمة: بصمة فواتير Identical · الجداول الجديدة فارغة ·0 ERP آخر
 S3) قيود: NOT NULL×6 · UNIQUE×2 · CHECK qty>=0 · FK×2 · افتراضيات
 S4) بلا مزامنة فعلية: sync_log بلا تسجيل تلقائي · لا سلوك فروع جديد
@@ -138,7 +138,7 @@ def main():
     # ===== S1 =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     c = sqlite3.connect(str(new))
     for t, n in (("branches", 6), ("sync_log", 11), ("devices", 7),
                  ("product_batches", 8)):
@@ -151,7 +151,7 @@ def main():
         idx_b
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة חדשה: applied9 ·4جداول6+11+7+8 (branches·sync_log·devices"
+    ok("قاعدة חדשה: applied11 ·4جداول6+11+7+8 (branches·sync_log·devices"
        "·product_batches) ·3فهارس · integrity ok")
 
     # ===== S2 =====
@@ -164,7 +164,7 @@ def main():
         "SELECT name FROM sqlite_master WHERE type='table'")}
     c.close()
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
     print(f"   integrity_check(legacy) = {integrity(legacy)}")
     fp_after = fingerprint(legacy, ("users", "categories", "products",
                                     "customers", "sales", "sale_items"))
@@ -173,7 +173,7 @@ def main():
     assert fingerprint(legacy, ("warehouses",))["warehouses"][1] and \
         len(fingerprint(legacy, ("warehouses",))["warehouses"][1]) == 1
     for t in ("branches", "sync_log", "devices", "product_batches",
-              "audit_log", "warehouse_stock",
+              "audit_log",
               "inventory_sessions", "inventory_session_items",
               "stock_transfers", "stock_transfer_items",
               "purchase_orders", "purchase_order_items",
@@ -182,6 +182,10 @@ def main():
               "sale_discount_lines"):
         rows = fingerprint(legacy, (t,))[t][1]
         assert rows == [], f"{t} ليست فارغة!"
+    # الاستثناء الوحيد: warehouse_stock مأهولة بنقل0010 (مطابقة لعدد المنتجات)
+    n_prod_8 = len(fingerprint(legacy, ("products",))["products"][1])
+    rows_wh = fingerprint(legacy, ("warehouse_stock",))["warehouse_stock"][1]
+    assert len(rows_wh) == n_prod_8, (len(rows_wh), n_prod_8)
     c = sqlite3.connect(str(legacy))
     names = {r[0] for r in c.execute(
         "SELECT name FROM sqlite_master WHERE type='table'")}
@@ -196,7 +200,7 @@ def main():
                 "branches", "sync_log", "devices", "product_batches"}
     assert delta == expected, f"جداول جديدة غير متوقعة: {delta ^ expected}"
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     c.close()
     ok("قاعدة قديمة بفواتير: بصمة Identical ·0 سطر في جداول ERP الجديدة"
        " ·0 خطأ ·0 ERP آخر · إعادة skipped9")
@@ -357,7 +361,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t8x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
+    assert applied == sorted(versions) and err == 1 and gone == 0
     ok("فشل محقَّن بعد0008:0008 مطبَّق · الفاشل رُجع · خطأ مسجَّل")
 
     # ===== S6ب =====

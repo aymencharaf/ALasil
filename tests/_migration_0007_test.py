@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0007] + checksums0000–0006 ثابتة +0007 محسوب
 P1) _LOY_0007_SQL مطابق لكتلة §3.6 في الوثيقة
-S1) قاعدة جديدة: applied8 ·5جداول (7+13+4+16+5) ·3فهارس · بلا مزامنة فعلية
+S1) قاعدة جديدة: applied11 ·5جداول (7+13+4+16+5) ·3فهارس · بلا مزامنة فعلية
 S2) قاعدة قديمة فيها فواتير: بصمة الفواتير/البنود Identical قبل/بعد ·
     جداول الولاء فارغة (لا تأثير على الفواتير القديمة)
 S4) القيود: CHECK kind/scope/value/BETWEEN · UNIQUE code/name · NOT NULL ·
@@ -140,7 +140,7 @@ def main():
     # ===== S1 =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     c = sqlite3.connect(str(new))
     for t, n in (("loyalty_points", 7), ("coupons", 13), ("customer_tiers", 4),
                  ("promotions", 16), ("sale_discount_lines", 5)):
@@ -153,7 +153,7 @@ def main():
         assert want in have, (tbl, have)
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
-    ok("قاعدة جديدة: applied8 ·5جداول7+13+4+16+5 ·3فهارس · بلا مزامنة فعلية"
+    ok("قاعدة جديدة: applied11 ·5جداول7+13+4+16+5 ·3فهارس · بلا مزامنة فعلية"
        " · integrity ok")
 
     # ===== S2: الفواتير القديمة لا تتأثر =====
@@ -163,7 +163,7 @@ def main():
               "categories", "settings"]
     before = fingerprint(legacy, TABLES)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
     after = fingerprint(legacy, TABLES)
     assert before == after, "الفواتير القديمة تغيّرت!"
     c = sqlite3.connect(str(legacy))
@@ -288,7 +288,7 @@ def main():
 
     # ===== S6أ =====
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     t_fail = mig.Migration(version="T_fail_after_0007",
                            sql="CREATE TABLE t7x (x);"
                                " SELECT * FROM no_such_t7;")
@@ -307,7 +307,7 @@ def main():
     gone = c.execute("SELECT COUNT(*) FROM sqlite_master"
                      " WHERE name='t7x'").fetchone()[0]
     c.close()
-    assert applied == sorted(versions)[:10] and err == 1 and gone == 0
+    assert applied == sorted(versions) and err == 1 and gone == 0
     ok("إعادة تشغيل skipped8 · فشل محقَّن بعد0007: رُجع + خطأ مسجَّل")
 
     # ===== S6ب =====

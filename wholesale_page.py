@@ -341,6 +341,12 @@ class WholesalePage(QWidget):
         change = 0.0 if method == "credit" else paid - total
         if method == "credit":
             paid = 0.0
+        # TPE (المرحلةD): التحصيل قبل تسجيل فاتورة الجملة — نفس عقد نقطة البيع
+        tpe_state, tpe_session, tpe_mgr = "skip", None, None
+        if method == "card":
+            tpe_state, tpe_session, tpe_mgr = self.main._tpe_collect(total)
+            if tpe_state in ("blocked", "aborted"):
+                return
         cid = self.main.current_customer["id"] if self.main.current_customer else None
         try:
             inv = db.save_sale(
@@ -350,9 +356,26 @@ class WholesalePage(QWidget):
         except ValueError as e:
             QMessageBox.warning(self, "جملة", str(e))
             return
-        if method == "credit" and self.main.current_customer:
-            sale, _ = db.get_sale_by_invoice(inv)
-            db.add_debt(self.main.current_customer["id"], total, f"جملة {inv}", sale["id"] if sale else None)
+        except Exception as e:
+            QMessageBox.critical(
+                self, "جملة",
+                f"تعذّر حفظ الفاتورة — لم يتغيّر أي شيء (تراجع كامل):\n{e}")
+            return
+        # الدين (إن كان آجلاً) سُجِّل داخل معاملة save_sale أعلاه
+        if tpe_mgr is not None and tpe_session is not None:
+            try:
+                tpe_mgr.link_invoice(tpe_session.idempotency_key, inv)
+            except Exception as e:
+                self.main.statusBar().showMessage(
+                    f"⚠️ حُفظت الفاتورة {inv} — وتعذّر ربط عملية الدفع: {e}",
+                    12000)
+        if tpe_state in ("approved", "offline"):
+            db.audit_event(
+                "tpe.payment", entity="sales", entity_id=inv,
+                user_id=self.main.user.get("id"),
+                after={"state": tpe_state, "invoice": inv,
+                       "key": getattr(tpe_session, "idempotency_key", None)},
+                result="ok")
         QMessageBox.information(self, "جملة", f"تم بيع الجملة\n{inv}")
         sale, items = db.get_sale_by_invoice(inv)
         thermal = bool(getattr(dlg, "thermal_chk", None) and dlg.thermal_chk.isChecked())

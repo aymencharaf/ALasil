@@ -2,7 +2,7 @@
 
 C1) registry = [0000..0004] بالضبط + checksums0000–0003 ثابتة (لم تتغيّر)
 P1) التطابق: _AUDIT_0003_SQL مطابق لكتلة §3.2 في الوثيقة (بعد التعليقات والمسافات)
-S1) قاعدة جديدة: applied4 · جدول13 عموداً +5 فهارس · integrity · لا triggers
+S1) قاعدة جديدة: applied11 · جدول13 عموداً +5 فهارس · integrity · لا triggers
     (بلا حذف تلقائي) · fingerprint المنتجات (13 عموداً بما فيها image) سليم
 S2) قاعدة قديمة معزولة ببيانات متنوعة (منتجات/مبيعات/عملاء/مستخدمون/حركات):
     بصمة كل الجداول القائمة Identical قبل/بعد · audit_log فارغ · لا triggers
@@ -152,7 +152,7 @@ def main():
     # ===== S1: قاعدة جديدة =====
     new = fresh_db("new.db")
     rep = mig.run_migrations(new)
-    assert rep["applied"] == versions[:10], rep
+    assert rep["applied"] == versions, rep
     c = sqlite3.connect(str(new))
     cols = [r[1] for r in c.execute("PRAGMA table_info(audit_log)")]
     assert len(cols) == 13, cols
@@ -170,7 +170,7 @@ def main():
     c.close()
     print(f"   integrity_check(new) = {integrity(new)}")
     assert has_prod == 0, "مخطط تطبيقي لا يُنشأ من الترحيل!"
-    ok("قاعدة جديدة: applied4 · جدول13عموداً ·5فهارس · صفر triggers ·"
+    ok("قاعدة جديدة: applied11 · جدول13عموداً ·5فهارس · صفر triggers ·"
        " صفر FK · بلا مخطط تطبيقي (init_db خارج الترحيل) · integrity ok")
 
     # ===== S2: قاعدة قديمة ببيانات متنوعة =====
@@ -180,7 +180,7 @@ def main():
               "stock_moves", "categories", "settings"]
     before = fingerprint(legacy, TABLES)
     rep2 = mig.run_migrations(legacy)
-    assert rep2["applied"] == versions[:10], rep2
+    assert rep2["applied"] == versions, rep2
     after = fingerprint(legacy, TABLES)
     assert before == after, "بيانات قديمة تغيّرت!"
     c = sqlite3.connect(str(legacy))
@@ -252,7 +252,7 @@ def main():
     n_before = c.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
     c.close()
     rep3 = mig.run_migrations(legacy)
-    assert rep3["skipped"] == versions[:10] and not rep3["applied"], rep3
+    assert rep3["skipped"] == versions and not rep3["applied"], rep3
     c = sqlite3.connect(str(legacy))
     n_after = c.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
     c.close()
@@ -273,7 +273,7 @@ def main():
         assert "T_fail_after_0003" in str(e), str(e)
         print(f"   الفشل المتوقع: {str(e)[:100]}…")
     c = sqlite3.connect(str(fail_db))
-    applied4 = [r[0] for r in c.execute(
+    applied11 = [r[0] for r in c.execute(
         "SELECT version FROM schema_migrations ORDER BY version")]
     err = c.execute("SELECT COUNT(*) FROM migration_errors"
                     " WHERE version='T_fail_after_0003'").fetchone()[0]
@@ -281,7 +281,7 @@ def main():
         "SELECT COUNT(*) FROM sqlite_master WHERE name='should_not_exist'"
     ).fetchone()[0]
     c.close()
-    assert applied4 == sorted(versions)[:10], applied4
+    assert applied11 == sorted(versions), applied4
     assert err == 1 and gone == 0, (err, gone)
     ok("فشل محقَّن بعد0003:0003 مطبَّق · الفاشل رُجع كاملاً · خطأ مسجَّل")
 
