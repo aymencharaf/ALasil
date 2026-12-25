@@ -46,7 +46,7 @@ class AdminHub(QWidget):
         self.menu = QListWidget()
         self.menu.setMinimumWidth(140)
         self.menu.setMaximumWidth(260)
-        self.menu.setStyleSheet("QListWidget{background:#ffffff;color:#12305e;border:1px solid #d5deeb;font-weight:700;padding:8px;} QListWidget::item{padding:10px;} QListWidget::item:selected{background:#fdeec4;color:#6b4a00;}")
+        self.menu.setStyleSheet("QListWidget{background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;font-weight:700;padding:8px;} QListWidget::item{padding:10px;} QListWidget::item:selected{background:#E9F1FE;color:#142B4A;}")
         items = [
             "1. المشتريات", "2. الموردون", "3. المصاريف", "4. الصندوق",
             "5. المخزون المتقدم", "6. الموظفون", "7. الأرباح",
@@ -103,7 +103,7 @@ class AdminHub(QWidget):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("فواتير الشراء — تزيد المخزون وتحدّث التكلفة"))
         btn = QPushButton("+ فاتورة شراء")
-        btn.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:10px;font-weight:800;")
+        btn.setStyleSheet("background:#1769E8;color:#ffffff;padding:8px;border-radius:10px;font-weight:800;")
         btn.clicked.connect(self.new_purchase)
         brow = QHBoxLayout()
         brow.addWidget(btn)
@@ -200,7 +200,18 @@ class AdminHub(QWidget):
         sp = QDoubleSpinBox(); sp.setRange(0, 1e9); sp.setValue(float(r["debt"] or 0))
         f.addRow(f"دين {r['name']}", sp)
         ok = QPushButton("تأكيد")
-        ok.clicked.connect(lambda: (db.add_supplier_pay(r["id"], sp.value()), dlg.accept(), self.reload_sup()))
+
+        def _pay_sup():
+            try:
+                db.add_supplier_pay(r["id"], sp.value(),
+                                    user_id=self.main.user.get("id"))
+            except ValueError as e:
+                QMessageBox.warning(self, "تسديد مورد", str(e))
+                return
+            dlg.accept()
+            self.reload_sup()
+
+        ok.clicked.connect(_pay_sup)
         f.addRow(ok); dlg.exec()
 
     # --- expenses ---
@@ -222,7 +233,12 @@ class AdminHub(QWidget):
         return w
 
     def add_exp(self):
-        db.add_expense(self.ex_cat.currentText(), self.ex_amt.value(), self.ex_note.text())
+        try:
+            db.add_expense(self.ex_cat.currentText(), self.ex_amt.value(),
+                           self.ex_note.text())
+        except ValueError as e:
+            QMessageBox.warning(self, "مصروف", str(e))
+            return
         self.reload_exp()
 
     def reload_exp(self):
@@ -326,10 +342,10 @@ class AdminHub(QWidget):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("المدير والموظفون — الصلاحيات التفصيلية"))
         hint = QLabel("المدير يتجاوز كل القيود. الموظف يرى في القائمة فقط ما يُفعَّل له.")
-        hint.setStyleSheet("color:#9dbcec;")
+        hint.setStyleSheet("color:#718096;")
         v.addWidget(hint)
         add = QPushButton("+ موظف جديد")
-        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:8px;font-weight:800;")
+        add.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:8px;font-weight:800;")
         add.clicked.connect(lambda: self.edit_user())
         v.addWidget(add)
         self.usr_t = _table(8, ["دخول", "الاسم", "هاتف", "دور", "راتب", "حالة", "صلاحيات", ""])
@@ -426,7 +442,7 @@ class AdminHub(QWidget):
             QMessageBox.information(self, "ALASIL", "تم حفظ الموظف والصلاحيات")
 
         s = QPushButton("حفظ")
-        s.setStyleSheet("background:#22c55e;color:white;padding:10px;border-radius:10px;font-weight:800;")
+        s.setStyleSheet("background:#16A36A;color:white;padding:10px;border-radius:10px;font-weight:800;")
         s.clicked.connect(go)
         f.addRow(s)
         dlg.exec()
@@ -463,7 +479,7 @@ class AdminHub(QWidget):
         self.tr_list = QLabel("البنود: —")
         self.tr_list.setWordWrap(True)
         sendb = QPushButton("إنشاء واعتماد الإرسال")
-        sendb.setStyleSheet("background:#22c55e;font-weight:800;border-radius:8px;padding:8px;color:#111827;")
+        sendb.setStyleSheet("background:#16A36A;font-weight:800;border-radius:8px;padding:8px;color:#142B4A;")
         sendb.clicked.connect(self.tr_send)
         for x in (self.tr_from, self.tr_to, self.tr_prod, self.tr_qty, addb):
             row2.addWidget(x)
@@ -560,7 +576,7 @@ class AdminHub(QWidget):
         invadd = QPushButton("＋ بند عد")
         invadd.clicked.connect(self.inv_add)
         invok = QPushButton("اعتماد الجرد")
-        invok.setStyleSheet("background:#fbbf24;font-weight:800;border-radius:8px;padding:8px;color:#111827;")
+        invok.setStyleSheet("background:#E9A23B;font-weight:800;border-radius:8px;padding:8px;color:#142B4A;")
         invok.clicked.connect(self.inv_approve)
         for x in (invb, self.inv_prod, self.inv_qty, invadd, invok):
             row.addWidget(x)
@@ -591,7 +607,7 @@ class AdminHub(QWidget):
         v.addWidget(self.po_list)
         row3 = QHBoxLayout()
         recb = QPushButton("استلام محدد/كامل لآخر أمر")
-        recb.setStyleSheet("background:#22c55e;font-weight:800;border-radius:8px;padding:8px;color:#111827;")
+        recb.setStyleSheet("background:#16A36A;font-weight:800;border-radius:8px;padding:8px;color:#142B4A;")
         recb.clicked.connect(self.po_receive)
         row3.addWidget(recb); row3.addStretch()
         v.addLayout(row3)
@@ -738,7 +754,7 @@ class AdminHub(QWidget):
             row.addWidget(b)
         v.addLayout(row)
         self.pr_lbl = QLabel()
-        self.pr_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;font-size:15px;")
+        self.pr_lbl.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:16px;color:#142B4A;font-size:15px;")
         v.addWidget(self.pr_lbl)
         v.addStretch()
         self.reload_profit()
@@ -830,7 +846,7 @@ class AdminHub(QWidget):
         v.addWidget(QLabel("الأمان: الترخيص، محاولات الدخول، ربط الجهاز"))
         self.sec_lbl = QLabel()
         self.sec_lbl.setWordWrap(True)
-        self.sec_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:14px;color:#1e3a6e;")
+        self.sec_lbl.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:14px;color:#142B4A;")
         v.addWidget(self.sec_lbl)
         v.addStretch()
         self.reload_sec()
@@ -865,7 +881,7 @@ class AdminHub(QWidget):
             "هذا تقدير محاسبي؛ راجع أهل العلم لفتواك."
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color:#7ea6e8;")
+        note.setStyleSheet("color:#718096;")
         v.addWidget(note)
         form = QFormLayout()
         self.zk_gold = QDoubleSpinBox()
@@ -888,12 +904,12 @@ class AdminHub(QWidget):
         form.addRow(self.zk_sale)
         v.addLayout(form)
         calc = QPushButton("احتساب الزكاة الآن")
-        calc.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:10px;font-weight:800;")
+        calc.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:10px;font-weight:800;")
         calc.clicked.connect(self.reload_zakat)
         v.addWidget(calc)
         self.zk_lbl = QLabel()
         self.zk_lbl.setWordWrap(True)
-        self.zk_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;font-size:15px;")
+        self.zk_lbl.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:16px;color:#142B4A;font-size:15px;")
         v.addWidget(self.zk_lbl)
         pay = QPushButton("تسجيل إخراج الزكاة كمصروف")
         pay.clicked.connect(self.pay_zakat)
@@ -908,9 +924,9 @@ class AdminHub(QWidget):
         gold = self.zk_gold.value()
         r = db.zakat_calc(gold, self.zk_cash.value(), self.zk_sale.isChecked())
         status = (
-            f"<span style='color:#15803d;font-weight:800'>تجب الزكاة: {r['zakat']:,.2f} د.ج</span>"
+            f"<span style='color:#16A36A;font-weight:800'>تجب الزكاة: {r['zakat']:,.2f} د.ج</span>"
             if r["due"]
-            else "<span style='color:#b45309;font-weight:800'>لم يبلغ النصاب — لا زكاة على هذا التقدير</span>"
+            else "<span style='color:#D08A22;font-weight:800'>لم يبلغ النصاب — لا زكاة على هذا التقدير</span>"
         )
         self.zk_lbl.setText(
             f"{status}<br><br>"

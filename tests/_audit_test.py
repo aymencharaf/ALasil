@@ -325,6 +325,41 @@ def main():
     check(len(grouped) == 2, "S11: حدثان بـ correlation_id واحد (4.10)")
     ok("S11) تجميع صفوف العملية الواحدة")
 
+    # ================================================================
+    # S12) فجوات §6: حذف منتج · نسخ · استعادة
+    # ================================================================
+    pid = db.upsert_product({"sku": "AUD12", "barcode": "6130000000912",
+                             "name_ar": "منتج تدقيق", "name_fr": "aud",
+                             "category_id": 1, "price": 5, "cost": 2,
+                             "stock": 10, "unit": "قطعة", "emoji": "x"})
+    db.delete_product(pid, user_id=uid)
+    rows = audit_rows(action="product.delete")
+    check(len(rows) >= 1 and str(rows[-1]["entity_id"]) == str(pid)
+          and rows[-1]["user_id"] == uid,
+          "S12: product.delete بمستخدم وكيان")
+    n_before = len(audit_rows(action="product.delete"))
+    try:
+        db.delete_product(999999999)
+        check(False, "S12: حذف منتج غائب لم يُرفض")
+    except ValueError:
+        check(True, "S12: حذف منتج غائب → ValueError")
+    check(len(audit_rows(action="product.delete")) == n_before,
+          "S12: الفشل بلا قيد مضلل (حذف غائب)")
+
+    bak = Path(os.environ["APPDATA"]) / "ALASIL" / "s12_backup.sqlite3"
+    db.backup_db(bak)
+    check(bak.exists() and len(audit_rows(action="db.backup")) >= 1,
+          "S12: db.backup مُدقَّق والنسخة موجودة")
+    db.restore_db(bak)
+    check(len(audit_rows(action="db.restore")) >= 1,
+          "S12: db.restore مُدقَّق بعد الاستعادة")
+    try:
+        db.restore_db(Path(os.environ["APPDATA"]) / "missing.sqlite3")
+        check(False, "S12: استعادة ملف مفقود لم تُرفض")
+    except Exception:
+        check(True, "S12: استعادة ملف مفقود مرفوضة")
+    ok("S12) حذف المنتج والنسخ/الاستعادة مُدقَّقة")
+
     print()
     if errors:
         print(f"=== {len(errors)} FAILURES ===")

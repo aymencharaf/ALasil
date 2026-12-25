@@ -8,7 +8,7 @@
   D) Rollback كامل عند الفشل + migration_errors باتصال مستقل (persisted)
   E) بوابة بيانات: توقف + عدم تسجيل
   F) سلامة WAL + استعادة النسخة الاحتياطية
-  G) register(): منع تكرار الإصدار — السجل يبقى فارغاً
+  G) register(): منع تكرار الإصدار — السجل يبقى فارغاً\n  H) استكمال بعد إزالة السبب (السيناريو9 §7): توقف ثم تطبيق
 """
 import os
 import sys
@@ -166,6 +166,29 @@ def main():
         assert "غير متوافقة" in str(e)
     assert "T0_gate" not in mig.applied_versions(work / "gate.db")
     ok("بوابة البيانات: توقف + عدم التسجيل + سطر خطأ في migration_errors")
+
+    # ===== E2) استكمال بعد إزالة السبب (السيناريو9 من §7) =====
+    cause = {"removed": False}
+
+    def resume_fn(conn):
+        if not cause["removed"]:
+            raise mig.MigrationGateError("سبب مؤقت: منتج بلا مخزن MAIN")
+
+    # (أ) السبب قائم → توقف + بلا تسجيل
+    try:
+        mig.run_migrations(work / "gate.db",
+                           migrations=[mig.Migration("T1_resume",
+                                                     fn=resume_fn)])
+        raise AssertionError("لم يتوقف عند السبب المؤقت")
+    except mig.MigrationError:
+        pass
+    assert "T1_resume" not in mig.applied_versions(work / "gate.db")
+    # (ب) أُزيل السبب → إعادة التشغيل تستكمل وتسجّل
+    cause["removed"] = True
+    mig.run_migrations(work / "gate.db",
+                       migrations=[mig.Migration("T1_resume", fn=resume_fn)])
+    assert "T1_resume" in mig.applied_versions(work / "gate.db")
+    ok("استكمال بعد إزالة السبب: توقف ثم تطبيق عند إعادة التشغيل")
 
     # ===== F) WAL + استعادة النسخة الاحتياطية =====
     c = sqlite3.connect(str(db1))

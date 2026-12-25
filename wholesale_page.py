@@ -112,7 +112,7 @@ class WholesalePage(QWidget):
         self.cust = QPushButton("👤  عميل")
         self.cust.setCursor(Qt.PointingHandCursor)
         self.cust.setStyleSheet(
-            "color:#1e63d8;background:transparent;border:none;text-align:left;font-weight:800;")
+            "color:#1769E8;background:transparent;border:none;text-align:left;font-weight:800;")
         self.cust.clicked.connect(self.main.pick_customer)
         ll.addWidget(self.cust)
 
@@ -150,18 +150,18 @@ class WholesalePage(QWidget):
         rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
 
-        def tile(r, c, t, key, fn, icon="", bar="#4d7fd6", accent="#0a2c66", rs=1, cs=1):
+        def tile(r, c, t, key, fn, icon="", bar="#1769E8", accent="#1769E8", rs=1, cs=1):
             b = self.main._aronium_btn(t, key, accent, bar, icon)
             b.clicked.connect(fn)
             rg.addWidget(b, r, c, rs, cs)
             return b
 
-        tile(0, 0, "حذف", "Del", self.del_selected, "✕", "#9dbcec")
-        tile(0, 1, "بحث", "F3", self.focus_search, "🔍", "#5dade2")
-        tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#5dade2")
-        tile(0, 3, "سلة جديدة", "F8", self.clear, "＋", "#5dade2")
-        tile(1, 0, "إتمام بيع", "F9", self.checkout, "✓", "#059f5a", "#059f5a", 1, 2)
-        tile(1, 2, "إلغاء", "", self.clear, "✕", "#c0392b", "#c0392b", 1, 2)
+        tile(0, 0, "حذف", "Del", self.del_selected, "✕", "#718096")
+        tile(0, 1, "بحث", "F3", self.focus_search, "🔍", "#1769E8")
+        tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#1769E8")
+        tile(0, 3, "سلة جديدة", "F8", self.clear, "＋", "#1769E8")
+        tile(1, 0, "إتمام بيع", "F9", self.checkout, "✓", "#16A36A", "#16A36A", 1, 2)
+        tile(1, 2, "إلغاء", "", self.clear, "✕", "#DC4545", "#DC4545", 1, 2)
 
         root.addWidget(right, 0)
 
@@ -301,7 +301,7 @@ class WholesalePage(QWidget):
             delb.setFixedWidth(38)
             delb.setToolTip("حذف هذا المنتج من السلة")
             delb.setStyleSheet(
-                "background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;"
+                "background:#FDECEC;color:#DC4545;border:1px solid #DC4545;"
                 "border-radius:6px;font-weight:800;")
             delb.clicked.connect(lambda _, idx=i: self.delete_cart_row(idx))
             self.tbl.setCellWidget(i, 4, delb)

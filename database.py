@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 import secrets
+import sys
 from pathlib import Path
 from datetime import datetime
 
@@ -83,7 +84,19 @@ def get_conn():
 
 
 def integrity_ok(path=None):
-    p = path or DB_PATH
+    """فحص سلامة — **لا يُنشئ ملفاً عند الغياب** (connect يُنشئ الملف!).
+
+    بدون هذا الحارس: استعادة ملف مفقود = sqlite connect يُنشئ ملفاً فارغاً
+    يجتاز integrity_check = استعادة صفرية تمسح قاعدة العميل.
+    """
+    p = Path(path) if path else DB_PATH
+    if not p.exists():
+        return False, "الملف غير موجود"
+    try:
+        if p.stat().st_size == 0:
+            return False, "الملف فارغ"
+    except OSError as e:
+        return False, str(e)
     c = sqlite3.connect(str(p), timeout=10)
     try:
         r = c.execute("PRAGMA integrity_check").fetchone()
@@ -129,7 +142,18 @@ def backup_db(dest):
             dest.unlink()
         except OSError:
             pass
+        try:
+            audit_event("db.backup", entity="database",
+                        after={"dest": dest.name, "error": str(msg)},
+                        result="fail")
+        except Exception:
+            pass
         raise RuntimeError(f"النسخة تالفة: {msg}")
+    try:
+        audit_event("db.backup", entity="database",
+                    after={"dest": dest.name}, result="ok")
+    except Exception:
+        pass  # نسخة ناجحة حتى لو تعذّر قيدها
     return dest
 
 
@@ -442,10 +466,12 @@ def init_db():
             "INSERT INTO users (username, display_name, pin, role) VALUES (?,?,?,?)",
             ("admin", "مدير النظام", "", "admin"),
         )
-        cur.execute(
-            "INSERT INTO users (username, display_name, pin, role) VALUES (?,?,?,?)",
-            ("employe", "موظف", "", "cashier"),
-        )
+        if not bool(getattr(sys, "frozen", False)):
+            # مسار الإنتاج: لا حساب تجريبي (كلمة emp123) — §9
+            cur.execute(
+                "INSERT INTO users (username, display_name, pin, role) VALUES (?,?,?,?)",
+                ("employe", "موظف", "", "cashier"),
+            )
 
     if seed_demo and cur.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
         cats = [
@@ -551,6 +577,7 @@ def is_demo_mode():
 
 def clear_demo_data(admin_user_id):
     """Clear demo records only; preserve users, settings, units and license."""
+    _require_admin("مسح البيانات التجريبية")
     conn = get_conn()
     try:
         user = conn.execute(
@@ -832,6 +859,7 @@ def apply_business_type(bt_id, admin_user_id=None):
     Admin-only. Backs up the DB first; clears demo data when demo mode is on.
     Returns a stats dict (added/updated/removed/moved/demo_cleared/backup).
     """
+    _require_admin("تغيير قاعدة البيانات")  # بوابة الجلسة (§9) + الفحص الداخلي بالأسفل
     conn = get_conn()
     try:
         user = conn.execute(
@@ -1043,10 +1071,13 @@ def ensure_erp(cur, seed_demo=False):
         except Exception:
             pass
     cur.execute("UPDATE users SET permissions='all' WHERE role='admin' AND (permissions IS NULL OR permissions='' OR permissions='pos')")
+    # مسار الإنتاج (PyInstaller frozen): كلمات افتراضية + تغيير إجباري أول تشغيل (§9)
+    frozen = bool(getattr(sys, "frozen", False))
     if cur.execute("SELECT id FROM users WHERE username='admin'").fetchone() is None:
         cur.execute(
-            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
-            ("admin", "مدير النظام", "", "admin", "all", sec.hash_password("admin")),
+            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,?)",
+            ("admin", "مدير النظام", "", "admin", "all", sec.hash_password("admin"),
+             1 if frozen else 0),
         )
     else:
         cur.execute("UPDATE users SET role='admin', permissions='all', active=1 WHERE username='admin'")
@@ -1054,14 +1085,15 @@ def ensure_erp(cur, seed_demo=False):
         apw = prow[0] if prow else ""
         if not apw:
             cur.execute(
-                "UPDATE users SET password=?, must_change_pw=0 WHERE username='admin'",
-                (sec.hash_password("admin"),),
+                "UPDATE users SET password=?, must_change_pw=? WHERE username='admin'",
+                (sec.hash_password("admin"), 1 if frozen else 0),
             )
     if cur.execute("SELECT id FROM users WHERE username='employe'").fetchone() is None:
-        cur.execute(
-            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,1)",
-            ("employe", "موظف", "", "cashier", "pos,sales,wholesale,customers", sec.hash_password("emp123")),
-        )
+        if not frozen:  # الإنتاج: لا حسابات تجريبية بكلمات ضعيفة
+            cur.execute(
+                "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,1)",
+                ("employe", "موظف", "", "cashier", "pos,sales,wholesale,customers", sec.hash_password("emp123")),
+            )
     else:
         cur.execute("UPDATE users SET role='cashier', active=1 WHERE username='employe'")
         cur.execute(
@@ -1076,10 +1108,11 @@ def ensure_erp(cur, seed_demo=False):
                 (sec.hash_password("emp123"),),
             )
     if cur.execute("SELECT id FROM users WHERE username='admin123'").fetchone() is None:
-        cur.execute(
-            "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
-            ("admin123", "موظف", "", "cashier", "pos,sales,wholesale,customers", sec.hash_password("123")),
-        )
+        if not frozen:  # الإنتاج: لا حساب تجريبي بكلمة ضعيفة
+            cur.execute(
+                "INSERT INTO users (username, display_name, pin, role, permissions, password, active, must_change_pw) VALUES (?,?,?,?,?,?,1,0)",
+                ("admin123", "موظف", "", "cashier", "pos,sales,wholesale,customers", sec.hash_password("123")),
+            )
     else:
         prow = cur.execute("SELECT password FROM users WHERE username='admin123'").fetchone()
         zpw = prow[0] if prow else ""
@@ -1097,7 +1130,7 @@ def ensure_erp(cur, seed_demo=False):
                 (sec.hash_password(str(pw)), uid),
             )
     # حسابا الدخول الافتراضيان يعملان مباشرة دون تغيير إجباري لكلمة السر
-    for _u, _def in (("admin", "admin"), ("admin123", "123")):
+    for _u, _def in (("admin", "admin"), ("admin123", "123"), ("employe", "emp123")):
         _r = cur.execute(
             "SELECT id, password, must_change_pw FROM users WHERE username=?",
             (_u,),
@@ -1106,8 +1139,18 @@ def ensure_erp(cur, seed_demo=False):
             continue
         _stored = _r["password"] if "password" in _r.keys() else ""
         _flag = _r["must_change_pw"] if "must_change_pw" in _r.keys() else 0
+        if frozen:
+            # الإنتاج: أي كلمة افتراضية متبقية = تغيير إجباري أول تشغيل (§9)
+            if _stored and sec.verify_password(_def, str(_stored)):
+                cur.execute("UPDATE users SET must_change_pw=1 WHERE id=?",
+                            (_r["id"],))
+            continue
         if _flag and _stored and sec.verify_password(_def, str(_stored)):
-            cur.execute("UPDATE users SET must_change_pw=0 WHERE id=?", (_r["id"],))
+            if _u in ("admin", "admin123"):
+                # المصدر (اختبارات): الحسابان الافتراضيان يعملان مباشرة كما كانا
+                cur.execute("UPDATE users SET must_change_pw=0 WHERE id=?",
+                            (_r["id"],))
+            # employe في المصدر: بلا تغيير (يفرض التغيير — سلوك قائم)
     if seed_demo and cur.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0:
         cur.execute(
             "INSERT INTO suppliers (name, phone, address, debt, notes) VALUES (?,?,?,?,?)",
@@ -1244,9 +1287,9 @@ def _ensure_session_conn(conn, user_id=1):
 
 
 def _cash_on_conn(conn, kind, amount, note, user_id=1):
-    amount = float(amount or 0)
+    amount = round(float(amount or 0), 2)   # دقة مالية: سنتان
     if amount <= 0:
-        return
+        return   # بلا حركة صفرية/سالبة (المُصدِّرون يتحققون قبل الوصول)
     sid = _ensure_session_conn(conn, user_id)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn.execute(
@@ -1302,6 +1345,11 @@ def save_sale(user_id, items, subtotal, discount, tax, total, paid, change, meth
                 raise ValueError("منتج غير موجود")
             avail = float(prow["stock"] or 0)
             qty = float(it["qty"])
+            price = float(it.get("price") or 0)
+            if qty <= 0:
+                raise ValueError("كمية البيع يجب أن تكون موجبة")
+            if price < 0:
+                raise ValueError("سعر البيع لا يكون سالباً")
             if avail + 1e-9 < qty:
                 raise ValueError(f"مخزون غير كافٍ: {prow['name_ar']} (المتوفر {avail:g})")
         cur.execute(
@@ -1441,11 +1489,25 @@ def upsert_product(data, pid=None):
     return new_pid
 
 
-def delete_product(pid):
+def delete_product(pid, user_id=None):
+    """حذف ناعم (active=0) — معاملة + قيد تدقيق §6 (حذف منتج)."""
     conn = get_conn()
-    conn.execute("UPDATE products SET active=0 WHERE id=?", (pid,))
-    conn.commit()
-    conn.close()
+    try:
+        row = conn.execute(
+            "SELECT active FROM products WHERE id=?", (pid,)).fetchone()
+        if not row:
+            raise ValueError("منتج غير موجود")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("UPDATE products SET active=0 WHERE id=?", (pid,))
+        _audit.audit(conn, "product.delete", entity="products",
+                     entity_id=pid, user_id=user_id,
+                     before={"active": row[0]}, after={"active": 0})
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def authenticate_pin(pin):
@@ -1520,6 +1582,7 @@ def authenticate_user(username, password):
 
 def set_user_password(uid, plain, must_change=False):
     """تغيير كلمة مرور — معاملة واحدة: التحديث + قيد التدقيق (بلا مادة سرية)."""
+    _require_admin_or_self(uid, "تغيير كلمة مرور")
     conn = get_conn()
     try:
         conn.execute(
@@ -1571,8 +1634,55 @@ def get_setting(key, default=""):
 SENSITIVE_SETTINGS = frozenset(
     {"net_password", "net_mode", "net_host", "net_port", "net_token"})
 
+# ==========================================================================
+# بوابة الصلاحيات في طبقة العمليات (§9) — لا في الواجهة فقط.
+# سياق الجلسة يُضبط عند تسجيل الدخول (main.MainWindow) ويُرفع عند الإغلاق.
+# بلا سياق (اختبارات · أدوات · RPC مُصادق عليه) = بلا تغيير — توافق كامل.
+# لا تغيير في أي مخطط (حسابات العملاء/المستخدمين الحالية تبقى كما هي).
+# ==========================================================================
+_CURRENT_USER = None
+
+
+def set_current_user(user):
+    """ضبط/رفع سياق الجلسة الحالي (تُستدعى عند الدخول والخروج)."""
+    global _CURRENT_USER
+    _CURRENT_USER = dict(user) if user else None
+
+
+def current_user():
+    """نسخة من سياق الجلسة أو None (لا جلسة)."""
+    return dict(_CURRENT_USER) if _CURRENT_USER else None
+
+
+def _require_admin(op):
+    """يرفع PermissionError للعمليات الإدارية حين تكون الجلسة موظفاً عادياً."""
+    u = _CURRENT_USER
+    if u is None:
+        return
+    if str(u.get("role") or "").lower() != "admin":
+        raise PermissionError(
+            f"عملية إدارية ({op}) — صلاحيات مدير النظام مطلوبة")
+
+
+def _require_admin_or_self(uid, op):
+    """مدير · بلا جلسة · أو الموظف على حسابه الشخصي فقط."""
+    u = _CURRENT_USER
+    if u is None:
+        return
+    if str(u.get("role") or "").lower() == "admin":
+        return
+    try:
+        own = int(uid) == int(u.get("id") or -1)
+    except (TypeError, ValueError):
+        own = False
+    if not own:
+        raise PermissionError(
+            f"عملية إدارية ({op}) — صلاحيات مدير النظام مطلوبة")
+
 
 def set_setting(key, value):
+    if key in SENSITIVE_SETTINGS:
+        _require_admin("إعدادات الشبكة/الأسرار")
     conn = get_conn()
     try:
         conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
@@ -1795,6 +1905,7 @@ def list_users():
 
 
 def update_user_pin(uid, pin):
+    _require_admin_or_self(uid, "تغيير PIN")
     conn = get_conn()
     conn.execute("UPDATE users SET pin=? WHERE id=?", (pin, uid))
     conn.commit()
@@ -1855,24 +1966,69 @@ def upsert_customer(data, cid=None):
     return nid
 
 
-def add_debt(customer_id, amount, note="", sale_id=None):
+def add_debt(customer_id, amount, note="", sale_id=None, user_id=None):
+    """إضافة/إنقاص دين عميل: تحديث + دفتر في معاملة واحدة (§3)."""
+    amt = float(amount or 0)
+    if abs(amt) < 1e-9:
+        raise ValueError("قيمة الدين لا تكون صفراً")
     conn = get_conn()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute("UPDATE customers SET debt = debt + ? WHERE id=?", (amount, customer_id))
-    conn.execute(
-        "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
-        (customer_id, now, "debit" if amount >= 0 else "payment", amount, note, sale_id),
-    )
-    conn.commit()
-    conn.close()
-
-
-def pay_debt(customer_id, amount, note="تسديد"):
-    add_debt(customer_id, -abs(amount), note)
-    if float(amount or 0) > 0:
-        conn = get_conn()
-        _cash_on_conn(conn, "in", abs(amount), f"تسديد عميل #{customer_id} {note}", 1)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT 1 FROM customers WHERE id=?",
+                            (customer_id,)).fetchone():
+            raise ValueError("عميل غير موجود")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE customers SET debt = debt + ? WHERE id=?",
+                     (amt, customer_id))
+        conn.execute(
+            "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
+            (customer_id, now, "debit" if amt >= 0 else "payment", amt,
+             note, sale_id),
+        )
+        _audit.audit(conn, "debt.add", entity="customers", entity_id=customer_id,
+               user_id=user_id,
+               after={"amount": amt, "note": note or ""})
         conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def pay_debt(customer_id, amount, note="تسديد", user_id=None):
+    """دفعة عميل: خصم الدين + قيد الدفتر + حركة صندوق في **معاملة واحدة**.
+
+    (هذه هي «save_customer_payment» في المتطلبات — مسار واحد بلا تكرار.)
+    يرفع ValueError عند مبلغ غير موجب أو عميل غير موجود — لا جزئيات.
+    """
+    amt = round(float(amount or 0), 2)
+    if amt <= 0:
+        raise ValueError("قيمة الدفعة يجب أن تكون موجبة")
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT name FROM customers WHERE id=?",
+                           (customer_id,)).fetchone()
+        if not row:
+            raise ValueError("عميل غير موجود")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE customers SET debt = debt - ? WHERE id=?",
+                     (amt, customer_id))
+        conn.execute(
+            "INSERT INTO customer_ledger (customer_id, created_at, kind, amount, note, sale_id) VALUES (?,?,?,?,?,?)",
+            (customer_id, now, "payment", -amt, note, None))
+        _cash_on_conn(conn, "in", amt, f"تسديد عميل #{customer_id} {note}", 1)
+        _audit.audit(conn, "debt.pay", entity="customers", entity_id=customer_id,
+               user_id=user_id,
+               after={"amount": amt, "customer": row[0], "note": note or ""})
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -2391,14 +2547,35 @@ def upsert_supplier(data, sid=None):
              (data["name"], data["phone"], data["address"], data.get("notes", "")), commit=True)
 
 
-def add_supplier_pay(sid, amount, note="تسديد"):
-    q("UPDATE suppliers SET debt = debt - ? WHERE id=?", (amount, sid), commit=True)
-    if float(amount or 0) > 0:
-        conn = get_conn()
-        _cash_on_conn(conn, "out", amount, f"تسديد مورد #{sid} {note}", 1)
+def add_supplier_pay(sid, amount, note="تسديد", user_id=None):
+    """تسديد مورد: خصم الدين + حركة صندوق في **معاملة واحدة** (§3).
+
+    يرفع ValueError عند مبلغ غير موجب أو مورد غير موجود — لا جزئيات.
+    """
+    amt = round(float(amount or 0), 2)
+    if amt <= 0:
+        raise ValueError("قيمة التسديد يجب أن تكون موجبة")
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT name FROM suppliers WHERE id=?",
+                           (sid,)).fetchone()
+        if not row:
+            raise ValueError("مورّد غير موجود")
+        conn.execute("UPDATE suppliers SET debt = debt - ? WHERE id=?",
+                     (amt, sid))
+        _cash_on_conn(conn, "out", amt, f"تسديد مورد #{sid} {note}", 1)
+        _audit.audit(conn, "supplier.pay", entity="suppliers", entity_id=sid,
+               user_id=user_id,
+               after={"amount": amt, "supplier": row[0],
+                      "note": note or ""})
         conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-    return True
 
 
 def list_purchases():
@@ -2455,15 +2632,30 @@ def list_expenses():
 
 
 def add_expense(category, amount, note=""):
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    eid = q("INSERT INTO expenses (created_at, category, amount, note) VALUES (?,?,?,?)",
-            (now, category, amount, note), commit=True)
-    if float(amount or 0) > 0:
-        conn = get_conn()
-        _cash_on_conn(conn, "out", amount, f"مصروف: {category} {note}", 1)
+    """مصروف + حركة صندوق في **معاملة واحدة** (§3): فشل أي جزء = تراجع الكل.
+
+    يرفع ValueError عند مبلغ غير موجب (منع المبالغ السالبة غير المسموحة).
+    """
+    amt = round(float(amount or 0), 2)
+    if amt <= 0:
+        raise ValueError("قيمة المصروف يجب أن تكون موجبة")
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur = conn.execute(
+            "INSERT INTO expenses (created_at, category, amount, note) VALUES (?,?,?,?)",
+            (now, category, amt, note))
+        _cash_on_conn(conn, "out", amt, f"مصروف: {category} {note}", 1)
+        _audit.audit(conn, "expense.add", entity="expenses", entity_id=cur.lastrowid,
+               after={"category": category, "amount": amt, "note": note or ""})
         conn.commit()
+        return cur.lastrowid
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-    return eid
 
 
 def open_session(user_id, amount):
@@ -2588,9 +2780,26 @@ def stock_adjust(product_id, qty, note, kind="تسوية", user_id=None):
 
 
 def restore_db(src):
+    """استعادة نسخة — يُدقَّق الحدث (نجاح في القاعدة المستعادة · فشل في الحالية)."""
+    _require_admin("استعادة نسخة احتياطية")
     src = Path(src)
+    if not src.exists():
+        try:
+            audit_event("db.restore", entity="database",
+                        after={"source": src.name,
+                               "error": "الملف غير موجود"},
+                        result="fail")
+        except Exception:
+            pass
+        raise RuntimeError(f"ملف الاستعادة غير موجود: {src.name}")
     ok, msg = integrity_ok(src)
     if not ok:
+        try:
+            audit_event("db.restore", entity="database",
+                        after={"source": src.name, "error": str(msg)},
+                        result="fail")
+        except Exception:
+            pass
         raise RuntimeError(f"الملف المصدر تالف: {msg}")
     dest = DB_PATH
     tmp = dest.with_suffix(".restore.tmp")
@@ -2599,12 +2808,25 @@ def restore_db(src):
     ok2, msg2 = integrity_ok(tmp)
     if not ok2:
         tmp.unlink(missing_ok=True)
+        try:
+            audit_event("db.restore", entity="database",
+                        after={"source": src.name, "error": str(msg2)},
+                        result="fail")
+        except Exception:
+            pass
         raise RuntimeError(msg2)
     bak = dest.with_suffix(".before_restore.db")
     if dest.exists():
         shutil.copy2(dest, bak)
     shutil.copy2(tmp, dest)
     tmp.unlink(missing_ok=True)
+    try:
+        # في القاعدة المستعادة (إن وُجد جدول audit_log فيها)
+        audit_event("db.restore", entity="database",
+                    after={"source": src.name, "backup": bak.name},
+                    result="ok")
+    except Exception:
+        pass
     return dest
 
 
@@ -2722,6 +2944,7 @@ def user_can(user, perm):
 
 def upsert_user(data, uid=None):
     """إنشاء/تعديل مستخدم — معاملة واحدة للصف + قيد تدقيق (بلا أسرار)."""
+    _require_admin("إدارة المستخدمين")
     conn = get_conn()
     try:
         if uid:
@@ -2768,6 +2991,7 @@ def upsert_user(data, uid=None):
 
 
 def deactivate_user(uid):
+    _require_admin("تعطيل مستخدم")
     conn = get_conn()
     try:
         row = conn.execute("SELECT username FROM users WHERE id=?",

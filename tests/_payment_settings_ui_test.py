@@ -97,7 +97,7 @@ def main() -> int:
             assert got == want, f"{tag}: {got!r} != {want!r}"
 
     # ===== S1) القسم موجود وثنائي اللغة =====
-    assert win.pages.count() == 11, win.pages.count()
+    assert win.pages.count() == 12, win.pages.count()
     assert len(win.set_tabs) == 7, len(win.set_tabs)      #0..6
     assert win.set_stack.count() == 7
     win._switch_settings_tab(6)
@@ -252,7 +252,7 @@ def main() -> int:
        "لا تأثير على Manual/Simulator")
 
     # ===== S6) لا تأثير على الوظائف الحالية =====
-    assert win.pages.count() == 11
+    assert win.pages.count() == 12
     assert win.pages.widget(0) is win.pos_page      # صفحة البيع كما هي
     from PySide6.QtWidgets import QLineEdit, QCheckBox
     assert isinstance(win.set_store, QLineEdit)      # تبويب0 كما هو

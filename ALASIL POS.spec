@@ -2,23 +2,31 @@
 
 from PyInstaller.utils.hooks import collect_all
 
-# bcrypt فقط — cryptography لم يعد مستخدماً (التفعيل بالكود الثابت)
+# bcrypt + cryptography (التحقق من توقيع Ed25519 في license.py وقت التشغيل)
 bcrypt_datas, bcrypt_binaries, bcrypt_hiddenimports = collect_all("bcrypt")
+crypto_datas, crypto_binaries, crypto_hiddenimports = collect_all("cryptography")
 
 # Runtime data files read via ROOT (main.py / database.py / spec_office.py)
 project_datas = [
     ("styles.qss", "."),
+    ("styles_dark.qss", "."),  # الوضع الليلي — بدونه يفشل تبديل الثيم في الحزمة
     ("assets", "assets"),
     ("business_types.json", "."),
-    ("top data.json", "."),
 ]
+# «top data» اختياري: المجلد أولاً (المصدر الرئيسي) ثم الملف المفرد القديم —
+# يُضمَّن فقط عند وجوده، فالبناء من نسخة نظيفة بلاهما يعمل (التشغيل يعوّض).
+import os as _os
+for _td in ("top data", "top data.json"):
+    if _os.path.exists(_td):
+        project_datas.append((_td, "."))
+        break
 
 a = Analysis(
     ["main.py"],
     pathex=[],
-    binaries=bcrypt_binaries,
-    datas=bcrypt_datas + project_datas,
-    hiddenimports=bcrypt_hiddenimports,
+    binaries=bcrypt_binaries + crypto_binaries,
+    datas=bcrypt_datas + crypto_datas + project_datas,
+    hiddenimports=bcrypt_hiddenimports + crypto_hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
