@@ -63,3 +63,16 @@ QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_ui
 
 ## شاشات
 الواجهة تتكيف مع حجم النافذة (تخطيط مرن). حجم الخط الافتراضي ≥ 15 من الإعدادات.
+
+---
+
+## Inno Setup (المرحلةI) — `ALASIL_POS.iss`
+
+1. ابنِ مخرجات PyInstaller أولاً: `pyinstaller "ALASIL POS.spec"` (تُنتج `dist/ALASIL POS/`).
+2. افتح `ALASIL_POS.iss` في Inno Setup 6+ وابدأ Compile → `ALASIL_POS_Setup_1.0.0.exe`.
+
+ضمانات مكتوبة في السكربت (وتحتفظ بها اختبارات `_inno_iss_test`):
+- **AppId ثابت** → الترقية تثبيت فوق بلا إنشاء نسخة منفصلة.
+- بيانات العميل في `{userappdata}\ALASIL` **لا تُلمس** عند التثبيت/الترقية/الإزالة.
+- الإزالة تحذف البرنامج فقط؛ حذف البيانات بتصريح صريح (الافتراضي: إبقاء).
+- لا SQL ولا ترحيلات من المُثبِّت — التطبيق نفسه يهيّئ/يرقّي قاعدته عند التشغيل.

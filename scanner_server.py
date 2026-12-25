@@ -12,6 +12,42 @@ PORT = 8765
 TOKEN = ""
 SCAN_QUEUE: queue.Queue[str] = queue.Queue()
 
+# حماية §11 — حالة في الذاكرة فقط (لا أسرار مكتوبة)
+MAX_BODY = 8 * 1024            # سقف8KB لطلب مسح واحد
+MAX_CODE_LEN = 64              # أطول باركود معقول
+QUEUE_CAP = 200                # امتلاء الطابور = رفض429
+DEDUPE_MS = 1200               # نفس الرمز خلال1.2ث = مكرر (منع تكرار)
+RATE_LIMIT = 30                # طلبات مسح/10 ثوانٍ لكل عنوان
+RATE_WINDOW = 10.0
+_rate: dict[str, list] = {}    # ip -> [window_start, count]
+_rate_lock = threading.Lock()
+_last_code = {"code": "", "ts": 0.0}
+_last_lock = threading.Lock()
+
+
+def _rate_ok(ip: str) -> bool:
+    import time as _t
+    now = _t.time()
+    with _rate_lock:
+        rec = _rate.get(ip)
+        if rec is None or now - rec[0] > RATE_WINDOW:
+            _rate[ip] = [now, 1]
+            return True
+        rec[1] += 1
+        return rec[1] <= RATE_LIMIT
+
+
+def _duplicate(code: str) -> bool:
+    """منع الطلبات المكررة: نفس الرمز خلال نافذة قصيرة = تجاهل."""
+    import time as _t
+    now = _t.time()
+    with _last_lock:
+        if code == _last_code["code"] and (now - _last_code["ts"]) * 1000 < DEDUPE_MS:
+            return True
+        _last_code["code"] = code
+        _last_code["ts"] = now
+        return False
+
 SCAN_HTML = r"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -124,28 +160,48 @@ class Handler(BaseHTTPRequestHandler):
         return
 
     def _ok(self, body: bytes, ctype="text/html; charset=utf-8"):
+        # بلا Access-Control-Allow-Origin: كل التدفقات same-origin
+        # (الصفحة تُخدم من هذا الخادم) — منع أي موقع خارجي قراءة الردود.
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
+        # same-origin فقط — لا حاجة لتمكين CORS عابر للمواقع
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
+    def _token_ok(self) -> bool:
+        """الرمز الصحيح في ?t= (الرابط يُعرض للتشغيل فقط)."""
+        qs = parse_qs(urlparse(self.path).query)
+        return bool(TOKEN) and qs.get("t", [""])[0] == TOKEN
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/scan.html"):
+            # §11 حماية رمز المسح: بلا ?t= صحيح = لا يُسلَّم الرمز
+            if not self._token_ok():
+                body = ("<!DOCTYPE html><html lang='ar' dir='rtl'><body "
+                        "style='font-family:Tahoma;background:#071a4a;color:#fff;"
+                        "text-align:center;padding:40px'>"
+                        "<h2>رابط غير مكتمل</h2>"
+                        "<p>افتح الرابط من شاشة الكاشير (يحمل الرمز).</p>"
+                        "</body></html>")
+                self._ok(body.encode("utf-8"))
+                return
             html = SCAN_HTML.replace("TOKEN_PLACE", TOKEN or "")
             self._ok(html.encode("utf-8"))
         elif path == "/ping":
             self._ok(b'{"ok":true}', "application/json")
         elif path.startswith("/i/"):
+            # عرض الفاتورة = بيانات حساسة على الشبكة — الرمز مطلوب
+            if not self._token_ok():
+                self.send_error(403)
+                return
             inv = path[3:].strip().split("?")[0]
             try:
                 import database as db
@@ -175,18 +231,46 @@ class Handler(BaseHTTPRequestHandler):
         if u.path != "/scan":
             self.send_error(404)
             return
-        if qs.get("token", [""])[0] != TOKEN:
+        if qs.get("token", [""])[0] != TOKEN or not TOKEN:
             self.send_error(403)
             return
-        n = int(self.headers.get("Content-Length", "0") or 0)
-        raw = self.rfile.read(n) if n else b"{}"
+        ip = self.client_address[0] if self.client_address else "?"
+        if not _rate_ok(ip):
+            # Rate Limiting (§10/§11)
+            self.send_error(429)
+            return
+        # سقف حجم الطلب قبل القراءة (§11 حدود حجم الطلبات)
+        try:
+            n = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0 or n > MAX_BODY:
+            self.send_error(413)
+            return
+        raw = self.rfile.read(n)
         try:
             data = json.loads(raw.decode("utf-8") or "{}")
-        except json.JSONDecodeError:
-            data = {}
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self.send_error(400)
+            return
+        if not isinstance(data, dict):
+            self.send_error(400)
+            return
         code = str(data.get("code") or data.get("barcode") or "").strip()
-        if code:
-            SCAN_QUEUE.put(code)
+        # التحقق من المدخلات: طول + بلا محارف تحكم (§10 التحقق من المدخلات)
+        if not code or len(code) > MAX_CODE_LEN \
+                or any(ord(c) < 32 for c in code):
+            self.send_error(400)
+            return
+        # منع الطلبات المكررة (نفس الرمز خلال نافذة قصيرة)
+        if _duplicate(code):
+            self._ok(b'{"ok":true,"dup":true}', "application/json")
+            return
+        # امتلاء الطابور = رفض (لا طابور بلا حدود)
+        if SCAN_QUEUE.qsize() >= QUEUE_CAP:
+            self.send_error(429)
+            return
+        SCAN_QUEUE.put(code)
         self._ok(b'{"ok":true}', "application/json")
 
 

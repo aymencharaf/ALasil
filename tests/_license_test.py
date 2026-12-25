@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Trial + static-key activation acceptance:
+"""Trial + AL2 signed-token activation acceptance (§4):
    - program opens WITHOUT activation:3-day trial from first run
    - expiry -> activation page condition (admin only) + settings has the UI
-   - static key activation (right / wrong / case-insensitive) + persistence
-   - NO Ed25519 anywhere; license file tamper-safe; machine_id kept (ERP display)
+   - AL2 token activation (right / wrong / strip) + persistence
+   - Ed25519 verification; license file tamper-safe; machine_id kept (ERP)
    - DB untouched by activation, login intact, every POS page navigates
    - security statics: no private key in code/specs, secrets gitignored
 """
@@ -80,13 +80,12 @@ try:
     import license as lic
 
     src = (ROOT / "license.py").read_text(encoding="utf-8")
-    check("cryptography" not in src and "ed25519" not in src.lower()
-          and "_PUBLIC_KEYS" not in src and "AL2" not in src,
-          "license.py: no Ed25519 / no AL2 / no public keys remain")
-    check(re.fullmatch(r"AL3-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}",
-                       lic.ACTIVATION_KEY) is not None,
-          f"static activation key format ({lic.ACTIVATION_KEY})")
-    check(lic.TRIAL_DAYS == 3, "trial length =3 days")
+    check("ed25519" in src.lower() and "AL2" in src
+          and "PUBLIC_KEYS" in src and "cryptography" in src,
+          "license.py: Ed25519 + AL2 + public keys (§4)")
+    check(not hasattr(lic, "ACTIVATION_KEY"),
+          "static activation key removed (signature required)")
+    check(lic.TRIAL_DAYS == 14, "trial length =14 days")
     check(not (ROOT / "license_public.txt").exists(),
           "license_public.txt removed (Ed25519 artifact)")
     check("PRIVATE KEY" not in src, "license.py contains no private key material")
@@ -116,34 +115,38 @@ try:
     st = lic.activation_status()
     check(lic.LICENSE_FILE.exists(), "first run creates license.json")
     check(st["first_run"] == date.today().isoformat(), "first_run = today")
-    check(st["days_left"] == 3 and st["trial"] and not st["expired"],
-          "fresh trial:3 days remaining, not expired")
+    check(st["days_left"] == 14 and st["trial"] and not st["expired"],
+          "fresh trial:14 days remaining, not expired")
     check(not lic.activation_required(),
           "no activation page during trial (opens without activation)")
     check(not lic.is_activated(), "fresh state: not activated")
 
     set_first_run(1)
-    check(lic.trial_days_left() == 2, "day1 ->2 days left")
+    check(lic.trial_days_left() == 13, "day1 ->13 days left")
     set_first_run(2)
-    check(lic.trial_days_left() == 1, "day2 ->1 day left")
-    set_first_run(3)
+    check(lic.trial_days_left() == 12, "day2 ->12 days left")
+    set_first_run(14)
     check(lic.trial_days_left() == 0 and lic.trial_expired(),
-          "day3 ->0 days, trial expired")
+          "day14 ->0 days, trial expired")
     check(lic.activation_required(),
           "expired + not activated -> activation page appears")
-    set_first_run(10)
+    set_first_run(30)
     check(lic.trial_days_left() == 0, "days left clamped at0")
 
     # ================================================================= C. activation
     ok, msg = lic.activate("")
     check(not ok and "أدخل" in msg, "empty key rejected with guidance")
     ok, msg = lic.activate("AL3-0000-0000-0000")
-    check(not ok and "غير صحيح" in msg, "wrong key rejected")
+    check(not ok, f"non-AL2 key rejected ({msg})")
     check(not lic.is_activated(), "wrong key does not activate")
 
-    set_first_run(3)  # expired state before activating
-    ok, msg = lic.activate(lic.ACTIVATION_KEY)
-    check(ok, f"correct static key activates ({msg})")
+    set_first_run(14)  # expired state before activating
+    sys.path.insert(0, str(ROOT / "ALASIL ACTIV"))
+    import license_gen as lgen0
+    good_token, gerr = lgen0.issue_token(lic.machine_id(), "annual")
+    check(gerr is None, "seller tool issues an AL2 token")
+    ok, msg = lic.activate(good_token)
+    check(ok, f"valid signed token activates ({msg})")
     check(lic.is_activated(), "is_activated True after activation")
     check(not lic.activation_required(),
           "activated -> no activation page even after expiry")
@@ -157,20 +160,20 @@ try:
     check(sorted(p.name for p in lic.APP_DIR.iterdir()) == ["license.json"],
           "activation writes only license.json (nothing else touched)")
 
-    # case-insensitive + whitespace tolerant
+    # whitespace tolerant (strip) — رمز صالح بين مسافات
     reset_state(first_run=(date.today() - timedelta(days=3)).isoformat())
-    ok, _ = lic.activate("   " + lic.ACTIVATION_KEY.lower() + "  ")
-    check(ok, "key match is case-insensitive and strip-tolerant")
+    ok, _ = lic.activate("   " + good_token + "  ")
+    check(ok, "token match is strip-tolerant")
 
     # ================================================================= D. migration / robustness
     lic.LICENSE_FILE.write_text(
         json.dumps({"token": "AL2.eyJ2IjoyfQ.abc"}), encoding="utf-8")
     st = lic.activation_status()
-    check(st["days_left"] == 3 and not st["activated"],
+    check(st["days_left"] == 14 and not st["activated"],
           "old Ed25519-era file -> repaired to fresh trial")
     lic.LICENSE_FILE.write_text("{not-json!!", encoding="utf-8")
     st = lic.activation_status()
-    check(st["days_left"] == 3, "corrupt license file recovers to fresh trial")
+    check(st["days_left"] == 14, "corrupt license file recovers to fresh trial")
 
     mid = lic.machine_id()
     check(re.fullmatch(r"[0-9A-F]{16}", mid) is not None,
@@ -206,18 +209,33 @@ try:
         def question(*a, **k):
             return QMB.Yes
 
-    tool = lgen.ActivationKeyWindow()
+    tool = lgen.LicenseGenWindow()
     tool.show()
     app.processEvents()
-    check(tool.key_edit.text() == lic.ACTIVATION_KEY,
-          "seller tool displays the static activation key")
     gsrc = (ROOT / "ALASIL ACTIV" / "license_gen.py").read_text(encoding="utf-8")
-    check("license_private" not in gsrc and "getpass" not in gsrc
-          and "ed25519" not in gsrc.lower(),
-          "seller tool: no private key / password / Ed25519 remains")
+    check("BEGIN PRIVATE" not in gsrc and "getpass" not in gsrc,
+          "seller tool: no private key material / password in source")
+    check(str(ROOT) not in str(lgen.VENDOR_KEY)
+          and lgen.VENDOR_KEY.name.endswith(".pem"),
+          "seller tool: private key path lives outside the repo")
+    # عزل ما قبل التشغيل: generate() يستدعي ensure_vendor_key تلقائياً —
+    # نوجّهه إلى مفتاح مؤقت معزول فلا يُنشأ/يُلمس مفتاح البائع فعلياً.
+    _orig_vendor_key = lgen.VENDOR_KEY
+    try:
+        _gui_key_dir = Path(tempfile.mkdtemp(prefix="alasil_guikey_"))
+        lgen.VENDOR_KEY = _gui_key_dir / "ed25519_private.pem"
+        _gui_key, _ = lgen.ensure_vendor_key()  # معزول — داخل مجلد المؤقت
+        lic.PUBLIC_KEYS["ALASIL-TEST-GUI"] = lgen.public_key_b64(_gui_key)
+        tool.machine_edit.setText(lic.machine_id())
+        tool.generate()
+        app.processEvents()
+        tok = tool.out_edit.text()
+    finally:
+        lgen.VENDOR_KEY = _orig_vendor_key  # استعادة المسار الأصلي
+    check(tok.startswith("AL2."), "seller tool issues AL2 token in GUI")
     tool.copy_key()
-    check(QApplication.clipboard().text() == lic.ACTIVATION_KEY,
-          "seller tool: copy button copies the key")
+    check(QApplication.clipboard().text() == tok,
+          "seller tool: copy button copies the token")
     tool.close()
 
     # ================================================================= F. activation window
@@ -236,10 +254,10 @@ try:
     check(not called and aw.err.text(),
           "ActivationWindow: wrong key shows inline error, no proceed")
 
-    aw.code.setText(lic.ACTIVATION_KEY)
+    aw.code.setText(good_token)
     aw.go()
     app.processEvents()
-    check(called, "ActivationWindow: correct key proceeds (on_ok fired)")
+    check(called, "ActivationWindow: correct token proceeds (on_ok fired)")
     check(captured["info"], "ActivationWindow: success dialog shown")
     # NOTE: keep FakeMB patched through section G — activate_from_settings
     # shows dialogs and a real QMessageBox would block the offscreen run.
@@ -299,10 +317,10 @@ try:
     check(captured["warn"], "settings: wrong key -> warning dialog")
     check(not lic.is_activated(), "settings: wrong key does not activate")
 
-    win.act_code.setText(lic.ACTIVATION_KEY)
+    win.act_code.setText(good_token)
     win.activate_from_settings()
     app.processEvents()
-    check(captured["info"], "settings: correct key -> success dialog")
+    check(captured["info"], "settings: correct token -> success dialog")
     check(lic.is_activated(), "settings: correct key activates")
     win.reload_settings()
     app.processEvents()

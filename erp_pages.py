@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 import database as db
+import warehouses as wh_ops
 
 ROOT = Path(__file__).resolve().parent
 def _backups_dir():
@@ -45,12 +46,12 @@ class AdminHub(QWidget):
         self.menu = QListWidget()
         self.menu.setMinimumWidth(140)
         self.menu.setMaximumWidth(260)
-        self.menu.setStyleSheet("QListWidget{background:#ffffff;color:#12305e;border:1px solid #d5deeb;font-weight:700;padding:8px;} QListWidget::item{padding:10px;} QListWidget::item:selected{background:#fdeec4;color:#6b4a00;}")
+        self.menu.setStyleSheet("QListWidget{background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;font-weight:700;padding:8px;} QListWidget::item{padding:10px;} QListWidget::item:selected{background:#E9F1FE;color:#142B4A;}")
         items = [
             "1. المشتريات", "2. الموردون", "3. المصاريف", "4. الصندوق",
             "5. المخزون المتقدم", "6. الموظفون", "7. الأرباح",
             "8. النسخ الاحتياطي", "9. التقارير المتقدمة", "10. الأمان",
-            "11. الزكاة",
+            "11. الزكاة", "12. المخازن والتحويلات", "13. الجرد وأوامر الشراء",
         ]
         for x in items:
             self.menu.addItem(x)
@@ -68,6 +69,8 @@ class AdminHub(QWidget):
         self.stack.addWidget(self._reports())
         self.stack.addWidget(self._security())
         self.stack.addWidget(self._zakat())
+        self.stack.addWidget(self._warehouses())
+        self.stack.addWidget(self._stock_orders())
         for i in range(self.stack.count()):
             page = self.stack.widget(i)
             pl = page.layout() if page is not None else None
@@ -90,13 +93,17 @@ class AdminHub(QWidget):
         self.reload_sec()
         if hasattr(self, "zk_lbl"):
             self.reload_zakat()
+        if hasattr(self, "wh_lbl"):
+            self.reload_wh()
+        if hasattr(self, "so_lbl"):
+            self.reload_so()
 
     # --- purchases ---
     def _purchases(self):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("فواتير الشراء — تزيد المخزون وتحدّث التكلفة"))
         btn = QPushButton("+ فاتورة شراء")
-        btn.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:10px;font-weight:800;")
+        btn.setStyleSheet("background:#1769E8;color:#ffffff;padding:8px;border-radius:10px;font-weight:800;")
         btn.clicked.connect(self.new_purchase)
         brow = QHBoxLayout()
         brow.addWidget(btn)
@@ -140,7 +147,8 @@ class AdminHub(QWidget):
         def go():
             if not items:
                 return
-            db.save_purchase(sup.currentData(), items, paid.value())
+            db.save_purchase(sup.currentData(), items, paid.value(),
+                             user_id=self.main.user.get("id"))
             dlg.accept()
             self.reload_pur()
             self.main.refresh_products()
@@ -192,7 +200,18 @@ class AdminHub(QWidget):
         sp = QDoubleSpinBox(); sp.setRange(0, 1e9); sp.setValue(float(r["debt"] or 0))
         f.addRow(f"دين {r['name']}", sp)
         ok = QPushButton("تأكيد")
-        ok.clicked.connect(lambda: (db.add_supplier_pay(r["id"], sp.value()), dlg.accept(), self.reload_sup()))
+
+        def _pay_sup():
+            try:
+                db.add_supplier_pay(r["id"], sp.value(),
+                                    user_id=self.main.user.get("id"))
+            except ValueError as e:
+                QMessageBox.warning(self, "تسديد مورد", str(e))
+                return
+            dlg.accept()
+            self.reload_sup()
+
+        ok.clicked.connect(_pay_sup)
         f.addRow(ok); dlg.exec()
 
     # --- expenses ---
@@ -214,7 +233,12 @@ class AdminHub(QWidget):
         return w
 
     def add_exp(self):
-        db.add_expense(self.ex_cat.currentText(), self.ex_amt.value(), self.ex_note.text())
+        try:
+            db.add_expense(self.ex_cat.currentText(), self.ex_amt.value(),
+                           self.ex_note.text())
+        except ValueError as e:
+            QMessageBox.warning(self, "مصروف", str(e))
+            return
         self.reload_exp()
 
     def reload_exp(self):
@@ -278,7 +302,7 @@ class AdminHub(QWidget):
         self.st_qty = QDoubleSpinBox(); self.st_qty.setRange(-1e7, 1e7)
         self.st_note = QLineEdit(); self.st_note.setPlaceholderText("سبب التسوية / الجرد")
         b = QPushButton("تطبيق حركة مخزون")
-        b.clicked.connect(lambda: (db.stock_adjust(self.st_prod.currentData(), self.st_qty.value(), self.st_note.text() or "تسوية"), self.reload_stk(), self.main.refresh_products()))
+        b.clicked.connect(lambda: (db.stock_adjust(self.st_prod.currentData(), self.st_qty.value(), self.st_note.text() or "تسوية", user_id=self.main.user.get("id")), self.reload_stk(), self.main.refresh_products()))
         row.addWidget(self.st_prod); row.addWidget(self.st_qty); row.addWidget(self.st_note); row.addWidget(b)
         v.addLayout(row)
         v.addWidget(QLabel("تنبيه مخزون منخفض"))
@@ -318,10 +342,10 @@ class AdminHub(QWidget):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("المدير والموظفون — الصلاحيات التفصيلية"))
         hint = QLabel("المدير يتجاوز كل القيود. الموظف يرى في القائمة فقط ما يُفعَّل له.")
-        hint.setStyleSheet("color:#9dbcec;")
+        hint.setStyleSheet("color:#718096;")
         v.addWidget(hint)
         add = QPushButton("+ موظف جديد")
-        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:8px;font-weight:800;")
+        add.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:8px;font-weight:800;")
         add.clicked.connect(lambda: self.edit_user())
         v.addWidget(add)
         self.usr_t = _table(8, ["دخول", "الاسم", "هاتف", "دور", "راتب", "حالة", "صلاحيات", ""])
@@ -418,12 +442,308 @@ class AdminHub(QWidget):
             QMessageBox.information(self, "ALASIL", "تم حفظ الموظف والصلاحيات")
 
         s = QPushButton("حفظ")
-        s.setStyleSheet("background:#22c55e;color:white;padding:10px;border-radius:10px;font-weight:800;")
+        s.setStyleSheet("background:#16A36A;color:white;padding:10px;border-radius:10px;font-weight:800;")
         s.clicked.connect(go)
         f.addRow(s)
         dlg.exec()
 
     # --- profit ---
+    # --- warehouses & transfers (المرحلةC) ---
+    def _warehouses(self):
+        w = QWidget(); v = QVBoxLayout(w)
+        v.addWidget(QLabel("المخازن (جداول0001–0002) · التحويلات (0005)"))
+        self.wh_lbl = QLabel(""); v.addWidget(self.wh_lbl)
+        # إنشاء مخزن
+        row = QHBoxLayout()
+        self.wh_code = QLineEdit(); self.wh_code.setPlaceholderText("كود (STO-2)")
+        self.wh_name = QLineEdit(); self.wh_name.setPlaceholderText("الاسم")
+        btn = QPushButton("＋ مخزن")
+        btn.clicked.connect(self.wh_create)
+        row.addWidget(self.wh_code); row.addWidget(self.wh_name)
+        row.addWidget(btn); v.addLayout(row)
+        # جدول المخازن
+        self.wh_t = QTableWidget(0, 4)
+        self.wh_t.setHorizontalHeaderLabels(["الكود", "الاسم", "منتجات", "حالة"])
+        self.wh_t.setEditTriggers(QTableWidget.NoEditTriggers)
+        v.addWidget(self.wh_t, 1)
+        # تحويل
+        v.addWidget(QLabel("— تحويل جديد (شرط4.4: لا نفس المخزن) —"))
+        row2 = QHBoxLayout()
+        self.tr_from = QComboBox(); self.tr_to = QComboBox()
+        self.tr_prod = QComboBox()
+        self.tr_qty = QDoubleSpinBox(); self.tr_qty.setRange(0.01, 1e9)
+        self.tr_qty.setValue(1)
+        addb = QPushButton("＋ بند")
+        addb.clicked.connect(self.tr_add_item)
+        self.tr_items = {}   # pid -> (name, qty)
+        self.tr_list = QLabel("البنود: —")
+        self.tr_list.setWordWrap(True)
+        sendb = QPushButton("إنشاء واعتماد الإرسال")
+        sendb.setStyleSheet("background:#16A36A;font-weight:800;border-radius:8px;padding:8px;color:#142B4A;")
+        sendb.clicked.connect(self.tr_send)
+        for x in (self.tr_from, self.tr_to, self.tr_prod, self.tr_qty, addb):
+            row2.addWidget(x)
+        v.addLayout(row2); v.addWidget(self.tr_list)
+        row3 = QHBoxLayout(); row3.addWidget(sendb); row3.addStretch()
+        v.addLayout(row3)
+        # سجل التحويلات
+        self.trf_t = QTableWidget(0, 5)
+        self.trf_t.setHorizontalHeaderLabels(["رقم", "من", "إلى", "بنود", "حالة"])
+        self.trf_t.setEditTriggers(QTableWidget.NoEditTriggers)
+        v.addWidget(self.trf_t, 1)
+        return w
+
+    def wh_create(self):
+        try:
+            wh_ops.create_warehouse(self.wh_code.text(), self.wh_name.text(),
+                                    user_id=self.main.user.get("id"))
+            self.wh_code.clear(); self.wh_name.clear()
+            self.reload_wh()
+        except Exception as e:
+            QMessageBox.critical(self, "المخازن", str(e))
+
+    def tr_add_item(self):
+        pid = self.tr_prod.currentData()
+        if pid is None:
+            return
+        name = self.tr_prod.currentText()
+        qty = float(self.tr_qty.value())
+        old = self.tr_items.get(pid, (name, 0.0))
+        self.tr_items[pid] = (old[0], old[1] + qty)
+        self.tr_list.setText("البنود: " + " · ".join(
+            f"{n_}×{q_:g}" for n_, q_ in self.tr_items.values()))
+
+    def tr_send(self):
+        if not self.tr_items:
+            QMessageBox.warning(self, "تحويل", "أضف بنوداً أولاً")
+            return
+        try:
+            tno = wh_ops.create_transfer(
+                self.tr_from.currentData(), self.tr_to.currentData(),
+                [{"id": p, "qty": q} for p, (_, q) in self.tr_items.items()],
+                user_id=self.main.user.get("id"),
+                username=self.main.user.get("display_name", ""))
+            wh_ops.send_transfer(tno, user_id=self.main.user.get("id"),
+                                 username=self.main.user.get("display_name", ""))
+            self.tr_items.clear()
+            self.tr_list.setText("البنود: —")
+            self.reload_wh()
+            QMessageBox.information(self, "تحويل", f"أُرسل {tno}")
+        except Exception as e:
+            QMessageBox.critical(self, "تحويل", str(e))
+
+    def reload_wh(self):
+        try:
+            whs = wh_ops.list_warehouses()
+            self.wh_t.setRowCount(len(whs))
+            for i, x in enumerate(whs):
+                for col, val in enumerate([x["code"], x["name"], x["skus"],
+                                           "نشط" if x["active"] else "معطّل"]):
+                    self.wh_t.setItem(i, col, QTableWidgetItem(str(val)))
+            # تعبئة القوائم
+            actives = [x for x in whs if x["active"]]
+            for combo in (self.tr_from, self.tr_to):
+                combo.clear()
+                for x in actives:
+                    combo.addItem(f"{x['code']} — {x['name']}", x["id"])
+            if self.tr_to.count() > 1:
+                self.tr_to.setCurrentIndex(1)
+            self.tr_prod.clear()
+            for r in db.all_products():
+                self.tr_prod.addItem(f"{r['name_ar']} ({r['sku']})", r["id"])
+            trfs = wh_ops.list_transfers()
+            self.trf_t.setRowCount(len(trfs))
+            for i, t in enumerate(trfs):
+                for col, val in enumerate([t["transfer_no"], t["from_code"],
+                                           t["to_code"], t["items"], t["status"]]):
+                    self.trf_t.setItem(i, col, QTableWidgetItem(str(val)))
+            self.wh_lbl.setText(f"المخازن: {len(whs)} · التحويلات: {len(trfs)}")
+        except RuntimeError as e:
+            # قاعدة بلا ترحيلات0001–0005 — رسالة صريحة بلا انهيار
+            self.wh_lbl.setText(f"⚠️ {e}")
+
+    # --- inventory & purchase orders (المرحلةC) ---
+    def _stock_orders(self):
+        w = QWidget(); v = QVBoxLayout(w)
+        v.addWidget(QLabel("الجرد (0004) · أوامر الشراء (0006)"))
+        self.so_lbl = QLabel(""); v.addWidget(self.so_lbl)
+        # جرد
+        row = QHBoxLayout()
+        invb = QPushButton("＋ جلسة جرد MAIN")
+        invb.clicked.connect(self.inv_create)
+        self.inv_prod = QComboBox()
+        self.inv_qty = QDoubleSpinBox(); self.inv_qty.setRange(0, 1e9)
+        invadd = QPushButton("＋ بند عد")
+        invadd.clicked.connect(self.inv_add)
+        invok = QPushButton("اعتماد الجرد")
+        invok.setStyleSheet("background:#E9A23B;font-weight:800;border-radius:8px;padding:8px;color:#142B4A;")
+        invok.clicked.connect(self.inv_approve)
+        for x in (invb, self.inv_prod, self.inv_qty, invadd, invok):
+            row.addWidget(x)
+        v.addLayout(row)
+        self.inv_t = QTableWidget(0, 5)
+        self.inv_t.setHorizontalHeaderLabels(
+            ["جلسة", "مخزن", "بنود", "حالة", "ملاحظة"])
+        self.inv_t.setEditTriggers(QTableWidget.NoEditTriggers)
+        v.addWidget(self.inv_t, 1)
+        # أوامر شراء
+        v.addWidget(QLabel("— أمر شراء جديد —"))
+        row2 = QHBoxLayout()
+        self.po_sup = QComboBox()
+        self.po_prod = QComboBox()
+        self.po_qty = QDoubleSpinBox(); self.po_qty.setRange(0.01, 1e9)
+        self.po_qty.setValue(1)
+        self.po_cost = QDoubleSpinBox(); self.po_cost.setRange(0, 1e9)
+        poadd = QPushButton("＋ بند")
+        poadd.clicked.connect(self.po_add_item)
+        pocreate = QPushButton("إنشاء أمر")
+        pocreate.clicked.connect(self.po_create)
+        self.po_items = {}
+        for x in (self.po_sup, self.po_prod, self.po_qty, self.po_cost,
+                  poadd, pocreate):
+            row2.addWidget(x)
+        v.addLayout(row2)
+        self.po_list = QLabel("بنود الأمر: —"); self.po_list.setWordWrap(True)
+        v.addWidget(self.po_list)
+        row3 = QHBoxLayout()
+        recb = QPushButton("استلام محدد/كامل لآخر أمر")
+        recb.setStyleSheet("background:#16A36A;font-weight:800;border-radius:8px;padding:8px;color:#142B4A;")
+        recb.clicked.connect(self.po_receive)
+        row3.addWidget(recb); row3.addStretch()
+        v.addLayout(row3)
+        self.po_t = QTableWidget(0, 5)
+        self.po_t.setHorizontalHeaderLabels(
+            ["أمر", "مورّد", "إجمالي", "متبقي بنود", "حالة"])
+        self.po_t.setEditTriggers(QTableWidget.NoEditTriggers)
+        v.addWidget(self.po_t, 1)
+        return w
+
+    def inv_create(self):
+        try:
+            sno = wh_ops.create_inventory(
+                None, note="جرد من الواجهة",
+                user_id=self.main.user.get("id"),
+                username=self.main.user.get("display_name", ""))
+            self._inv_session = sno
+            self.reload_so()
+            QMessageBox.information(self, "جرد", f"جلسة {sno} — أضف بنود العد")
+        except Exception as e:
+            QMessageBox.critical(self, "جرد", str(e))
+
+    def inv_add(self):
+        sno = getattr(self, "_inv_session", None)
+        if not sno:
+            QMessageBox.warning(self, "جرd", "أنشئ جلسة أولاً")
+            return
+        try:
+            wh_ops.add_inventory_item(sno, self.inv_prod.currentData(),
+                                      float(self.inv_qty.value()))
+            self.reload_so()
+        except Exception as e:
+            QMessageBox.critical(self, "جرد", str(e))
+
+    def inv_approve(self):
+        sno = getattr(self, "_inv_session", None)
+        if not sno:
+            QMessageBox.warning(self, "جرد", "لا جلسة نشطة")
+            return
+        try:
+            if QMessageBox.question(self, "جرد",
+                                    f"اعتماد {sno} وتطبيق الفروقات؟")                     != QMessageBox.Yes:
+                return
+            wh_ops.approve_inventory(
+                sno, user_id=self.main.user.get("id"),
+                username=self.main.user.get("display_name", ""))
+            self._inv_session = None
+            self.main.refresh_products()
+            self.reload_so()
+        except Exception as e:
+            QMessageBox.critical(self, "جرد", str(e))
+
+    def po_add_item(self):
+        pid = self.po_prod.currentData()
+        if pid is None:
+            return
+        name = self.po_prod.currentText()
+        qty, cost = float(self.po_qty.value()), float(self.po_cost.value())
+        cur = self.po_items.get(pid, [name, 0.0, cost])
+        cur[1] += qty; cur[2] = cost
+        self.po_items[pid] = cur
+        self.po_list.setText("بنود الأمر: " + " · ".join(
+            f"{v[0]}×{v[1]:g}@{v[2]:g}" for v in self.po_items.values()))
+
+    def po_create(self):
+        if not self.po_items:
+            QMessageBox.warning(self, "أمر شراء", "أضف بنوداً أولاً")
+            return
+        try:
+            po = wh_ops.create_purchase_order(
+                self.po_sup.currentData(),
+                [{"id": p, "name": v[0], "qty": v[1], "cost": v[2]}
+                 for p, v in self.po_items.items()],
+                user_id=self.main.user.get("id"))
+            self.po_items.clear()
+            self.po_list.setText("بنود الأمر: —")
+            self.reload_so()
+            QMessageBox.information(self, "أمر شراء", f"أُنشئ {po}")
+        except Exception as e:
+            QMessageBox.critical(self, "أمر شراء", str(e))
+
+    def po_receive(self):
+        rows = [r for r in wh_ops.list_purchase_orders()
+                if r["status"] in ("draft", "ordered", "partial")]
+        if not rows:
+            QMessageBox.warning(self, "استلام", "لا أوامر معلّقة")
+            return
+        po = rows[0]   # أحدث أمر معلّق
+        try:
+            if QMessageBox.question(
+                    self, "استلام",
+                    f"استلام كامل المتبقي من {po['po_no']}؟")                     != QMessageBox.Yes:
+                return
+            rno = wh_ops.receive_po(
+                po["id"], user_id=self.main.user.get("id"),
+                username=self.main.user.get("display_name", ""))
+            self.main.refresh_products()
+            self.reload_so()
+            QMessageBox.information(self, "استلام", f"سند {rno}")
+        except Exception as e:
+            QMessageBox.critical(self, "استلام", str(e))
+
+    def reload_so(self):
+        try:
+            invs = wh_ops.list_inventory()
+            self.inv_t.setRowCount(len(invs))
+            for i, s in enumerate(invs):
+                for col, val in enumerate([
+                        s["session_no"],
+                        s["warehouse_id"] or "MAIN", s["items"],
+                        s["status"], s["note"] or ""]):
+                    self.inv_t.setItem(i, col, QTableWidgetItem(str(val)))
+            if not hasattr(self, "_inv_ready"):
+                for r in db.all_products():
+                    self.inv_prod.addItem(f"{r['name_ar']} ({r['sku']})",
+                                          r["id"])
+                for s in db.list_suppliers():
+                    self.po_sup.addItem(s["name"], s["id"])
+                for r in db.all_products():
+                    self.po_prod.addItem(f"{r['name_ar']} ({r['sku']})",
+                                         r["id"])
+                self._inv_ready = True
+            pos = wh_ops.list_purchase_orders()
+            self.po_t.setRowCount(len(pos))
+            for i, x in enumerate(pos):
+                for col, val in enumerate([
+                        x["po_no"], x["supplier_name"] or "—", x["total"],
+                        x["pending_items"], x["status"]]):
+                    self.po_t.setItem(i, col, QTableWidgetItem(str(val)))
+            pend = sum(1 for x in pos if x["status"] in ("draft", "ordered",
+                                                         "partial"))
+            self.so_lbl.setText(
+                f"جلسات جرد: {len(invs)} · أوامر معلّقة: {pend}")
+        except RuntimeError as e:
+            self.so_lbl.setText(f"⚠️ {e}")
+
     def _profit(self):
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("الربح الحقيقي = المبيعات − تكلفة الشراء − المصاريف"))
@@ -434,7 +754,7 @@ class AdminHub(QWidget):
             row.addWidget(b)
         v.addLayout(row)
         self.pr_lbl = QLabel()
-        self.pr_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;font-size:15px;")
+        self.pr_lbl.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:16px;color:#142B4A;font-size:15px;")
         v.addWidget(self.pr_lbl)
         v.addStretch()
         self.reload_profit()
@@ -471,6 +791,9 @@ class AdminHub(QWidget):
         dest = _backups_dir() / f"alasil_{datetime.now():%Y%m%d_%H%M%S}.db"
         try:
             db.backup_db(dest)
+            db.audit_event("backup", entity="backup", entity_id=dest.name,
+                           user_id=self.main.user.get("id"),
+                           after={"file": dest.name})
             QMessageBox.information(self, "ALASIL", f"تم الحفظ والتحقق:\n{dest}")
         except Exception as e:
             QMessageBox.critical(self, "ALASIL", str(e))
@@ -484,6 +807,10 @@ class AdminHub(QWidget):
             return
         try:
             db.restore_db(path)
+            db.audit_event("restore", entity="backup",
+                           entity_id=Path(path).name,
+                           user_id=self.main.user.get("id"),
+                           after={"file": Path(path).name})
             QMessageBox.information(self, "ALASIL", "تمت الاستعادة — أعد تشغيل البرنامج")
         except Exception as e:
             QMessageBox.critical(self, "ALASIL", str(e))
@@ -519,7 +846,7 @@ class AdminHub(QWidget):
         v.addWidget(QLabel("الأمان: الترخيص، محاولات الدخول، ربط الجهاز"))
         self.sec_lbl = QLabel()
         self.sec_lbl.setWordWrap(True)
-        self.sec_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:14px;color:#1e3a6e;")
+        self.sec_lbl.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:14px;color:#142B4A;")
         v.addWidget(self.sec_lbl)
         v.addStretch()
         self.reload_sec()
@@ -554,7 +881,7 @@ class AdminHub(QWidget):
             "هذا تقدير محاسبي؛ راجع أهل العلم لفتواك."
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color:#7ea6e8;")
+        note.setStyleSheet("color:#718096;")
         v.addWidget(note)
         form = QFormLayout()
         self.zk_gold = QDoubleSpinBox()
@@ -577,12 +904,12 @@ class AdminHub(QWidget):
         form.addRow(self.zk_sale)
         v.addLayout(form)
         calc = QPushButton("احتساب الزكاة الآن")
-        calc.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:10px;font-weight:800;")
+        calc.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:10px;font-weight:800;")
         calc.clicked.connect(self.reload_zakat)
         v.addWidget(calc)
         self.zk_lbl = QLabel()
         self.zk_lbl.setWordWrap(True)
-        self.zk_lbl.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;font-size:15px;")
+        self.zk_lbl.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:16px;color:#142B4A;font-size:15px;")
         v.addWidget(self.zk_lbl)
         pay = QPushButton("تسجيل إخراج الزكاة كمصروف")
         pay.clicked.connect(self.pay_zakat)
@@ -597,9 +924,9 @@ class AdminHub(QWidget):
         gold = self.zk_gold.value()
         r = db.zakat_calc(gold, self.zk_cash.value(), self.zk_sale.isChecked())
         status = (
-            f"<span style='color:#15803d;font-weight:800'>تجب الزكاة: {r['zakat']:,.2f} د.ج</span>"
+            f"<span style='color:#16A36A;font-weight:800'>تجب الزكاة: {r['zakat']:,.2f} د.ج</span>"
             if r["due"]
-            else "<span style='color:#b45309;font-weight:800'>لم يبلغ النصاب — لا زكاة على هذا التقدير</span>"
+            else "<span style='color:#D08A22;font-weight:800'>لم يبلغ النصاب — لا زكاة على هذا التقدير</span>"
         )
         self.zk_lbl.setText(
             f"{status}<br><br>"

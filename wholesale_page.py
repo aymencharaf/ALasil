@@ -112,7 +112,7 @@ class WholesalePage(QWidget):
         self.cust = QPushButton("👤  عميل")
         self.cust.setCursor(Qt.PointingHandCursor)
         self.cust.setStyleSheet(
-            "color:#1e63d8;background:transparent;border:none;text-align:left;font-weight:800;")
+            "color:#1769E8;background:transparent;border:none;text-align:left;font-weight:800;")
         self.cust.clicked.connect(self.main.pick_customer)
         ll.addWidget(self.cust)
 
@@ -150,18 +150,18 @@ class WholesalePage(QWidget):
         rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
 
-        def tile(r, c, t, key, fn, icon="", bar="#4d7fd6", accent="#0a2c66", rs=1, cs=1):
+        def tile(r, c, t, key, fn, icon="", bar="#1769E8", accent="#1769E8", rs=1, cs=1):
             b = self.main._aronium_btn(t, key, accent, bar, icon)
             b.clicked.connect(fn)
             rg.addWidget(b, r, c, rs, cs)
             return b
 
-        tile(0, 0, "حذف", "Del", self.del_selected, "✕", "#9dbcec")
-        tile(0, 1, "بحث", "F3", self.focus_search, "🔍", "#5dade2")
-        tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#5dade2")
-        tile(0, 3, "سلة جديدة", "F8", self.clear, "＋", "#5dade2")
-        tile(1, 0, "إتمام بيع", "F9", self.checkout, "✓", "#059f5a", "#059f5a", 1, 2)
-        tile(1, 2, "إلغاء", "", self.clear, "✕", "#c0392b", "#c0392b", 1, 2)
+        tile(0, 0, "حذف", "Del", self.del_selected, "✕", "#718096")
+        tile(0, 1, "بحث", "F3", self.focus_search, "🔍", "#1769E8")
+        tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#1769E8")
+        tile(0, 3, "سلة جديدة", "F8", self.clear, "＋", "#1769E8")
+        tile(1, 0, "إتمام بيع", "F9", self.checkout, "✓", "#16A36A", "#16A36A", 1, 2)
+        tile(1, 2, "إلغاء", "", self.clear, "✕", "#DC4545", "#DC4545", 1, 2)
 
         root.addWidget(right, 0)
 
@@ -301,7 +301,7 @@ class WholesalePage(QWidget):
             delb.setFixedWidth(38)
             delb.setToolTip("حذف هذا المنتج من السلة")
             delb.setStyleSheet(
-                "background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;"
+                "background:#FDECEC;color:#DC4545;border:1px solid #DC4545;"
                 "border-radius:6px;font-weight:800;")
             delb.clicked.connect(lambda _, idx=i: self.delete_cart_row(idx))
             self.tbl.setCellWidget(i, 4, delb)
@@ -341,6 +341,12 @@ class WholesalePage(QWidget):
         change = 0.0 if method == "credit" else paid - total
         if method == "credit":
             paid = 0.0
+        # TPE (المرحلةD): التحصيل قبل تسجيل فاتورة الجملة — نفس عقد نقطة البيع
+        tpe_state, tpe_session, tpe_mgr = "skip", None, None
+        if method == "card":
+            tpe_state, tpe_session, tpe_mgr = self.main._tpe_collect(total)
+            if tpe_state in ("blocked", "aborted"):
+                return
         cid = self.main.current_customer["id"] if self.main.current_customer else None
         try:
             inv = db.save_sale(
@@ -350,9 +356,26 @@ class WholesalePage(QWidget):
         except ValueError as e:
             QMessageBox.warning(self, "جملة", str(e))
             return
-        if method == "credit" and self.main.current_customer:
-            sale, _ = db.get_sale_by_invoice(inv)
-            db.add_debt(self.main.current_customer["id"], total, f"جملة {inv}", sale["id"] if sale else None)
+        except Exception as e:
+            QMessageBox.critical(
+                self, "جملة",
+                f"تعذّر حفظ الفاتورة — لم يتغيّر أي شيء (تراجع كامل):\n{e}")
+            return
+        # الدين (إن كان آجلاً) سُجِّل داخل معاملة save_sale أعلاه
+        if tpe_mgr is not None and tpe_session is not None:
+            try:
+                tpe_mgr.link_invoice(tpe_session.idempotency_key, inv)
+            except Exception as e:
+                self.main.statusBar().showMessage(
+                    f"⚠️ حُفظت الفاتورة {inv} — وتعذّر ربط عملية الدفع: {e}",
+                    12000)
+        if tpe_state in ("approved", "offline"):
+            db.audit_event(
+                "tpe.payment", entity="sales", entity_id=inv,
+                user_id=self.main.user.get("id"),
+                after={"state": tpe_state, "invoice": inv,
+                       "key": getattr(tpe_session, "idempotency_key", None)},
+                result="ok")
         QMessageBox.information(self, "جملة", f"تم بيع الجملة\n{inv}")
         sale, items = db.get_sale_by_invoice(inv)
         thermal = bool(getattr(dlg, "thermal_chk", None) and dlg.thermal_chk.isChecked())

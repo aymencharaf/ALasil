@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Login credentials acceptance: admin/admin + admin123/123 on fresh, legacy and changed-password DBs."""
+"""Login credentials acceptance: fresh/legacy/changed + PRODUCTION (frozen) §9 path.
+
+الإنتاج (sys.frozen): بلا حسابات تجريبية · كلمة افتراضية = تغيير إجباري
+أول تشغيل · bcrypt · مسار المصدر (الاختبارات) بلا تغيير.
+"""
 import os
 import sys
 import tempfile
@@ -423,6 +427,71 @@ def main():
     except Exception:
         errors.append("bt test crashed")
         traceback.print_exc()
+
+    # --- Scenario 8: PRODUCTION path (frozen build) — §9 ---
+    try:
+        sys.frozen = True  # محاكاة مسار الإنتاج (PyInstaller)
+        p8 = os.path.join(tmp, "frozen.db")
+        fresh_db(p8)
+        db.init_db()
+        u = db.authenticate_user("admin", "admin")
+        check(u is not None, "frozen: admin/admin works only for first-run setup")
+        if u:
+            check(bool(u.get("must_change_pw")),
+                  "frozen: first run forces a secure password (must_change_pw=1)")
+            stored = None
+            conn = db.get_conn()
+            stored = conn.execute(
+                "SELECT password FROM users WHERE username='admin'").fetchone()[0]
+            conn.close()
+            check(str(stored).startswith("$2"),
+                  "frozen: admin password stored as bcrypt hash")
+        names = [r.get("username") for r in db.list_users_full()]
+        check("admin123" not in names,
+              "frozen: no demo account admin123 (weak default removed)")
+        check("employe" not in names,
+              "frozen: no demo account employe (weak default removed)")
+        check(db.authenticate_user("admin123", "123") is None,
+              "frozen: admin123/123 does not authenticate")
+        check(db.authenticate_user("employe", "emp123") is None,
+              "frozen: employe/emp123 does not authenticate")
+        # الإجبار يبقى عبر إعادة init_db (لا يُلغى)
+        db.init_db()
+        u2 = db.authenticate_user("admin", "admin")
+        check(u2 is not None and bool(u2.get("must_change_pw")),
+              "frozen: forced-change flag survives re-init")
+        # أول تشغيل: تغيير كلمة آمنة يزيل الافتراضي نهائياً
+        db.set_user_password(u["id"], "Str0ng!Pass99", must_change=False)
+        check(db.authenticate_user("admin", "admin") is None,
+              "frozen: default password gone after the forced change")
+        u3 = db.authenticate_user("admin", "Str0ng!Pass99")
+        check(u3 is not None and not u3.get("must_change_pw"),
+              "frozen: new secure password works, flag cleared")
+        db.init_db()
+        check(db.authenticate_user("admin", "Str0ng!Pass99") is not None,
+              "frozen: custom password preserved across init_db")
+        # قاعدة قديمة: كلمة افتراضية بلا علم → init_db يفرض التغيير
+        conn = db.get_conn()
+        conn.execute("UPDATE users SET password=?, must_change_pw=0 WHERE username='admin'",
+                     (db.sec.hash_password("admin"),))
+        conn.commit()
+        conn.close()
+        db.init_db()
+        u4 = db.authenticate_user("admin", "admin")
+        check(u4 is not None and bool(u4.get("must_change_pw")),
+              "frozen: legacy default re-flagged for forced change")
+        check("admin" in open(__file__, encoding="utf-8").read(),
+              "sanity")
+        # حماية مسار الإنتاج: نص الإلزام موجود في main.py (نافذة إجبارية)
+        main_src = (ROOT / "main.py").read_text(encoding="utf-8")
+        check("تغيير كلمة السر إلزامي" in main_src
+              and "_force_new_password" in main_src,
+              "frozen: forced password-change dialog wired at login")
+    except Exception:
+        traceback.print_exc()
+        errors.append("frozen scenario crashed")
+    finally:
+        sys.frozen = False
 
     print("=== LOGIN TEST RESULT ===")
     if errors:

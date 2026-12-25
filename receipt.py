@@ -35,7 +35,9 @@ def invoice_public_url(invoice_no: str) -> str:
         import scanner_server
         ip = scanner_server.lan_ip()
         port = scanner_server.PORT
-        return f"http://{ip}:{port}/i/{invoice_no}"
+        t = scanner_server.TOKEN or ""
+        suffix = f"?t={t}" if t else ""
+        return f"http://{ip}:{port}/i/{invoice_no}{suffix}"
     except Exception:
         return f"http://127.0.0.1:8765/i/{invoice_no}"
 

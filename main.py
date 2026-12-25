@@ -11,7 +11,7 @@ import wa_reminder as wa
 from urllib.parse import quote
 
 from PySide6.QtCore import Qt, QTimer, QSize, QLocale, QDate
-from PySide6.QtGui import QFont, QColor, QPalette, QIcon, QPixmap, QPainter, QLinearGradient, QShortcut, QKeySequence, QCursor
+from PySide6.QtGui import QFont, QColor, QPalette, QIcon, QPixmap, QPainter, QLinearGradient, QShortcut, QKeySequence, QCursor, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QLineEdit, QFrame, QScrollArea, QGridLayout, QStackedWidget,
@@ -31,6 +31,10 @@ from spec_office import PhotoOffice, resolve_img
 from erp_pages import AdminHub
 from wholesale_page import WholesalePage
 from calculator import Calculator
+# إعدادات TPE (المرحلة3B) — ConfigStore فقط: بلا اتصال ولا بروتوكول
+from payment_terminal import ConfigStore, ConfigError, PTERM_DEFAULTS, PaymentStatus
+from payment_terminal import registry as pt_registry
+from payment_terminal import checkout as tpe_checkout
 
 ROOT = Path(__file__).resolve().parent
 UI = {"font": 13}
@@ -70,13 +74,17 @@ class ProductCard(QFrame):
         iw.addWidget(img_lab)
         lay.addWidget(img_wrap)
 
-        stock = product.get("stock") or 0
-        if stock <= 5:
-            btxt = f"{int(stock)} فقط" if lang == "ar" else f"{int(stock)}"
-            bcol = "#f59e0b"
+        # C2+C3: مقارنة أرصدة رقمية (لا نصية) بهامش دقة 1e-6 + عرض الكسر كما هو.
+        try:
+            stock = float(product.get("stock") or 0)
+        except (TypeError, ValueError):
+            stock = 0.0
+        if stock <= 5 + 1e-6:
+            btxt = f"{stock:g} فقط" if lang == "ar" else f"{stock:g}"
+            bcol = "#E9A23B"
         else:
             btxt = "متوفر" if lang == "ar" else "Dispo"
-            bcol = "#16a34a"
+            bcol = "#16A36A"
         badge = QLabel(btxt, self)
         badge.setStyleSheet(
             f"background:{bcol};color:white;border-radius:11px;padding:3px 8px;font-size:11px;font-weight:800;"
@@ -117,7 +125,7 @@ class PayDialog(QDialog):
         self.customer = customer
         lay = QVBoxLayout(self)
         ttl = QLabel(money(total, lang))
-        ttl.setStyleSheet("font-size:28px;font-weight:800;color:#ffd700;")
+        ttl.setStyleSheet("font-size:28px;font-weight:800;color:#142B4A;")
         ttl.setAlignment(Qt.AlignCenter)
         lay.addWidget(ttl)
 
@@ -129,7 +137,7 @@ class PayDialog(QDialog):
             b = QPushButton(lab)
             b.setCheckable(True)
             b.setChecked(key == "cash")
-            b.setStyleSheet("QPushButton{padding:10px;border-radius:10px;background:#eef5ff;font-weight:700;} QPushButton:checked{background:#f2c14e;color:#1b1405;}")
+            b.setStyleSheet("QPushButton{padding:10px;border-radius:10px;background:#E9F1FE;font-weight:700;} QPushButton:checked{background:#1769E8;color:#ffffff;}")
             b.clicked.connect(lambda _, k=key: setattr(self, "method", k))
             row.addWidget(b)
         lay.addLayout(row)
@@ -146,7 +154,7 @@ class PayDialog(QDialog):
 
         self.chg = QLabel("")
         self.chg.setAlignment(Qt.AlignCenter)
-        self.chg.setStyleSheet("font-size:16px;color:#16a34a;font-weight:700;")
+        self.chg.setStyleSheet("font-size:16px;color:#16A36A;font-weight:700;")
         lay.addWidget(self.chg)
         self.spin.valueChanged.connect(lambda v: self.chg.setText(t["change"] + ": " + money(max(0, v - total), lang)))
         self.spin.valueChanged.emit(self.spin.value())
@@ -158,17 +166,230 @@ class PayDialog(QDialog):
         self.thermal_chk.setChecked(
             db.get_setting("print_thermal", "0") == "1")
         self.thermal_chk.setStyleSheet(
-            "font-weight:800;color:#9dbcec;padding:6px;font-size:13px;")
+            "font-weight:800;color:#718096;padding:6px;font-size:13px;")
         lay.addWidget(self.thermal_chk)
 
         ok = QPushButton(t["confirm"])
         ok.setObjectName("payBtn")
-        ok.setStyleSheet("background:#22c55e;color:white;border:none;border-radius:12px;padding:12px;font-size:16px;font-weight:800;")
+        ok.setStyleSheet("background:#16A36A;color:white;border:none;border-radius:12px;padding:12px;font-size:16px;font-weight:800;")
         ok.clicked.connect(self.accept)
         lay.addWidget(ok)
 
     def values(self):
         return self.spin.value(), self.method
+
+
+class TpePayDialog(QDialog):
+    """تحصيل دفعة TPE **قبل** تسجيل الفاتورة (المرحلةD).
+
+    · write-ahead: الجلسة تُكتب قبل أي اتصال (TerminalManager)
+    · موافقة فقط = بيع · أي حالة أخرى = لا بيع (السلة تبقى كما هي)
+    · مجهول/مهلة: استعلام قبل أي إعادة — لا إعادة إرسال تلقائية أبداً
+    · يدوي: قرار مشغّل بمرجع تفويض (APPROVED يتطلب auth_code)
+    · «بيع غير متصل»: تجاوز **صريح** لتسجيل بطاقة بلا جهاز (سلوك اليوم
+      القديم — غير صامت ولا افتراضي) — لا ينشئ جلسة دفع أبداً
+    · لا حقول بطاقة إطلاقاً (PCI DSS بالتصميم)
+    """
+
+    def __init__(self, total, lang, cfg, manager, parent=None):
+        super().__init__(parent)
+        self.lang = lang
+        self.cfg = cfg
+        self.mgr = manager
+        self.total = float(total)
+        self.request = tpe_checkout.make_request(self.total, cfg)
+        self.session = None          # ناتج العملية (APPROVED/DECLINED/UNKNOWN…)
+        self.offline = False         # تجاوز صريح: بيع بلا جهاز
+        ar = (lang != "fr")
+        self.setWindowTitle("دفع عبر TPE · Paiement TPE")
+        self.setLayoutDirection(Qt.RightToLeft if ar else Qt.LeftToRight)
+        self.setMinimumWidth(470)
+        lay = QVBoxLayout(self)
+        amt = QLabel(money(self.total, lang))
+        amt.setStyleSheet("font-size:26px;font-weight:800;color:#142B4A;")
+        amt.setAlignment(Qt.AlignCenter)
+        lay.addWidget(amt)
+        who = QLabel(f"{manager.adapter.display_name} · "
+                     f"{cfg.get('pterm.adapter')} · {cfg.get('pterm.currency')}")
+        who.setAlignment(Qt.AlignCenter)
+        who.setStyleSheet("color:#718096;font-weight:700;")
+        lay.addWidget(who)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet("font-weight:700;color:#718096;")
+        lay.addWidget(self.status)
+        self.form_box = QVBoxLayout()
+        lay.addLayout(self.form_box)
+        self.btn_row = QHBoxLayout()
+        lay.addLayout(self.btn_row)
+        self.offline_btn = QPushButton(
+            "بيع بطاقة بدون تسجيل جهاز (غير متصل)" if ar
+            else "Vente carte sans terminal (hors ligne)")
+        self.offline_btn.setStyleSheet(
+            "color:#E9A23B;font-weight:700;background:#142B4A;"
+            "border:1px solid #E9A23B;border-radius:8px;padding:8px;")
+        self.offline_btn.clicked.connect(self._offline)
+        lay.addWidget(self.offline_btn)
+        note = QLabel(
+            "بلا جهاز: لا تأكيد بنكي — المخاطرة على التاجر (بيع مسجَّل فقط)."
+            if ar else "Sans terminal : aucune confirmation bancaire — "
+                       "risque marchand.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#718096;font-size:12px;")
+        lay.addWidget(note)
+        close = QPushButton("إلغاء · Annuler")
+        close.clicked.connect(self.reject)
+        lay.addWidget(close)
+        if manager.adapter.payment_source == "manual":
+            self._build_manual()
+        else:
+            self._build_device()
+            # البدء التلقائي لجهاز عند الفتح (لا ضغط إضافي) — بعد دخول
+            # حلقة الأحداث (accept() قبل exec() لا يُغلق النافذة)
+            QTimer.singleShot(0, self._start_device)
+
+    # —— أدوات ——
+    def _clear_row(self):
+        while self.btn_row.count():
+            item = self.btn_row.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+    def _btn(self, label, slot, accent="#E9F1FE"):
+        b = QPushButton(label)
+        b.setStyleSheet(f"background:{accent};font-weight:800;border-radius:8px;"
+                        "padding:10px;color:#142B4A;")
+        b.clicked.connect(slot)
+        self.btn_row.addWidget(b)
+        return b
+
+    def _fail(self, msg):
+        self.status.setStyleSheet("color:#DC4545;font-weight:700;")
+        self.status.setText(msg)
+
+    # —— جهاز (محاكي/مستقبلي) ——
+    def _build_device(self):
+        self._clear_row()
+        self._btn("بدء الدفع · Démarrer", self._start_device, "#16A36A")
+
+    def _start_device(self):
+        self.status.setStyleSheet("color:#718096;font-weight:700;")
+        self.status.setText("جارٍ تنفيذ العملية… / Exécution…")
+        QApplication.processEvents()
+        try:
+            session = self.mgr.purchase(self.request)
+        except Exception as e:
+            self._fail(f"خطأ: {e}")
+            return
+        self._show_session(session)
+
+    def _show_session(self, session):
+        self.session = session
+        st = session.status
+        detail = f" — {session.message}" if session.message else ""
+        self._clear_row()
+        if st is PaymentStatus.APPROVED:
+            self.status.setStyleSheet("color:#16A36A;font-weight:800;")
+            self.status.setText(f"✅ تمت الموافقة · Approuvé{detail}")
+            self.accept()
+            return
+        if st is PaymentStatus.DECLINED:
+            self._fail(f"مرفوض · Refusé{detail}")
+            self._btn("إعادة المحاولة · Réessayer", self._retry_new, "#DC4545")
+        elif session.retryable and not session.sent:
+            self._fail(f"فشل قبل أي إرسال · Échec avant envoi{detail}")
+            self._btn("إعادة المحاولة · Réessayer", self._retry_same, "#DC4545")
+        else:
+            self.status.setStyleSheet("color:#E9A23B;font-weight:700;")
+            self.status.setText(
+                "⚠️ نتيجة مجهولة — لا إعادة إرسال. استعلم أو ألغِ "
+                "(تبقى تُراجع عند التشغيل).\n"
+                f"Inconnu · aucune reprise automatique{detail}")
+            self._btn("استعلام · Interroger", self._query, "#FEF4E6")
+        self._btn("إلغاء · Annuler", self.reject)
+
+    def _retry_new(self):
+        self.request = tpe_checkout.make_request(self.total, self.cfg)
+        self._start_device()
+
+    def _retry_same(self):
+        self._start_device()
+
+    def _query(self):
+        try:
+            session = self.mgr.query(self.request.idempotency_key)
+        except Exception as e:
+            self._fail(f"استعلام فاشل · Échec requête: {e}")
+            self._btn("إلغاء · Annuler", self.reject)
+            return
+        self._show_session(session)
+
+    # —— قرار يدوي (manual) ——
+    def _build_manual(self):
+        self.m_confirm = QPushButton("تأكيد · Confirmer")
+        self.m_confirm.setCheckable(True)
+        self.m_confirm.setChecked(True)
+        self.m_decline = QPushButton("رفض · Refuser")
+        self.m_decline.setCheckable(True)
+        row = QHBoxLayout()
+        for b in (self.m_confirm, self.m_decline):
+            b.setStyleSheet("padding:8px;border-radius:8px;background:#E9F1FE;"
+                           "font-weight:800;color:#142B4A;")
+            b.clicked.connect(lambda _=False, btn=b: self._manual_toggle(btn))
+            row.addWidget(b)
+        self.form_box.addLayout(row)
+        self.m_auth = QLineEdit()
+        self.m_auth.setPlaceholderText(
+            "مرجع التفويض (إلزامي للتأكيد) · Réf. d'authentification")
+        self.form_box.addWidget(self.m_auth)
+        self.m_reason = QLineEdit()
+        self.m_reason.setPlaceholderText("سبب الرفض · Motif du refus")
+        self.form_box.addWidget(self.m_reason)
+        self._btn("تسجيل القرار · Enregistrer", self._manual_decide, "#16A36A")
+
+    def _manual_toggle(self, btn):
+        other = self.m_decline if btn is self.m_confirm else self.m_confirm
+        btn.setChecked(True)
+        other.setChecked(False)
+
+    def _manual_decide(self):
+        key = self.request.idempotency_key
+        #1) write-ahead: صف العملية يُكتب أولاً (المعايرة لا تُعرض — ERROR
+        #    مؤقت سليم يُستبدل بالقرار الدائم في الخطوة2)
+        try:
+            self.mgr.purchase(self.request)
+        except Exception as e:
+            self._fail(f"خطأ في التسجيل المسبق: {e}")
+            return
+        #2) القرار الدائم — يُحفظ في المتجر قبل أي انقطاع
+        try:
+            if self.m_confirm.isChecked():
+                auth = self.m_auth.text().strip()
+                if not auth:
+                    self._fail("مرجع التفويض إلزامي لتأكيد الدفع · "
+                               "Réf. obligatoire pour confirmer.")
+                    return
+                self.session = self.mgr.register_manual_decision(
+                    key, PaymentStatus.APPROVED, auth_code=auth,
+                    message="دفع يدوي بمرجع تفويض")
+            else:
+                reason = self.m_reason.text().strip() or "رفض يدوي"
+                self.session = self.mgr.register_manual_decision(
+                    key, PaymentStatus.DECLINED, message=reason)
+        except Exception as e:
+            self._fail(f"خطأ في القرار: {e}")
+            return
+        if self.session.status is PaymentStatus.APPROVED:
+            self.accept()
+        else:
+            self._fail("سُجّل الرفض — لن يُسجَّل البيع · Refus enregistré.")
+
+    def _offline(self):
+        """تجاوز صريح: تسجيل بطاقة بلا جهاز (سلوك اليوم القديم) — بلا جلسة."""
+        self.offline = True
+        self.session = None
+        self.accept()
 
 
 class QtyDialog(QDialog):
@@ -188,7 +409,7 @@ class QtyDialog(QDialog):
         self.spin.setStyleSheet("font-size:20px;padding:10px;")
         lay.addWidget(self.spin)
         ok = QPushButton("أضف للسلة")
-        ok.setStyleSheet("background:#f2c14e;color:#1b1405;padding:10px;border-radius:10px;font-weight:800;")
+        ok.setStyleSheet("background:#1769E8;color:#ffffff;padding:10px;border-radius:10px;font-weight:800;")
         ok.clicked.connect(self.accept)
         lay.addWidget(ok)
 
@@ -202,7 +423,7 @@ class ActivationWindow(QWidget):
         self.on_ok = on_ok
         self.setWindowTitle("تفعيل ALASIL POS")
         pal = self.palette()
-        pal.setColor(QPalette.Window, QColor("#0a2a6b"))
+        pal.setColor(QPalette.Window, QColor("#1769E8"))
         self.setAutoFillBackground(True)
         self.setPalette(pal)
         lay = QVBoxLayout(self)
@@ -211,17 +432,17 @@ class ActivationWindow(QWidget):
         t.setStyleSheet("color:white;font-size:28px;font-weight:800;")
         t.setAlignment(Qt.AlignCenter)
         s = QLabel("أدخل كود التفعيل الذي وصلك من البائع")
-        s.setStyleSheet("color:#9bb4e8;")
+        s.setStyleSheet("color:#D8E8FF;")
         s.setAlignment(Qt.AlignCenter)
         self.code = QLineEdit()
         self.code.setPlaceholderText("AL2.XXXXX.XXXXX")
         self.code.setMinimumWidth(420)
         self.code.setStyleSheet("padding:12px;font-size:16px;border-radius:10px;")
         self.err = QLabel("")
-        self.err.setStyleSheet("color:#fca5a5;")
+        self.err.setStyleSheet("color:#DC4545;")
         self.err.setAlignment(Qt.AlignCenter)
         btn = QPushButton("تفعيل")
-        btn.setStyleSheet("background:#22c55e;color:white;border:none;border-radius:12px;padding:12px 28px;font-weight:800;")
+        btn.setStyleSheet("background:#16A36A;color:white;border:none;border-radius:12px;padding:12px 28px;font-weight:800;")
         btn.clicked.connect(self.go)
         lay.addStretch()
         lay.addWidget(t)
@@ -234,6 +455,12 @@ class ActivationWindow(QWidget):
     def go(self):
         ok, msg = license_mod.activate(self.code.text())
         if ok:
+            # قيد تدقيق التفعيل (لا يُسجَّل الكود — فقط الحدث والنتيجة)
+            db.audit_event(
+                "license.activate", entity="license",
+                after={"machine": license_mod.machine_id(),
+                       "status": (license_mod.activation_status() or {}).get("status")},
+                result="ok")
             QMessageBox.information(
                 self,
                 "تم التفعيل",
@@ -278,7 +505,7 @@ class ActivationRequestDialog(QDialog):
         self.machine_edit = QLineEdit(license_mod.machine_id())
         self.machine_edit.setReadOnly(True)
         self.machine_edit.setStyleSheet(
-            "font-family:monospace;font-weight:bold;color:#7ea0e0;"
+            "font-family:monospace;font-weight:bold;color:#3B82F6;"
         )
         form.addRow("الاسم الكامل:", self.name_edit)
         form.addRow("رقم الهاتف:", self.phone_edit)
@@ -287,13 +514,13 @@ class ActivationRequestDialog(QDialog):
         lay.addLayout(form)
 
         self.err = QLabel("")
-        self.err.setStyleSheet("color:#fca5a5;")
+        self.err.setStyleSheet("color:#DC4545;")
         lay.addWidget(self.err)
 
         row = QHBoxLayout()
         send_btn = QPushButton("إرسال الطلب")
         send_btn.setStyleSheet(
-            "background:#22c55e;color:white;font-weight:bold;"
+            "background:#16A36A;color:white;font-weight:bold;"
             "border:none;border-radius:6px;padding:9px 22px;"
         )
         send_btn.clicked.connect(self.send_request)
@@ -351,17 +578,18 @@ class LoginWindow(QWidget):
         self.setWindowTitle("ALASIL POS — تسجيل الدخول")
         self.resize(900, 600)
         pal = self.palette()
-        pal.setColor(QPalette.Window, QColor("#0a2452"))
+        pal.setColor(QPalette.Window, QColor("#142B4A"))
         self.setAutoFillBackground(True)
         self.setPalette(pal)
         root = QVBoxLayout(self)
         title = QLabel("ALASIL POS")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("color:#ffd700;font-size:36px;font-weight:900;")
+        title.setStyleSheet("color:#FFFFFF;font-size:36px;font-weight:900;")
         sub = QLabel("تسجيل دخول المدير أو الموظف")
         sub.setAlignment(Qt.AlignCenter)
-        sub.setStyleSheet("color:#cfe0fb;font-size:16px;")
+        sub.setStyleSheet("color:#DCE5F3;font-size:16px;")
         box = QWidget()
+        box.setObjectName("loginBox")
         box.setMaximumWidth(420)
         f = QFormLayout(box)
         self.user_ed = QLineEdit()
@@ -371,30 +599,30 @@ class LoginWindow(QWidget):
         self.pass_ed.setEchoMode(QLineEdit.Password)
         for w in (self.user_ed, self.pass_ed):
             w.setMinimumHeight(44)
-            w.setStyleSheet("background:#0a2c66;color:white;border:1px solid #3a72c9;border-radius:8px;padding:10px;font-size:16px;")
+            w.setStyleSheet("background:#FFFFFF;color:#142B4A;border:1px solid #FFFFFF;border-radius:8px;padding:10px;font-size:16px;")
         f.addRow("المستخدم", self.user_ed)
         f.addRow("كلمة السر", self.pass_ed)
         self.err = QLabel("")
         self.err.setAlignment(Qt.AlignCenter)
-        self.err.setStyleSheet("color:#fca5a5;font-size:15px;")
+        self.err.setStyleSheet("color:#DC4545;font-size:15px;")
         btn = QPushButton("دخول")
         btn.setMinimumHeight(48)
-        btn.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:8px;font-size:18px;font-weight:800;")
+        btn.setStyleSheet("background:#16A36A;color:white;border:none;border-radius:8px;font-size:18px;font-weight:800;")
         btn.clicked.connect(self.try_login)
         self.pass_ed.returnPressed.connect(self.try_login)
         self.user_ed.returnPressed.connect(self.pass_ed.setFocus)
         roles = QHBoxLayout()
         ba = QPushButton("دخول كمدير")
         be = QPushButton("دخول كموظف")
-        ba.setStyleSheet("background:#0d3f8f;color:white;padding:12px;border-radius:8px;font-weight:800;")
-        be.setStyleSheet("background:#1b58c0;color:white;padding:12px;border-radius:8px;font-weight:800;")
+        ba.setStyleSheet("background:#1769E8;color:white;padding:12px;border-radius:8px;font-weight:800;")
+        be.setStyleSheet("background:#1257C4;color:white;padding:12px;border-radius:8px;font-weight:800;")
         ba.clicked.connect(lambda: (self.user_ed.setText("admin"), self.pass_ed.clear(), self.pass_ed.setFocus()))
         be.clicked.connect(lambda: (self.user_ed.setText("admin123"), self.pass_ed.clear(), self.pass_ed.setFocus()))
         roles.addWidget(ba)
         roles.addWidget(be)
         hint = QLabel("المدير: admin — كل الصفحات\nالموظف: admin123 — نقطة البيع والجملة والفواتير والعملاء\nأول تشغيل: غيّر كلمة السر الافتراضية فوراً")
         hint.setAlignment(Qt.AlignCenter)
-        hint.setStyleSheet("color:#9dbcec;font-size:14px;")
+        hint.setStyleSheet("color:#8FA3C2;font-size:14px;")
         root.addStretch()
         root.addWidget(title)
         root.addWidget(sub)
@@ -435,7 +663,7 @@ class LoginWindow(QWidget):
         b = QLineEdit(); b.setEchoMode(QLineEdit.Password)
         f.addRow("كلمة السر الجديدة", a)
         f.addRow("تأكيد", b)
-        err = QLabel(""); err.setStyleSheet("color:#fca5a5;")
+        err = QLabel(""); err.setStyleSheet("color:#DC4545;")
         f.addRow(err)
         ok = QPushButton("حفظ ودخول")
         def go():
@@ -478,7 +706,7 @@ class LockScreen(QDialog):
         panel.setMaximumWidth(500)
         panel.setStyleSheet(
             "background:rgba(8,12,20,0.84);"
-            "border:1px solid rgba(255,215,0,0.45);"
+            "border:1px solid rgba(23,105,232,0.45);"
             "border-radius:18px;padding:28px;")
         v = QVBoxLayout(panel)
         v.setSpacing(12)
@@ -489,46 +717,46 @@ class LockScreen(QDialog):
         t = QLabel("الشاشة مقفلة")
         t.setAlignment(Qt.AlignCenter)
         t.setStyleSheet(
-            "color:#ffd700;font-size:26px;font-weight:900;"
+            "color:#FFFFFF;font-size:26px;font-weight:900;"
             "background:transparent;border:none;")
         v.addWidget(t)
         s = QLabel("أدخل رمزك (PIN أو كلمة سر الموظف) لفتح القفل")
         s.setAlignment(Qt.AlignCenter)
         s.setStyleSheet(
-            "color:#cfd8ea;font-size:14px;background:transparent;border:none;")
+            "color:#E3EAF4;font-size:14px;background:transparent;border:none;")
         v.addWidget(s)
         self.pin = QLineEdit()
         self.pin.setEchoMode(QLineEdit.Password)
         self.pin.setPlaceholderText("••••••")
         self.pin.setAlignment(Qt.AlignCenter)
         self.pin.setStyleSheet(
-            "QLineEdit{background:#0d1524;"
-            "border:1px solid rgba(255,215,0,0.55);border-radius:10px;"
-            "color:#ffd700;font-size:22px;letter-spacing:6px;padding:12px;"
-            "selection-background-color:#b8860b;}")
+            "QLineEdit{background:#0E1729;"
+            "border:1px solid rgba(23,105,232,0.55);border-radius:10px;"
+            "color:#FFFFFF;font-size:22px;letter-spacing:6px;padding:12px;"
+            "selection-background-color:#D08A22;}")
         self.pin.setMinimumHeight(48)
         self.pin.returnPressed.connect(self.try_unlock)
         v.addWidget(self.pin)
         self.status = QLabel("")
         self.status.setAlignment(Qt.AlignCenter)
         self.status.setStyleSheet(
-            "color:#ff7b7b;font-size:13px;background:transparent;border:none;")
+            "color:#EF6B6B;font-size:13px;background:transparent;border:none;")
         self.status.setMinimumHeight(18)
         v.addWidget(self.status)
         row = QHBoxLayout()
         self.ok_btn = QPushButton("🔓  فتح القفل")
         self.ok_btn.setStyleSheet(
             "QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-            "stop:0 #ffe27a,stop:1 #d4af37);color:#1b1405;border:none;"
+            "stop:0 #3B82F6,stop:1 #1769E8);color:#ffffff;border:none;"
             "border-radius:10px;padding:12px 26px;font-size:16px;font-weight:900;}"
-            "QPushButton:hover{background:#ffe9a3;}")
+            "QPushButton:hover{background:#3B82F6;}")
         self.ok_btn.clicked.connect(self.try_unlock)
         self.close_btn = QPushButton("إغلاق البرنامج")
         self.close_btn.setStyleSheet(
-            "QPushButton{background:#232a36;color:#c9d2e0;"
-            "border:1px solid #39414f;border-radius:10px;"
+            "QPushButton{background:transparent;color:#DCE5F3;"
+            "border:1px solid #8FA3C2;border-radius:10px;"
             "padding:12px 20px;font-size:14px;}"
-            "QPushButton:hover{background:#2c3546;}")
+            "QPushButton:hover{background:rgba(255,255,255,0.10);}")
         self.close_btn.clicked.connect(self.reject)
         row.addWidget(self.ok_btn)
         row.addWidget(self.close_btn)
@@ -539,7 +767,7 @@ class LockScreen(QDialog):
         hint.setWordWrap(True)
         hint.setAlignment(Qt.AlignCenter)
         hint.setStyleSheet(
-            "color:#a9c6f2;font-size:12px;background:transparent;border:none;")
+            "color:#8FA3C2;font-size:12px;background:transparent;border:none;")
         v.addWidget(hint)
         root.addWidget(panel, 0, Qt.AlignCenter)
         root.addStretch()
@@ -549,7 +777,7 @@ class LockScreen(QDialog):
         p = QPainter(self)
         try:
             if self._bg.isNull():
-                p.fillRect(self.rect(), QColor("#0a1b3d"))
+                p.fillRect(self.rect(), QColor("#142B4A"))
             else:
                 cov = self._bg.scaled(
                     self.size(), Qt.KeepAspectRatioByExpanding,
@@ -568,8 +796,19 @@ class LockScreen(QDialog):
             return
         ok = False
         try:
-            if db.authenticate_pin(code):
-                ok = True
+            puser = db.authenticate_pin(code)
+            if puser:
+                # هوية الجلسة لا تُسرَب: PIN يخص مستخدماً آخر = لا يفتح
+                # (يجب إغلاق البرنامج وإعادة الدخول بالحساب الصحيح) §9.4
+                same = (str(puser.get("id")) == str(self.user.get("id"))
+                        or puser.get("username") == self.user.get("username"))
+                ok = bool(same)
+                if not same:
+                    self.status.setText(
+                        "الرمز يخص مستخدماً آخر — أعد الدخول بالحساب الصحيح")
+                    self.pin.clear()
+                    self.pin.setFocus()
+                    return
             elif self.user.get("username") and db.authenticate_user(
                     self.user["username"], code):
                 ok = True
@@ -588,6 +827,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.lang = "ar"
         self.user = db.apply_role_permissions(user)
+        # سياق الجلسة لبوابة الصلاحيات في طبقة العمليات (§9)
+        db.set_current_user(self.user)
         self.last_invoice = None
         self.current_customer = None
         self.cart = []  # {id,name,price,qty,emoji}
@@ -623,6 +864,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("ALASIL POS")
         self.build_top()
         self.build_body()
+        self.build_trial_bar()
         self.apply_theme()
         self.apply_dir()
 
@@ -664,7 +906,10 @@ class MainWindow(QMainWindow):
         xs, xxxl = max(10, size - 6), size + 30
         theme = "dark" if db.get_setting("theme", "light") == "dark" else "light"
         tpl = (ROOT / ("styles_dark.qss" if theme == "dark" else "styles.qss")).read_text(encoding="utf-8")
-        self.setStyleSheet(tpl.format(base=size, sm=sm, md=md, lg=lg, xl=xl, xxl=xxl, xs=xs, xxxl=xxxl))
+        # مستوى التطبيق — كي تُطبَّق الهوية على كل الشاشات المستقلة
+        # (الدخول، القفل، التفعيل، MessageBox) لا على النافذة الرئيسية فقط
+        QApplication.instance().setStyleSheet(
+            tpl.format(base=size, sm=sm, md=md, lg=lg, xl=xl, xxl=xxl, xs=xs, xxxl=xxxl))
         QApplication.instance().setFont(QFont("Noto Naskh Arabic UI", size))
         if hasattr(self, "top"):
             h = max(48, min(76, 38 + size))
@@ -683,9 +928,12 @@ class MainWindow(QMainWindow):
             self._fit_top()
 
     def can(self, key):
+        if key == "dashboard":
+            # لوحة التحكم عرض فقط ومفتوحة للجميع — بلا تغيير نظام الصلاحيات
+            return True
         return db.user_can(self.user, key)
 
-    _NAV_ICONS = {"pos": "\U0001f6d2", "wholesale": "\U0001f4e6",
+    _NAV_ICONS = {"dashboard": "\U0001f3e0", "pos": "\U0001f6d2", "wholesale": "\U0001f4e6",
                   "products": "\U0001f3f7\ufe0f", "cats": "\U0001f5c2\ufe0f",
                   "sales": "\U0001f9fe", "reports": "\U0001f4ca",
                   "customers": "\U0001f465", "specs": "\U0001f3a8",
@@ -704,7 +952,7 @@ class MainWindow(QMainWindow):
     def _section_text(self, ar_name):
         if self.lang == "ar":
             return ar_name
-        return {"البيع": "VENTE", "المخزون": "STOCK",
+        return {"البيع": "VENTE", "المخزون": "STOCK", "الرئيسية": "ACCUEIL",
                 "الإدارة": "GESTION", "النظام": "SYSTÈME"}.get(ar_name, ar_name)
 
     def toggle_sidebar(self):
@@ -722,6 +970,55 @@ class MainWindow(QMainWindow):
             return
         dark = db.get_setting("theme", "light") == "dark"
         self.theme_btn.setText("☀  نهاري" if dark else "🌙  ليلي")
+
+    def build_trial_bar(self):
+        """شريط سفلي: تنبيه النسخة التجريبية + الاتصال بالبائع + تفعيل."""
+        self.trial_bar = QFrame()
+        self.trial_bar.setObjectName("trialBar")
+        lay = QHBoxLayout(self.trial_bar)
+        lay.setContentsMargins(14, 5, 14, 5)
+        lay.setSpacing(10)
+        ic = QLabel("⏳")
+        ic.setStyleSheet("font-size:15px;")
+        msg = QLabel(f"هذه النسخة تجريبية لمدة {license_mod.TRIAL_DAYS} يوماً "
+                     "— يرجاء تفعيل البرنامج")
+        msg.setObjectName("trialMsg")
+        lay.addWidget(ic)
+        lay.addWidget(msg)
+        lay.addStretch()
+        contact = QPushButton("الاتصال بنا")
+        contact.setObjectName("trialContact")
+        contact.setCursor(Qt.PointingHandCursor)
+        contact.setToolTip("فتح نموذج الطلب — رسالة واتساب جاهزة للبائع")
+        contact.clicked.connect(lambda: ActivationRequestDialog(self).exec())
+        lay.addWidget(contact)
+        act = QPushButton("تفعيل الآن")
+        act.setObjectName("trialActivate")
+        act.setCursor(Qt.PointingHandCursor)
+        act.clicked.connect(self._trial_activate_clicked)
+        self._trial_activate_btn = act
+        lay.addWidget(act)
+        self.root_lay.addWidget(self.trial_bar)   # أسفل الجسم، فوق شريط الحالة
+        self.refresh_trial_bar()
+
+    def _trial_activate_clicked(self):
+        if self.can("license"):
+            self.goto_page(12)
+        else:
+            QMessageBox.information(self, "ALASIL",
+                                    "التفعيل متاح للمسؤول فقط — تواصل مع الإدارة.")
+
+    def refresh_trial_bar(self):
+        """إظهار/إخفاء شريط التجربة حسب حالة التفعيل."""
+        if not hasattr(self, "trial_bar"):
+            return
+        try:
+            activated = license_mod.is_activated()
+        except Exception:
+            activated = False
+        self.trial_bar.setVisible(not activated)
+        if hasattr(self, "_trial_activate_btn"):
+            self._trial_activate_btn.setVisible(self.can("license"))
 
     def _update_lic_chip(self):
         if not hasattr(self, "lic_chip"):
@@ -742,6 +1039,7 @@ class MainWindow(QMainWindow):
         self.lic_chip.setProperty("state", state)
         self.lic_chip.style().unpolish(self.lic_chip)
         self.lic_chip.style().polish(self.lic_chip)
+        self.refresh_trial_bar()
 
     def _bell_clicked(self):
         if self.can("reminders"):
@@ -762,20 +1060,23 @@ class MainWindow(QMainWindow):
             act.triggered.connect(lambda checked=False, p=page: self.goto_page(p))
             self._nav_actions.append((act, key, page))
 
-    def nav_label(self, key):
+    def nav_label(self, key, other=False):
         ar = {
+            "dashboard": "لوحة التحكم",
             "pos": "نقطة البيع", "wholesale": "الجملة", "products": "المنتجات",
             "cats": "التصنيفات", "sales": "الفواتير", "reports": "التقارير",
             "customers": "عملاء يَدين", "specs": "اختصاصات", "admin": "الإدارة",
             "settings": "الإعدادات", "reminders": "تذكيرات الديون",
         }
         fr = {
+            "dashboard": "Tableau de bord",
             "pos": "Caisse", "wholesale": "Gros", "products": "Produits",
             "cats": "Catégories", "sales": "Factures", "reports": "Rapports",
             "customers": "Crédit", "specs": "Métiers", "admin": "Admin",
             "settings": "Paramètres", "reminders": "Rappels dettes",
         }
-        return (ar if self.lang == "ar" else fr).get(key, key)
+        lang = ("fr" if self.lang == "ar" else "ar") if other else self.lang
+        return (ar if lang == "ar" else fr).get(key, key)
 
     def t(self, k):
         return TEXTS[self.lang][k]
@@ -797,6 +1098,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(ham)
 
         self._nav_map = [
+            ("dashboard", 11),
             ("pos", 0), ("wholesale", 9), ("products", 1), ("cats", 2),
             ("sales", 3), ("reports", 4), ("customers", 5), ("specs", 6), ("admin", 7), ("settings", 8),
             ("reminders", 10),
@@ -809,11 +1111,35 @@ class MainWindow(QMainWindow):
         self.menu_btn.setMenu(self.nav_menu)
         self.rebuild_nav_menu()
         self.menu_btn.hide()
+        # شعار الرأس + رقم الإصدار (§6)
+        wm = QLabel("ALASIL POS")
+        wm.setObjectName("headWordmark")
+        lay.addWidget(wm)
+        ver = QLabel("v1.0")
+        ver.setObjectName("headVersion")
+        lay.addWidget(ver)
+        sep1 = QFrame()
+        sep1.setObjectName("headSep")
+        sep1.setFrameShape(QFrame.VLine)
+        lay.addWidget(sep1)
+        # اسم الصفحة بالعربية + الترجمة الفرنسية أسفل العنوان (§6)
+        title_col = QVBoxLayout()
+        title_col.setSpacing(0)
+        title_col.setContentsMargins(0, 0, 0, 0)
         self.page_chip = QLabel("نقطة البيع")
         self.page_chip.setObjectName("pageChip")
-        lay.addWidget(self.page_chip)
+        self.page_sub = QLabel("Caisse")
+        self.page_sub.setObjectName("pageSub")
+        title_col.addWidget(self.page_chip)
+        title_col.addWidget(self.page_sub)
+        lay.addLayout(title_col)
 
         lay.addStretch()
+
+        # التاريخ والوقت (§6)
+        self.clock = QLabel("")
+        self.clock.setObjectName("clock")
+        lay.addWidget(self.clock)
 
         self.lic_chip = QLabel("")
         self.lic_chip.setObjectName("licChip")
@@ -831,6 +1157,24 @@ class MainWindow(QMainWindow):
         lay.addWidget(user)
         self.user_lbl = user
 
+        # قائمة المستخدم: إعدادات + ثيم + خروج (وظائف موجودة — بلا منطق جديد)
+        user_menu_btn = QToolButton()
+        user_menu_btn.setText("▾")
+        user_menu_btn.setObjectName("userMenuBtn")
+        user_menu_btn.setPopupMode(QToolButton.InstantPopup)
+        user_menu_btn.setCursor(Qt.PointingHandCursor)
+        user_menu_btn.setToolTip(self.user.get("display_name") or "")
+        um = QMenu(self)
+        act_set = um.addAction("⚙  الإعدادات" if self.lang == "ar" else "⚙  Paramètres")
+        act_set.triggered.connect(lambda: self.goto_page(8))
+        act_theme = um.addAction("🌙  تبديل المظهر" if self.lang == "ar" else "🌙  Thème")
+        act_theme.triggered.connect(self.toggle_theme)
+        um.addSeparator()
+        act_quit = um.addAction("🚪  خروج" if self.lang == "ar" else "🚪  Quitter")
+        act_quit.triggered.connect(self.close)
+        user_menu_btn.setMenu(um)
+        lay.addWidget(user_menu_btn)
+
         bell = QPushButton("🔔")
         bell.setObjectName("bellBtn")
         bell.setCursor(Qt.PointingHandCursor)
@@ -839,15 +1183,13 @@ class MainWindow(QMainWindow):
         lay.addWidget(bell)
 
         quit_btn = QPushButton("خروج")
+        self.quit_btn = quit_btn
         quit_btn.setObjectName("quitBtn")
         quit_btn.setCursor(Qt.PointingHandCursor)
         quit_btn.clicked.connect(self.close)
         lay.addWidget(quit_btn)
 
-        # مخزّن للتوافق — مخفي (الشريط الجانبي يعرض اللغات الآن)
-        self.clock = QLabel(self.top)
-        self.clock.setObjectName("clock")
-        self.clock.hide()
+        # (التاريخ والوقت يُعرضان في الشريط العلوي — انظر أعلاه؛ self.clock مخزّن أعلاه)
 
         calc_btn = QPushButton("🖩  حاسبة")
         calc_btn.setObjectName("langBtn")
@@ -902,6 +1244,7 @@ class MainWindow(QMainWindow):
         # مجموعات القوائم كما في الصورة: البيع / المخزون / الإدارة / النظام
         self._side_sections = []
         groups = [
+            ("الرئيسية", ["dashboard"]),
             ("البيع", ["pos", "sales", "wholesale"]),
             ("المخزون", ["products", "cats"]),
             ("الإدارة", ["customers", "reminders", "reports", "specs"]),
@@ -970,6 +1313,8 @@ class MainWindow(QMainWindow):
         self.ws_page = WholesalePage(self)
         self.pages.addWidget(self.ws_page)
         self.pages.addWidget(self.build_reminders_page())
+        # لوحة التحكم (index11 — تُضاف آخراً كي لا تنزّح فهارس الصفحات)
+        self.pages.addWidget(self.build_dashboard_page())
         self.pages.currentChanged.connect(self.on_page)
 
         self.cart_panel = QWidget()
@@ -988,8 +1333,10 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(700, self._startup_alerts)
         # فحص الديون المستحقة لتذكيرات واتساب (مرة واحدة يومياً — بلا تكرار)
         QTimer.singleShot(1100, self._check_debt_reminders)
+        # استرداد عمليات TPE غير المنتهية بعد الانهيار (إعلان فقط — بلا إعادة)
+        QTimer.singleShot(1400, self._tpe_recovery_check)
 
-    def _aronium_btn(self, title, key="", accent="#0a2c66", bar="#4d7fd6", icon=""):
+    def _aronium_btn(self, title, key="", accent="#1769E8", bar="#1769E8", icon=""):
         b = QPushButton()
         b.setCursor(Qt.PointingHandCursor)
         b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -1002,12 +1349,12 @@ class MainWindow(QMainWindow):
         lines.append(title)
         b.setText("\n".join(lines))
         # بطاقة بيضاء (أخضر للدفع، أحمر للإلغاء) — كما في صورة المرجع
-        if accent == "#059f5a":  # دفع
-            bg, bd, fg, hov = "#21a55f", "#1a9152", "#ffffff", "#26b86a"
-        elif accent == "#c0392b":  # إلغاء
-            bg, bd, fg, hov = "#e23b3b", "#c73030", "#ffffff", "#ef4b4b"
+        if accent == "#16A36A":  # دفع
+            bg, bd, fg, hov = "#16A36A", "#12855A", "#ffffff", "#16A36A"
+        elif accent == "#DC4545":  # إلغاء
+            bg, bd, fg, hov = "#DC4545", "#C23636", "#ffffff", "#EF6B6B"
         else:
-            bg, bd, fg, hov = "#ffffff", "#d5deeb", "#12305e", "#eef4ff"
+            bg, bd, fg, hov = "#ffffff", "#E3EAF4", "#142B4A", "#E9F1FE"
         b.setStyleSheet(
             f"QPushButton{{background:{bg};color:{fg};border:1px solid {bd};"
             f"border-radius:9px;padding:5px 3px;"
@@ -1016,6 +1363,12 @@ class MainWindow(QMainWindow):
             f"QPushButton:pressed{{background:{hov};}}"
         )
         return b
+
+    def build_dashboard_page(self):
+        """لوحة التحكم — الواجهة الرئيسية (§3 من مواصفة الهوية)."""
+        from dashboard_page import DashboardPage
+        self.dash = DashboardPage(self)
+        return self.dash
 
     def build_pos(self, page):
         page.setObjectName("posAronium")
@@ -1081,7 +1434,7 @@ class MainWindow(QMainWindow):
         self.cart_title.hide()
         self.cust = QPushButton("👤  عميل")
         self.cust.setCursor(Qt.PointingHandCursor)
-        self.cust.setStyleSheet("color:#1e63d8;background:transparent;border:none;text-align:left;font-weight:800;")
+        self.cust.setStyleSheet("color:#1769E8;background:transparent;border:none;text-align:left;font-weight:800;")
         self.cust.clicked.connect(self.pick_customer)
         ll.addWidget(self.cust)
 
@@ -1128,31 +1481,31 @@ class MainWindow(QMainWindow):
         rg.setContentsMargins(14, 10, 14, 10)
         rg.setSpacing(8)
 
-        def tile(r, c, title, key, fn, icon="", bar="#4d7fd6", accent="#0a2c66", rs=1, cs=1):
+        def tile(r, c, title, key, fn, icon="", bar="#1769E8", accent="#1769E8", rs=1, cs=1):
             b = self._aronium_btn(title, key, accent, bar, icon)
             b.clicked.connect(fn)
             rg.addWidget(b, r, c, rs, cs)
             return b
 
-        tile(0, 0, "حذف", "Del", self.delete_selected_cart, "✕", "#9dbcec")
-        tile(0, 1, "بحث", "F3", self.focus_pos_search, "🔍", "#5dade2")
-        tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#5dade2")
-        tile(0, 3, "بيع جديد", "F8", self.clear_cart, "＋", "#5dade2")
-        tile(1, 0, "نقداً", "F12", lambda: self.do_pay_method("cash"), "💵", "#059f5a")
+        tile(0, 0, "حذف", "Del", self.delete_selected_cart, "✕", "#718096")
+        tile(0, 1, "بحث", "F3", self.focus_pos_search, "🔍", "#1769E8")
+        tile(0, 2, "الكمية", "F4", self.edit_selected_qty, "🔢", "#1769E8")
+        tile(0, 3, "بيع جديد", "F8", self.clear_cart, "＋", "#1769E8")
+        tile(1, 0, "نقداً", "F12", lambda: self.do_pay_method("cash"), "💵", "#16A36A")
         tile(1, 1, "بطاقة", "", lambda: self.do_pay_method("card"), "💳", "#3b82f6")
         tile(1, 2, "خصم بطاقة", "", lambda: self.do_pay_method("card"), "🏧", "#3b82f6")
-        tile(2, 0, "شيك", "", lambda: self.do_pay_method("mixed"), "📄", "#8fb7ee")
-        tile(2, 1, "قسيمة", "", lambda: self.do_pay_method("mixed"), "🎟", "#8fb7ee")
-        tile(2, 2, "آجل", "", lambda: self.do_pay_method("credit"), "🧾", "#f59e0b")
-        tile(3, 0, "خصم", "F2", self.ask_discount, "%", "#f59e0b", "#0a2c66", 1, 2)
-        tile(3, 2, "درج النقود", "", lambda: QMessageBox.information(self, "ALASIL", "تم إرسال أمر فتح درج النقود"), "🖨", "#8fb7ee", "#0a2c66", 1, 2)
-        self.hold_btn = tile(4, 0, "حفظ", "F9", self.do_hold, "💾", "#8fb7ee")
-        self.ret_btn = tile(4, 1, "إرجاع", "", self.do_return, "↩", "#f59e0b")
-        self.pay_btn = tile(4, 2, "دفع", "F10", self.do_pay, "✓", "#ffffff", "#059f5a", 1, 2)
-        tile(5, 0, "قفل", "", self.lock_pos, "🔒", "#8fb7ee")
-        tile(5, 1, "تعليق", "F7", self.do_hold, "⏸", "#8fb7ee")
-        self.clr_btn = tile(5, 2, "إلغاء", "", self.clear_cart, "🗑", "#ffffff", "#c0392b")
-        tile(5, 3, "المزيد", "", self.open_pos_more, "⋯", "#8fb7ee")
+        tile(2, 0, "شيك", "", lambda: self.do_pay_method("mixed"), "📄", "#1769E8")
+        tile(2, 1, "قسيمة", "", lambda: self.do_pay_method("mixed"), "🎟", "#1769E8")
+        tile(2, 2, "آجل", "", lambda: self.do_pay_method("credit"), "🧾", "#E9A23B")
+        tile(3, 0, "خصم", "F2", self.ask_discount, "%", "#E9A23B", "#1769E8", 1, 2)
+        tile(3, 2, "درج النقود", "", lambda: QMessageBox.information(self, "ALASIL", "تم إرسال أمر فتح درج النقود"), "🖨", "#1769E8", "#1769E8", 1, 2)
+        self.hold_btn = tile(4, 0, "حفظ", "F9", self.do_hold, "💾", "#1769E8")
+        self.ret_btn = tile(4, 1, "إرجاع", "", self.do_return, "↩", "#E9A23B")
+        self.pay_btn = tile(4, 2, "دفع", "F10", self.do_pay, "✓", "#ffffff", "#16A36A", 1, 2)
+        tile(5, 0, "قفل", "", self.lock_pos, "🔒", "#1769E8")
+        tile(5, 1, "تعليق", "F7", self.do_hold, "⏸", "#1769E8")
+        self.clr_btn = tile(5, 2, "إلغاء", "", self.clear_cart, "🗑", "#ffffff", "#DC4545")
+        tile(5, 3, "المزيد", "", self.open_pos_more, "⋯", "#1769E8")
         keys_scroll = QScrollArea()
         keys_scroll.setWidgetResizable(True)
         keys_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -1205,9 +1558,9 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#f2c14e;color:#1b1405;border:1px solid #d9a83f;border-radius:6px;padding:8px 12px;font-weight:800;"
+                "background:#1769E8;color:#ffffff;border:1px solid #E9A23B;border-radius:6px;padding:8px 12px;font-weight:800;"
                 if on else
-                "background:#ffffff;color:#12305e;border:1px solid #d5deeb;border-radius:6px;padding:8px 12px;font-weight:800;"
+                "background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;border-radius:6px;padding:8px 12px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"]: self.set_cat(i))
             self.cat_row.addWidget(b)
@@ -1340,7 +1693,7 @@ class MainWindow(QMainWindow):
             delb.setFixedWidth(38)
             delb.setToolTip("حذف هذا المنتج من السلة")
             delb.setStyleSheet(
-                "background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;"
+                "background:#FDECEC;color:#DC4545;border:1px solid #DC4545;"
                 "border-radius:6px;font-weight:800;")
             delb.clicked.connect(lambda _, idx=i: self.delete_cart_row(idx))
             self.cart_table.setCellWidget(i, 4, delb)
@@ -1441,7 +1794,7 @@ class MainWindow(QMainWindow):
         dlg.setMinimumWidth(520)
         lay = QVBoxLayout(dlg)
         t = QLabel("مسح الباركود بكاميرا الهاتف")
-        t.setStyleSheet("font-size:16px;font-weight:800;color:#ffd76a;")
+        t.setStyleSheet("font-size:16px;font-weight:800;color:#142B4A;")
         lay.addWidget(t)
 
         usb_box = QLabel(
@@ -1463,17 +1816,17 @@ class MainWindow(QMainWindow):
         st = QLabel("")
         st.setWordWrap(True)
         usb_btn = QPushButton("ربط الهاتف عبر USB (ADB)")
-        usb_btn.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:10px;font-weight:800;")
+        usb_btn.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:10px;font-weight:800;")
 
         def do_adb():
             ok, msg = scanner_server.adb_reverse()
             if ok:
-                st.setStyleSheet("color:#15803d;font-weight:700;")
+                st.setStyleSheet("color:#16A36A;font-weight:700;")
                 st.setText("تم الربط. على الهاتف افتح: " + msg)
                 usb_url.setText(msg)
                 QApplication.clipboard().setText(msg)
             else:
-                st.setStyleSheet("color:#b91c1c;")
+                st.setStyleSheet("color:#DC4545;")
                 st.setText(msg)
 
         usb_btn.clicked.connect(do_adb)
@@ -1488,7 +1841,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(QLabel("رابط الشبكة / الواي فاي:"))
         url_lbl = QLineEdit(url)
         url_lbl.setReadOnly(True)
-        url_lbl.setStyleSheet("font-size:16px;padding:10px;font-weight:800;color:#ffd76a;")
+        url_lbl.setStyleSheet("font-size:16px;padding:10px;font-weight:800;color:#142B4A;")
         lay.addWidget(url_lbl)
         extras = scanner_server.usb_tether_ips()
         if extras:
@@ -1510,6 +1863,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):
         scanner_server.stop()
+        db.set_current_user(None)  # رفع سياق الجلسة (§9)
         super().closeEvent(e)
 
     def do_pay(self):
@@ -1539,15 +1893,27 @@ class MainWindow(QMainWindow):
             paid, change = 0.0, 0.0
         else:
             change = paid - total
+        # ===== TPE (المرحلةD): التحصيل قبل تسجيل الفاتورة =====
+        tpe_state, tpe_session, tpe_mgr = "skip", None, None
+        if method == "card":
+            tpe_state, tpe_session, tpe_mgr = self._tpe_collect(total)
+            if tpe_state in ("blocked", "aborted"):
+                return   # رسالة/جلسة معروضة — لا بيع (السلة تبقى كما هي)
         cid = self.current_customer["id"] if self.current_customer else None
         try:
             inv = db.save_sale(self.user["id"], self.cart, sub, disc, tax, total, paid, change, method, customer_id=cid)
         except ValueError as e:
             QMessageBox.warning(self, "ALASIL", str(e))
             return
+        except Exception as e:
+            # أي فشل غير متوقع: تراجع كامل داخل save_sale — السلة كما هي
+            QMessageBox.critical(
+                self, "ALASIL",
+                f"تعذّر حفظ الفاتورة — لم يتغيّر أي شيء (تراجع كامل):\n{e}\n"
+                f"Échec de l'enregistrement — aucune modification (rollback).")
+            return
         if method == "credit" and self.current_customer:
-            sale, _ = db.get_sale_by_invoice(inv)
-            db.add_debt(self.current_customer["id"], total, f"فاتورة {inv}", sale["id"] if sale else None)
+            # الدين سُجِّل داخل معاملة البيع أعلاه — نحدّث العرض فقط
             self.current_customer = db.get_customer(self.current_customer["id"])
             self.update_cust_label()
             try:
@@ -1555,8 +1921,27 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(
                     "🟢 أُنشئ تذكير واتساب لهذا الدين (موعد +7 أيام) — عدّله من صفحة «تذكيرات الديون»",
                     10000)
-            except Exception:
-                pass
+            except Exception as e:
+                # الفاتورة والدين محفوظان — التذكير ميزة مساعدة تُبلَّغ لا تُبتلع
+                self.statusBar().showMessage(
+                    f"⚠️ حُفظت الفاتورة والدين — لكن تعذّر إنشاء التذكير التلقائي: {e}",
+                    12000)
+        if tpe_mgr is not None and tpe_session is not None:
+            # المطابقة: ربط الفاتورة بالعملية المعتمدة (المتطلب13)
+            try:
+                tpe_mgr.link_invoice(tpe_session.idempotency_key, inv)
+            except Exception as e:
+                self.statusBar().showMessage(
+                    f"⚠️ حُفظت الفاتورة {inv} — وتعذّر ربط عملية الدفع: {e}",
+                    12000)
+        if tpe_state in ("approved", "offline"):
+            # قيد تدقيق مخرج الدفع (حالة + مفتاح العملية — بلا بيانات بطاقة)
+            db.audit_event(
+                "tpe.payment", entity="sales", entity_id=inv,
+                user_id=self.user.get("id"),
+                after={"state": tpe_state, "invoice": inv,
+                       "key": getattr(tpe_session, "idempotency_key", None)},
+                result="ok")
         self.last_invoice = inv
         QMessageBox.information(self, self.t("success"), f"{self.t('invoice')}: {inv}\n{self.t('change')}: {money(change, self.lang)}")
         sale, items = db.get_sale_by_invoice(inv)
@@ -1573,6 +1958,80 @@ class MainWindow(QMainWindow):
         self.refresh_stats()
         self.reload_sales_table()
 
+    # ===== TPE (المرحلةD): التحصيل + الاسترداد بعد الانهيار =====
+    def _tpe_payments(self):
+        """متجر الدفع المعزول (يُنشئ الجدول صراحة عند الإعداد فقط)."""
+        return tpe_checkout.payments_store(db.APP_DIR)
+
+    def _tpe_collect(self, total):
+        """تحصيل دفعة بطاقة عبر TPE — يُعيد (state, session, manager).
+
+        state: skip = TPE معطّل (بيع بلا جهاز كما اليوم) · approved =
+        موافقة موثوقة (سجّل الفاتورة ثم link_invoice) · offline = تجاوز
+        صريح بلا جهاز · aborted = إلغاء/فشل/مجهول — لا بيع · blocked =
+        إعداد غير صالح — رسالة عُرضت ولا بيع.
+        """
+        try:
+            cfg = (self.tpe_store.as_dict() if hasattr(self, "tpe_store")
+                   else dict(PTERM_DEFAULTS))
+        except ConfigError as e:
+            QMessageBox.warning(
+                self, "ALASIL",
+                f"إعدادات TPE تالفة — لم يُسجَّل البيع:\n{e}\n"
+                f"Réglages TPE corrompus — aucune vente enregistrée.")
+            return "blocked", None, None
+        if not tpe_checkout.is_enabled(cfg):
+            return "skip", None, None
+        try:
+            store = self._tpe_payments()
+            mgr = tpe_checkout.build_manager(cfg, store)
+        except Exception as e:
+            QMessageBox.critical(
+                self, "ALASIL",
+                f"إعداد TPE غير صالح — لم يُسجَّل البيع:\n{e}\n"
+                f"Configuration TPE invalide — aucune vente enregistrée.")
+            return "blocked", None, None
+        dlg = TpePayDialog(total, self.lang, cfg, mgr, parent=self)
+        dlg.exec()
+        if dlg.offline:
+            return "offline", None, None
+        if (dlg.result() == QDialog.Accepted
+                and dlg.session is not None
+                and dlg.session.status is PaymentStatus.APPROVED):
+            return "approved", dlg.session, mgr
+        return "aborted", dlg.session, mgr
+
+    def _tpe_recovery_check(self):
+        """استرداد بعد الانهيار: أي عملية غير منتهية تُعلَّن عند التشغيل.
+
+        لا إعادة إرسال تلقائية أبداً — فقط إعلان + مراجعة (§المرحلةD).
+        """
+        path = db.APP_DIR / tpe_checkout.PAYMENTS_FILE
+        if not path.exists():
+            return
+        try:
+            store = self._tpe_payments()
+            rows = store.list_non_final()
+        except Exception:
+            return
+        if not rows:
+            return
+        lines = []
+        for r in rows[:8]:
+            amt = (r.get("amount_minor") or 0) / 100.0
+            inv = r.get("invoice_no") or "—"
+            lines.append(f"• {str(r.get('idempotency_key'))[:10]}… · "
+                         f"{r.get('status')} · {amt:.2f} "
+                         f"{r.get('currency') or ''} · فاتورة {inv}")
+        more = f"\n… و{len(rows) - 8} أخرى" if len(rows) > 8 else ""
+        QMessageBox.warning(
+            self, "TPE",
+            "عمليات دفع غير منتهية (معلقة/مجهولة النتيجة) — لا إعادة إرسال "
+            "تلقائية؛ راجعها وسجّل قراراً/تسوية يدوياً:\n\n"
+            + "\n".join(lines) + more +
+            "\n\nOpérations TPE non finalisées — aucune reprise "
+            "automatique. Réconciliation manuelle requise.")
+
     def _apply_network(self):
         import net_sync
         net_sync.configure_client()
@@ -1587,7 +2046,12 @@ class MainWindow(QMainWindow):
         if m == "server":
             try:
                 ok, port = net_sync.start_server()
-                self.statusBar().showMessage(f"هذا الجهاز خادم الشبكة — المنفذ {port} — أدخل IP هذا الجهاز في الجهاز الآخر")
+                if ok:
+                    self.statusBar().showMessage(
+                        f"هذا الجهاز خادم الشبكة — المنفذ {port} — أدخل IP "
+                        f"هذا الجهاز في الجهاز الآخر")
+                else:
+                    self.statusBar().showMessage(f"تعذر تشغيل الخادم: {port}")
             except Exception as e:
                 self.statusBar().showMessage(f"تعذر تشغيل الخادم: {e}")
         elif m == "client":
@@ -1626,12 +2090,16 @@ class MainWindow(QMainWindow):
             return
         self.pages.setCurrentIndex(p)
         title = "نقطة البيع"
+        sub = ""
         for key, pg in self._nav_map:
             if pg == p:
                 title = self.nav_label(key)
+                sub = self.nav_label(key, other=True)
                 break
         if hasattr(self, "page_chip"):
-            self.page_chip.setText("▸  " + title)
+            self.page_chip.setText(title)
+            if hasattr(self, "page_sub"):
+                self.page_sub.setText(sub)
             self._fit_top()
         self.cart_panel.hide()
         if p == 1:
@@ -1652,6 +2120,8 @@ class MainWindow(QMainWindow):
             self.reload_settings()
         elif p == 9:
             self.ws_page.reload()
+        elif p == 11 and hasattr(self, "dash"):
+            self.dash.refresh()
 
     def on_page(self, p):
         self.cart_panel.hide()
@@ -1689,9 +2159,9 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.PointingHandCursor)
             on = c["id"] == self.cat_id
             b.setStyleSheet(
-                "background:#f2c14e;color:#1b1405;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
+                "background:#1769E8;color:#ffffff;border:1px solid #142B4A;border-radius:6px;padding:8px 14px;font-weight:800;"
                 if on else
-                "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
+                "background:#1769E8;color:#DCE5F3;border:1px solid #142B4A;border-radius:6px;padding:8px 14px;font-weight:800;"
             )
             b.clicked.connect(lambda _, i=c["id"], d=dlg: (self.set_cat(i), None))
             row.addWidget(b)
@@ -1713,9 +2183,9 @@ class MainWindow(QMainWindow):
             if isinstance(w, QPushButton) and w.property("cat_id") is not None:
                 on = int(w.property("cat_id")) == self.cat_id
                 w.setStyleSheet(
-                    "background:#f2c14e;color:#1b1405;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
+                    "background:#1769E8;color:#ffffff;border:1px solid #142B4A;border-radius:6px;padding:8px 14px;font-weight:800;"
                     if on else
-                    "background:#0f3576;color:#d7e5fb;border:1px solid #0a2452;border-radius:6px;padding:8px 14px;font-weight:800;"
+                    "background:#1769E8;color:#DCE5F3;border:1px solid #142B4A;border-radius:6px;padding:8px 14px;font-weight:800;"
                 )
 
     def delete_cart_row(self, idx):
@@ -1825,18 +2295,18 @@ class MainWindow(QMainWindow):
             d.setModal(False)
             v = QVBoxLayout(d)
             t = QLabel("⚠️  تنبيهات عند فتح البرنامج")
-            t.setStyleSheet("font-weight:900;font-size:16px;color:#fbbf24;")
+            t.setStyleSheet("font-weight:900;font-size:16px;color:#E9A23B;")
             v.addWidget(t)
             body = QLabel("\n".join(lines))
             body.setWordWrap(True)
-            body.setStyleSheet("color:#eaf2ff;font-size:14px;")
+            body.setStyleSheet("color:#E9F1FE;font-size:14px;")
             v.addWidget(body)
             hint = QLabel("التفاصيل الكاملة في صفحة التقارير.")
-            hint.setStyleSheet("color:#a9c6f2;font-size:12px;")
+            hint.setStyleSheet("color:#718096;font-size:12px;")
             v.addWidget(hint)
             ok = QPushButton("فهمت")
             ok.setStyleSheet(
-                "background:#059f5a;color:white;border:none;border-radius:8px;"
+                "background:#16A36A;color:white;border:none;border-radius:8px;"
                 "padding:8px 26px;font-weight:800;")
             ok.clicked.connect(d.close)
             v.addWidget(ok, 0, Qt.AlignCenter)
@@ -1879,10 +2349,10 @@ class MainWindow(QMainWindow):
         title = QLabel(self.t("products"))
         title.setObjectName("pageTitle")
         add = QPushButton("+  " + self.t("add_product"))
-        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_product())
         lbls = QPushButton("🏷  " + self.t("labels"))
-        lbls.setStyleSheet("background:#0d9488;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        lbls.setStyleSheet("background:#1769E8;color:white;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         lbls.clicked.connect(self.open_labels_dialog)
         top.addWidget(title)
         top.addStretch()
@@ -1906,7 +2376,7 @@ class MainWindow(QMainWindow):
         self.prod_totals = QLabel()
         self.prod_totals.setWordWrap(True)
         self.prod_totals.setStyleSheet(
-            "background:#f2c14e;color:#1b1405;border-radius:14px;padding:12px 16px;font-weight:800;"
+            "background:#1769E8;color:#ffffff;border-radius:14px;padding:12px 16px;font-weight:800;"
         )
         lay.addWidget(self.prod_totals)
         self.reload_products_table()
@@ -1949,9 +2419,9 @@ class MainWindow(QMainWindow):
                         from datetime import date as _d
                         ed = _d.fromisoformat(str(p["expiry_date"])[:10])
                         if ed < _d.today():
-                            it.setForeground(QColor("#ef4444"))
+                            it.setForeground(QColor("#DC4545"))
                         elif (ed - _d.today()).days <= 30:
-                            it.setForeground(QColor("#f59e0b"))
+                            it.setForeground(QColor("#E9A23B"))
                     except Exception:
                         pass
                 self.prod_table.setItem(i, c, it)
@@ -2022,8 +2492,11 @@ class MainWindow(QMainWindow):
         price.setValue(float(p["price"]) if p else 0)
         cost = QDoubleSpinBox(); cost.setRange(0, 1e7); cost.setDecimals(2)
         cost.setValue(float(p.get("cost") or 0) if p else 0)
-        stock = QSpinBox(); stock.setRange(0, 10_000_000)
-        stock.setValue(int(float(p.get("stock") or 0)) if p else 0)
+        # C1: أرصدة عشرية — QDoubleSpinBox(3) بدل QSpinBox + بلا int():
+        # القيمة الأصلية (0.500 مثلاً) تظهر وتُحفظ كما هي دون تقريب.
+        stock = QDoubleSpinBox(); stock.setRange(0, 10_000_000); stock.setDecimals(3)
+        stock.setObjectName("stockSpin")
+        stock.setValue(float(p.get("stock") or 0) if p else 0)
         unit = QComboBox(); unit.setEditable(True)
         try:
             units = db.list_units()
@@ -2071,9 +2544,9 @@ class MainWindow(QMainWindow):
 
         ws_box = QGroupBox("البيع بالجملة — السعر ووحدة الجملة")
         ws_box.setStyleSheet(
-            "QGroupBox{font-weight:800;color:#eaf2ff;border:2px solid #059f5a;"
+            "QGroupBox{font-weight:800;color:#E9F1FE;border:2px solid #16A36A;"
             "border-radius:10px;margin-top:10px;padding:12px;}"
-            "QGroupBox::title{subcontrol-origin:margin;right:12px;padding:0 6px;color:#ffd700;}"
+            "QGroupBox::title{subcontrol-origin:margin;right:12px;padding:0 6px;color:#142B4A;}"
         )
         ws_f = QFormLayout(ws_box)
         ws_on = QCheckBox("تفعيل البيع بالجملة لهذا المنتج")
@@ -2098,7 +2571,7 @@ class MainWindow(QMainWindow):
             wunit.setEditText(wu0)
         hint = QLabel("وحدة الجملة قد تختلف عن التجزئة (مثلاً قطعة للبيع وكرتون للجملة). إن بقي السعر 0 يُحسب 85٪ من التجزئة.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#9dbcec;font-size:13px;")
+        hint.setStyleSheet("color:#718096;font-size:13px;")
         def fill_ws():
             if ws_on.isChecked() and wprice.value() <= 0 and price.value() > 0:
                 wprice.setValue(round(price.value() * 0.85, 2))
@@ -2123,7 +2596,7 @@ class MainWindow(QMainWindow):
                 wdg.setEnabled(False)
             warn = QLabel("🔒 أسعار هذا المنتج محمية. الموظف لا يغيّرها. المدير يفك القفل بكلمة السر.")
             warn.setWordWrap(True)
-            warn.setStyleSheet("color:#b45309;font-weight:700;")
+            warn.setStyleSheet("color:#D08A22;font-weight:700;")
             f.addRow(warn)
             if is_admin:
                 ubtn = QPushButton("فك حماية السعر (كلمة سر المدير)")
@@ -2151,7 +2624,7 @@ class MainWindow(QMainWindow):
                 ubtn.clicked.connect(do_unlock)
                 f.addRow(ubtn)
         save = QPushButton(self.t("save"))
-        save.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:8px;")
+        save.setStyleSheet("background:#1769E8;color:#ffffff;padding:8px;border-radius:8px;")
 
         def go():
             if not na.text().strip():
@@ -2274,7 +2747,7 @@ class MainWindow(QMainWindow):
         dbtn = QPushButton("🗑  حذف الفاتورة")
         dbtn.setToolTip("حذف الفاتورة نهائياً مع إعادة المخزون")
         dbtn.setStyleSheet(
-            "background:#e23b3b;color:white;border:none;border-radius:8px;padding:8px;font-weight:800;")
+            "background:#DC4545;color:white;border:none;border-radius:8px;padding:8px;font-weight:800;")
         dbtn.clicked.connect(self._delete_selected_invoice)
         irow.addWidget(dbtn)
         rl.addLayout(irow)
@@ -2351,11 +2824,11 @@ class MainWindow(QMainWindow):
         for tid, b in self._tpl_btns:
             if b.isChecked():
                 b.setStyleSheet(
-                    "background:#f2c14e;color:#1b1405;border:2px solid #0a2452;"
+                    "background:#1769E8;color:#ffffff;border:2px solid #142B4A;"
                     "border-radius:8px;font-weight:900;padding:6px;")
             else:
                 b.setStyleSheet(
-                    "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
+                    "background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;"
                     "border-radius:8px;font-weight:700;padding:6px;")
 
     def preview_invoice_template(self):
@@ -2445,7 +2918,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ تصنيف جديد")
-        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_category())
         top.addWidget(title); top.addStretch(); top.addWidget(add)
         lay.addLayout(top)
@@ -2455,7 +2928,7 @@ class MainWindow(QMainWindow):
         self.cat_table.setStyleSheet("")
         lay.addWidget(self.cat_table)
         hint = QLabel("التصنيفات تظهر في شريط نقطة البيع. المنتجات الجديدة تُربط بتصنيف من هنا.")
-        hint.setStyleSheet("color:#9dbcec;")
+        hint.setStyleSheet("color:#718096;")
         lay.addWidget(hint)
         self.reload_cats_table()
         return w
@@ -2480,10 +2953,10 @@ class MainWindow(QMainWindow):
         f = QFormLayout(dlg)
         ar = QLineEdit(c["name_ar"] if c else "")
         fr = QLineEdit(c["name_fr"] if c else "")
-        col = QLineEdit(c["color"] if c else "#1A4B8C")
+        col = QLineEdit(c["color"] if c else "#1769E8")
         f.addRow("العربية", ar); f.addRow("Français", fr); f.addRow("لون", col)
         s = QPushButton(self.t("save"))
-        s.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:8px;")
+        s.setStyleSheet("background:#1769E8;color:#ffffff;padding:8px;border-radius:8px;")
         def go():
             if not ar.text().strip():
                 return
@@ -2518,8 +2991,8 @@ class MainWindow(QMainWindow):
         rep_head.addStretch()
         csv_btn = QPushButton("📥  تصدير CSV")
         pdf_btn = QPushButton("📄  تصدير PDF")
-        csv_btn.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
-        pdf_btn.setStyleSheet("background:#059f5a;color:white;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
+        csv_btn.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
+        pdf_btn.setStyleSheet("background:#16A36A;color:white;border:none;border-radius:10px;padding:8px 16px;font-weight:700;")
         csv_btn.clicked.connect(self.export_reports_csv)
         pdf_btn.clicked.connect(self.export_reports_pdf)
         rep_head.addWidget(csv_btn)
@@ -2527,7 +3000,7 @@ class MainWindow(QMainWindow):
         lay.addLayout(rep_head)
         self.rep_summary = QLabel()
         self.rep_summary.setWordWrap(True)
-        self.rep_summary.setStyleSheet("background:#ffffff;border:1px solid #e2e9f5;border-radius:4px;padding:16px;color:#1e3a6e;")
+        self.rep_summary.setStyleSheet("background:#ffffff;border:1px solid #E3EAF4;border-radius:4px;padding:16px;color:#142B4A;")
         lay.addWidget(self.rep_summary)
         self.rep_cat = QTableWidget(0, 3)
         self.rep_cat.setHorizontalHeaderLabels(["التصنيف", "المبيعات", "عدد الأسطر"])
@@ -2629,11 +3102,11 @@ class MainWindow(QMainWindow):
                 out = [f"<h3>{title}</h3>",
                        "<table border='1' cellspacing='0' cellpadding='5' "
                        "style='border-collapse:collapse;width:100%;font-size:12px;'>",
-                       "<tr style='background:#f2c14e;color:#1b1405;'>"]
+                       "<tr style='background:#1769E8;color:#ffffff;'>"]
                 out += [f"<th>{h}</th>" for h in headers]
                 out.append("</tr>")
                 for i, row in enumerate(rows):
-                    bg = "#f2f6ff" if i % 2 else "#ffffff"
+                    bg = "#F3F6FC" if i % 2 else "#ffffff"
                     out.append(f"<tr style='background:{bg};'>")
                     out += [f"<td>{c}</td>" for c in row]
                     out.append("</tr>")
@@ -2644,8 +3117,8 @@ class MainWindow(QMainWindow):
                        .replace("<br>", "\n").replace("<b>", "<b>").replace("</b>", "</b>"))
             html = (
                 "<div style='font-family:Arial;direction:rtl;'>"
-                f"<h2 style='color:#0c2653;'>ALASIL POS — التقارير "
-                f"<span style='font-size:12px;color:#666;'>{time.strftime('%Y-%m-%d %H:%M')}</span></h2>"
+                f"<h2 style='color:#142B4A;'>ALASIL POS — التقارير "
+                f"<span style='font-size:12px;color:#718096;'>{time.strftime('%Y-%m-%d %H:%M')}</span></h2>"
                 f"<p>{summary}</p>"
                 + "".join(sec_html(title, tbl) for title, tbl in self._report_bundles())
                 + "</div>"
@@ -2675,12 +3148,12 @@ class MainWindow(QMainWindow):
         head.addStretch()
         add_btn = QPushButton("➕  دين جديد + تذكير")
         add_btn.setStyleSheet(
-            "background:#f2c14e;color:#1b1405;border:none;border-radius:10px;"
+            "background:#1769E8;color:#ffffff;border:none;border-radius:10px;"
             "padding:8px 16px;font-weight:700;")
         add_btn.clicked.connect(self.add_reminder_dialog)
         ref_btn = QPushButton("🔄  تحديث")
         ref_btn.setStyleSheet(
-            "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
+            "background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;"
             "border-radius:10px;padding:8px 16px;font-weight:700;")
         ref_btn.clicked.connect(self.reload_reminders)
         head.addWidget(add_btn)
@@ -2689,12 +3162,12 @@ class MainWindow(QMainWindow):
         sub = QLabel(
             "التذكير يفتح محادثة واتساب بالرسالة الجاهزة — الإرسال النهائي بيد المدير "
             "داخل واتساب (لا إرسال تلقائي).")
-        sub.setStyleSheet("color:#a9c6f2;font-size:13px;")
+        sub.setStyleSheet("color:#718096;font-size:13px;")
         lay.addWidget(sub)
         self.rem_summary = QLabel("")
         self.rem_summary.setStyleSheet(
-            "background:#171c26;border:1px solid rgba(255,255,255,0.08);"
-            "border-radius:8px;padding:8px 12px;color:#eaf2ff;font-weight:700;")
+            "background:#0E1729;border:1px solid rgba(255,255,255,0.08);"
+            "border-radius:8px;padding:8px 12px;color:#E9F1FE;font-weight:700;")
         lay.addWidget(self.rem_summary)
         self.rem_table = QTableWidget(0, 9)
         self.rem_table.setHorizontalHeaderLabels(
@@ -2754,34 +3227,34 @@ class MainWindow(QMainWindow):
             self.rem_table.setItem(i, 1, cell(r.get("cust_phone") or "—"))
             self.rem_table.setItem(
                 i, 2, cell(f"{rem:,.2f}",
-                           "#f87171" if overdue else ("#fbbf24" if due_now else "#eaf2ff")))
+                           "#DC4545" if overdue else ("#E9A23B" if due_now else "#E9F1FE")))
             self.rem_table.setItem(
                 i, 3, cell(due + ("  ⏰" if overdue else ""),
-                           "#f87171" if overdue else None))
+                           "#DC4545" if overdue else None))
             self.rem_table.setItem(
                 i, 4, cell(rd + ("  📌" if due_now and not overdue else ""),
-                           "#fbbf24" if due_now else None))
+                           "#E9A23B" if due_now else None))
             if rem <= 0.009:
-                s_txt, s_col = "✅ مسدد", "#34d399"
+                s_txt, s_col = "✅ مسدد", "#16A36A"
             elif not enabled:
-                s_txt, s_col = ("⛔ لا رسائل (رغبة العميل)" if opted else "⏸ موقوف"), "#8fb7ee"
+                s_txt, s_col = ("⛔ لا رسائل (رغبة العميل)" if opted else "⏸ موقوف"), "#1769E8"
             elif st == "sent":
-                s_txt, s_col = "🟢 أُرسلت", "#34d399"
+                s_txt, s_col = "🟢 أُرسلت", "#16A36A"
             elif st == "postponed":
-                s_txt, s_col = "🗓 مؤجل", "#60a5fa"
+                s_txt, s_col = "🗓 مؤجل", "#3B82F6"
             elif overdue:
-                s_txt, s_col = "⏰ متأخر", "#f87171"
+                s_txt, s_col = "⏰ متأخر", "#DC4545"
             elif due_now:
-                s_txt, s_col = "📌 حان الموعد", "#fbbf24"
+                s_txt, s_col = "📌 حان الموعد", "#E9A23B"
             elif st == "notified":
-                s_txt, s_col = "🔔 مُشعَر", "#a78bfa"
+                s_txt, s_col = "🔔 مُشعَر", "#1769E8"
             else:
-                s_txt, s_col = "مجدول", "#8fb7ee"
+                s_txt, s_col = "مجدول", "#1769E8"
             self.rem_table.setItem(i, 5, cell(s_txt, s_col))
 
             wa_btn = QPushButton("🟢  واتساب")
             wa_btn.setStyleSheet(
-                "background:#25d366;color:white;border:none;border-radius:8px;"
+                "background:#16A36A;color:white;border:none;border-radius:8px;"
                 "padding:6px 10px;font-weight:800;")
             wa_btn.setEnabled(bool(enabled) and rem > 0.009)
             wa_btn.clicked.connect(lambda _=False, x=rid: self.send_reminder_wa(x))
@@ -2789,7 +3262,7 @@ class MainWindow(QMainWindow):
 
             post_btn = QPushButton("🗓 تأجيل")
             post_btn.setStyleSheet(
-                "background:#f59e0b;color:#0a2452;border:none;border-radius:8px;"
+                "background:#E9A23B;color:#142B4A;border:none;border-radius:8px;"
                 "padding:6px 10px;font-weight:800;")
             post_btn.setEnabled(bool(enabled) and rem > 0.009)
             post_btn.clicked.connect(lambda _=False, x=rid: self.postpone_reminder(x))
@@ -2797,7 +3270,7 @@ class MainWindow(QMainWindow):
 
             stop_btn = QPushButton("⛔ إيقاف")
             stop_btn.setStyleSheet(
-                "background:#dc2626;color:white;border:none;border-radius:8px;"
+                "background:#DC4545;color:white;border:none;border-radius:8px;"
                 "padding:6px 10px;font-weight:800;")
             stop_btn.setEnabled(bool(enabled))
             stop_btn.clicked.connect(lambda _=False, x=rid: self.stop_reminder(x))
@@ -2848,7 +3321,7 @@ class MainWindow(QMainWindow):
             combo.addItem(f"{c.get('name')} — {ph}", c)
         f.addRow("العميل:", combo)
         phone_lbl = QLabel("")
-        phone_lbl.setStyleSheet("color:#ffd76a;font-weight:700;")
+        phone_lbl.setStyleSheet("color:#142B4A;font-weight:700;")
         f.addRow("الهاتف (تلقائي):", phone_lbl)
         amount = QDoubleSpinBox()
         amount.setRange(0, 1e12)
@@ -2873,7 +3346,7 @@ class MainWindow(QMainWindow):
         f.addRow("", new_debt_box)
         hint = QLabel("يُحترم رغبة العميل: إن كان موقوفاً عن التلقي يُنشأ التذكير موقوفاً.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#a9c6f2;font-size:12px;")
+        hint.setStyleSheet("color:#718096;font-size:12px;")
         f.addRow(hint)
 
         def sync():
@@ -2887,7 +3360,7 @@ class MainWindow(QMainWindow):
         btns.addStretch()
         ok = QPushButton("حفظ التذكير")
         ok.setStyleSheet(
-            "background:#25d366;color:white;border:none;border-radius:10px;"
+            "background:#16A36A;color:white;border:none;border-radius:10px;"
             "padding:10px 24px;font-weight:800;")
         cancel = QPushButton("إلغاء")
         cancel.clicked.connect(d.reject)
@@ -2968,7 +3441,7 @@ class MainWindow(QMainWindow):
         info = QLabel(
             f"العميل: {rem.get('cust_name')}\n"
             f"الموعد الحالي: {rem.get('remind_date')} — الاستحقاق: {rem.get('due_date')}")
-        info.setStyleSheet("color:#eaf2ff;")
+        info.setStyleSheet("color:#E9F1FE;")
         v.addWidget(info)
         v.addWidget(QLabel("موعد التذكير الجديد:"))
         ed = QDateEdit()
@@ -2980,7 +3453,7 @@ class MainWindow(QMainWindow):
         row.addStretch()
         ok = QPushButton("🗓  تأجيل")
         ok.setStyleSheet(
-            "background:#f59e0b;color:#0a2452;border:none;border-radius:8px;"
+            "background:#E9A23B;color:#142B4A;border:none;border-radius:8px;"
             "padding:9px 22px;font-weight:800;")
         cancel = QPushButton("إلغاء")
         cancel.clicked.connect(d.reject)
@@ -3035,20 +3508,20 @@ class MainWindow(QMainWindow):
             dlg.setModal(False)
             v = QVBoxLayout(dlg)
             t = QLabel("🟢  ديون حان موعد تذكيرها اليوم")
-            t.setStyleSheet("font-weight:900;font-size:16px;color:#25d366;")
+            t.setStyleSheet("font-weight:900;font-size:16px;color:#16A36A;")
             v.addWidget(t)
             body = QLabel("\n".join(lines) + more)
             body.setWordWrap(True)
-            body.setStyleSheet("color:#eaf2ff;font-size:14px;")
+            body.setStyleSheet("color:#E9F1FE;font-size:14px;")
             v.addWidget(body)
             hint = QLabel(
                 "افتح صفحة «تذكيرات الديون» للإرسال عبر واتساب أو التأجيل.\n"
                 "يُمنع تكرار هذا الإشعار لنفس التذكير خلال اليوم.")
-            hint.setStyleSheet("color:#a9c6f2;font-size:12px;")
+            hint.setStyleSheet("color:#718096;font-size:12px;")
             v.addWidget(hint)
             ok = QPushButton("فهمت")
             ok.setStyleSheet(
-                "background:#25d366;color:white;border:none;border-radius:8px;"
+                "background:#16A36A;color:white;border:none;border-radius:8px;"
                 "padding:8px 26px;font-weight:800;")
             ok.clicked.connect(dlg.close)
             v.addWidget(ok, 0, Qt.AlignCenter)
@@ -3058,11 +3531,11 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
-    def _settings_group(self, title, accent="#1e63d8"):
+    def _settings_group(self, title, accent="#1769E8"):
         g = QGroupBox(title)
         g.setStyleSheet(
-            "QGroupBox{background:#ffffff;border:1px solid #d5deeb;border-radius:14px;margin-top:18px;"
-            "padding:18px 14px 14px 14px;font-weight:800;color:#12305e;}"
+            "QGroupBox{background:#ffffff;border:1px solid #E3EAF4;border-radius:14px;margin-top:18px;"
+            "padding:18px 14px 14px 14px;font-weight:800;color:#142B4A;}"
             "QGroupBox::title{subcontrol-origin: margin; subcontrol-position: top right; padding: 0 10px; color:" + accent + ";}"
         )
         return g
@@ -3116,6 +3589,7 @@ class MainWindow(QMainWindow):
             ("\U0001f4e6  المخزون", 3, True),
             ("\U0001f465  المستخدمون", 4, is_admin),
             ("\u2601  الاتصال", 5, True),
+            ("\U0001f4b3 جهاز الدفع الإلكتروني", 6, True),
         ]
         for label, idx, show in tab_defs:
             if not show:
@@ -3163,18 +3637,18 @@ class MainWindow(QMainWindow):
                 "وفي وضع العرض التجريبي تُمسح بيانات العرض التجريبي أولاً."
             )
             bt_hint.setWordWrap(True)
-            bt_hint.setStyleSheet("color:#5b6f96;")
+            bt_hint.setStyleSheet("color:#718096;")
             vbt.addWidget(bt_hint)
             bt_row = QHBoxLayout()
             self.bt_current = QLabel()
-            self.bt_current.setStyleSheet("color:#b8791a;font-weight:700;")
+            self.bt_current.setStyleSheet("color:#1769E8;font-weight:700;")
             bt_row.addWidget(self.bt_current)
             bt_row.addStretch()
             vbt.addLayout(bt_row)
             bt_load = QPushButton("\u2b07  تحميل قاعدة البيانات")
             bt_load.setObjectName("loadDbBtn")
             bt_load.setStyleSheet(
-                "background:#f5b942;color:#3b2a05;border:none;"
+                "background:#E9A23B;color:#142B4A;border:none;"
                 "border-radius:10px;padding:10px 18px;font-weight:800;"
             )
             bt_load.clicked.connect(self.open_load_db_dialog)
@@ -3199,7 +3673,7 @@ class MainWindow(QMainWindow):
         rowf.addWidget(self.font_val)
         v3.addLayout(rowf)
         self.font_preview = QLabel("معاينة: حجم الخط — ALASIL POS  مرحباً")
-        self.font_preview.setStyleSheet("background:#f5f8fd;border:1px solid #e2e9f5;border-radius:8px;padding:14px;color:#1e3a6e;")
+        self.font_preview.setStyleSheet("background:#F3F6FC;border:1px solid #E3EAF4;border-radius:8px;padding:14px;color:#142B4A;")
         v3.addWidget(self.font_preview)
         grid.addWidget(g3, 1, 0)
 
@@ -3214,7 +3688,7 @@ class MainWindow(QMainWindow):
         if is_admin:
             pw_hint2 = QLabel("تُحفظ كلمات المرور مشفّرة — لا يمكن استرجاعها، فقط تغييرها من تبويب «المستخدمون».")
             pw_hint2.setWordWrap(True)
-            pw_hint2.setStyleSheet("color:#5b6f96;")
+            pw_hint2.setStyleSheet("color:#718096;")
             vsec.addWidget(pw_hint2)
         # الأمان: أسفل قاعدة البيانات (مدير) أو أسفل المتجر (موظف)
         grid.addWidget(g_sec, 1 if is_admin else 0, 1)
@@ -3228,11 +3702,11 @@ class MainWindow(QMainWindow):
                 "احتياطية تلقائية قبل الحذف."
             )
             demo_info.setWordWrap(True)
-            demo_info.setStyleSheet("color:#b42318;")
+            demo_info.setStyleSheet("color:#DC4545;")
             demo_layout.addWidget(demo_info)
             self.clear_demo_button = QPushButton("مسح بيانات العرض التجريبي نهائياً")
             self.clear_demo_button.setStyleSheet(
-                "background:#dc2626;color:white;border:none;"
+                "background:#DC4545;color:white;border:none;"
                 "border-radius:10px;padding:12px;font-weight:800;"
             )
             self.clear_demo_button.clicked.connect(self.clear_demo_data)
@@ -3266,11 +3740,11 @@ class MainWindow(QMainWindow):
         v5 = QVBoxLayout(g_lic)
         self.lic_lbl = QLabel()
         self.lic_lbl.setWordWrap(True)
-        self.lic_lbl.setStyleSheet("background:#f5f8fd;border:1px solid #e2e9f5;border-radius:8px;padding:14px;color:#1e3a6e;")
+        self.lic_lbl.setStyleSheet("background:#F3F6FC;border:1px solid #E3EAF4;border-radius:8px;padding:14px;color:#142B4A;")
         v5.addWidget(self.lic_lbl)
         self.req_act_btn = QPushButton("\U0001f4e9 طلب تفعيل البرنامج")
         self.req_act_btn.setStyleSheet(
-            "background:#f59e0b;color:#1f2937;font-weight:bold;"
+            "background:#E9A23B;color:#142B4A;font-weight:bold;"
             "border:none;border-radius:8px;padding:10px 18px;"
         )
         self.req_act_btn.clicked.connect(self.open_activation_request)
@@ -3281,14 +3755,14 @@ class MainWindow(QMainWindow):
                 "(كود واحد لكل النسخ — بدون توقيع رقمي)."
             )
             act_hint.setWordWrap(True)
-            act_hint.setStyleSheet("color:#5b6f96;")
+            act_hint.setStyleSheet("color:#718096;")
             v5.addWidget(act_hint)
             act_row = QHBoxLayout()
             self.act_code = QLineEdit()
             self.act_code.setPlaceholderText("AL3-XXXX-XXXX-XXXX")
             act_btn = QPushButton("تفعيل دائمة")
             act_btn.setStyleSheet(
-                "background:#22c55e;color:white;font-weight:bold;"
+                "background:#16A36A;color:white;font-weight:bold;"
                 "border:none;border-radius:8px;padding:10px 18px;"
             )
             act_btn.clicked.connect(self.activate_from_settings)
@@ -3337,7 +3811,7 @@ class MainWindow(QMainWindow):
                 "تُحفظ مشفّرة — لا يمكن استرجاعها، فقط تغييرها من هنا."
             )
             pw_hint.setWordWrap(True)
-            pw_hint.setStyleSheet("color:#5b6f96;")
+            pw_hint.setStyleSheet("color:#718096;")
             vpw.addWidget(pw_hint)
             self.pw_rows_box = QVBoxLayout()
             vpw.addLayout(self.pw_rows_box)
@@ -3366,6 +3840,124 @@ class MainWindow(QMainWindow):
         ln.addWidget(g2)
         ln.addStretch()
         self.set_stack.addWidget(page_net)
+
+        # --- التبويب6: جهاز الدفع الإلكتروني TPE (المرحلة3B) ---
+        # قراءة/حفظ ملف إعدادات فقط — **لا اتصال ولا استدعاء جهاز عند الفتح**
+        page_tpe = QWidget()
+        vtpe = QVBoxLayout(page_tpe)
+        vtpe.setContentsMargins(0, 0, 0, 0)
+        vtpe.setSpacing(12)
+        self.tpe_group = self._settings_group(
+            "\U0001f4b3 جهاز الدفع الإلكتروني (TPE)")
+        vg = QVBoxLayout(self.tpe_group)
+        vg.setSpacing(10)
+        self.tpe_hint = QLabel(
+            "اختر المحول ووسيلة الاتصال — تُحفظ الإعدادات في ملف منفصل "
+            "ولا يُنشأ أي اتصال عند فتح هذه الصفحة.\n"
+            "Choisissez le terminal et le moyen de connexion — aucun "
+            "établissement de connexion à l'ouverture de cette page.")
+        self.tpe_hint.setWordWrap(True)
+        self.tpe_hint.setStyleSheet("color:#718096;font-weight:400;")
+        vg.addWidget(self.tpe_hint)
+
+        tpe_form = QFormLayout()
+        tpe_form.setSpacing(10)
+        self.tpe_l_enabled = QLabel()
+        self.tpe_enabled = QCheckBox()
+        self.tpe_l_adapter = QLabel()
+        self.tpe_adapter = QComboBox()
+        self.tpe_adapter.setModel(QStandardItemModel())
+        self.tpe_l_transport = QLabel()
+        self.tpe_transport = QComboBox()
+        self.tpe_transport.addItem("TCP/IP", "tcp")
+        self.tpe_transport.addItem("Serial / USB", "serial")
+        self.tpe_l_host = QLabel()
+        self.tpe_host = QLineEdit()
+        self.tpe_host.setPlaceholderText("192.168.1.10")
+        self.tpe_l_port = QLabel()
+        self.tpe_port = QSpinBox()
+        self.tpe_port.setRange(0, 65535)
+        self.tpe_port.setSpecialValueText("0 — غير محدد / non défini")
+        self.tpe_l_serial = QLabel()
+        self.tpe_serial = QLineEdit()
+        self.tpe_serial.setPlaceholderText("/dev/ttyUSB0 · COM3")
+        self.tpe_l_baud = QLabel()
+        self.tpe_baud = QSpinBox()
+        self.tpe_baud.setRange(1, 10_000_000)
+        self.tpe_baud.setValue(9600)
+        self.tpe_l_timeout = QLabel()
+        self.tpe_timeout = QDoubleSpinBox()
+        self.tpe_timeout.setRange(0.1, 300.0)
+        self.tpe_timeout.setDecimals(1)
+        self.tpe_timeout.setSuffix(" s")
+        self.tpe_timeout.setValue(60.0)
+        self.tpe_l_tid = QLabel()
+        self.tpe_tid = QLineEdit()
+        self.tpe_l_currency = QLabel()
+        self.tpe_currency = QLineEdit()
+        self.tpe_l_prod = QLabel()
+        self.tpe_prod = QCheckBox()
+        for _lab, _wid in (
+            (self.tpe_l_enabled, self.tpe_enabled),
+            (self.tpe_l_adapter, self.tpe_adapter),
+            (self.tpe_l_transport, self.tpe_transport),
+            (self.tpe_l_host, self.tpe_host),
+            (self.tpe_l_port, self.tpe_port),
+            (self.tpe_l_serial, self.tpe_serial),
+            (self.tpe_l_baud, self.tpe_baud),
+            (self.tpe_l_timeout, self.tpe_timeout),
+            (self.tpe_l_tid, self.tpe_tid),
+            (self.tpe_l_currency, self.tpe_currency),
+            (self.tpe_l_prod, self.tpe_prod),
+        ):
+            _lab.setStyleSheet("font-weight:600;color:#142B4A;")
+            tpe_form.addRow(_lab, _wid)
+        vg.addLayout(tpe_form)
+
+        self.tpe_status = QLabel("")
+        self.tpe_status.setWordWrap(True)
+        self.tpe_status.setStyleSheet("font-weight:700;")
+        vg.addWidget(self.tpe_status)
+
+        tpe_btns = QHBoxLayout()
+        self.tpe_save_btn = QPushButton()
+        self.tpe_save_btn.setStyleSheet(
+            "background:#16A36A;color:white;border:none;border-radius:10px;"
+            "padding:10px 20px;font-weight:800;")
+        self.tpe_reload_btn = QPushButton()
+        self.tpe_reload_btn.setStyleSheet(
+            "background:#E9F1FE;color:#1769E8;border:1px solid #E3EAF4;"
+            "border-radius:10px;padding:10px 16px;font-weight:700;")
+        self.tpe_save_btn.clicked.connect(
+            lambda _=False: self.save_tpe_settings())
+        self.tpe_reload_btn.clicked.connect(
+            lambda _=False: self.reload_tpe_settings())
+        tpe_btns.addWidget(self.tpe_save_btn)
+        tpe_btns.addWidget(self.tpe_reload_btn)
+        tpe_btns.addStretch()
+        vg.addLayout(tpe_btns)
+        vtpe.addWidget(self.tpe_group)
+
+        self.tpe_sec = QLabel(
+            "\U0001f512  لا تُخزَّن أي بيانات بطاقة (PAN/CVV/تاريخ صلاحية) "
+            "ولا كلمات مرور — إعدادات اتصال فقط.\n"
+            "\U0001f512  Aucune donnée de carte (PAN/CVC) ni mot de passe "
+            "n'est stocké.")
+        self.tpe_sec.setWordWrap(True)
+        self.tpe_sec.setStyleSheet(
+            "color:#718096;background:#F3F6FC;border:1px solid #E3EAF4;"
+            "border-radius:10px;padding:10px;")
+        vtpe.addWidget(self.tpe_sec)
+        vtpe.addStretch()
+
+        self.tpe_store = ConfigStore(db.APP_DIR / "tpe_settings.json")
+        self._tpe_fill_adapter_combo()
+        self.set_stack.addWidget(page_tpe)          # التبويب6
+        self._apply_tpe_texts()
+        self.tpe_transport.currentIndexChanged.connect(
+            lambda _=0: self._tpe_update_field_states())
+        self.tpe_prod.toggled.connect(self._tpe_on_prod_toggled)
+        self.reload_tpe_settings()
 
         scroll.setWidget(self.set_stack)
         outer.addWidget(scroll, 1)
@@ -3418,6 +4010,12 @@ class MainWindow(QMainWindow):
         self.net_pw.setText("123456")
         if hasattr(self, "save_status"):
             self.save_status.hide()
+        if hasattr(self, "tpe_enabled"):
+            self._tpe_apply_values(dict(PTERM_DEFAULTS))
+            self._tpe_status(
+                True,
+                "أُعيدت حقول TPE إلى الافتراضي (تُطبَّق عند الحفظ) / "
+                "Champs TPE réinitialisés (appliqué à l'enregistrement)")
         QMessageBox.information(
             self, "ALASIL",
             "أُعيدت الحقول إلى القيم الافتراضية — اضغط «حفظ التغييرات» للتأكيد.",
@@ -3524,14 +4122,14 @@ class MainWindow(QMainWindow):
             "اختر النشاط الذي تريد تحميل قاعدته — القائمة مقروءة من مجلد "
             "«top data» (ملف مستقل لكل نشاط: مواد غذائية، خرداوات، …):")
         info.setWordWrap(True)
-        info.setStyleSheet("color:#9dbcec;")
+        info.setStyleSheet("color:#718096;")
         v.addWidget(info)
         lw = QListWidget()
         lw.setStyleSheet(
-            "QListWidget{background:#0d1524;border:1px solid #0f3576;"
+            "QListWidget{background:#FFFFFF;border:1px solid #E3EAF4;color:#142B4A;"
             "border-radius:10px;font-size:15px;}"
             "QListWidget::item{padding:10px 12px;}"
-            "QListWidget::item:selected{background:#f2c14e;color:#1b1405;}")
+            "QListWidget::item:selected{background:#E9F1FE;color:#1769E8;}")
         v.addWidget(lw)
 
         def fill_list():
@@ -3553,16 +4151,16 @@ class MainWindow(QMainWindow):
         fill_list()
         v.addWidget(lw)
         status = QLabel("")
-        status.setStyleSheet("color:#ffd76a;font-size:12px;")
+        status.setStyleSheet("color:#142B4A;font-size:12px;")
         v.addWidget(status)
         row = QHBoxLayout()
         open_btn = QPushButton("📂  فتح مجلد top data")
         open_btn.setStyleSheet(
-            "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
+            "background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
         ref_btn = QPushButton("🔄  تحديث القائمة")
         ref_btn.setStyleSheet(
-            "background:#ffffff;color:#12305e;border:1px solid #d5deeb;"
+            "background:#ffffff;color:#142B4A;border:1px solid #E3EAF4;"
             "border-radius:9px;padding:8px 14px;font-weight:700;")
         row.addWidget(open_btn)
         row.addWidget(ref_btn)
@@ -3591,7 +4189,7 @@ class MainWindow(QMainWindow):
         cancel.clicked.connect(dlg.reject)
         load = QPushButton("⬇  تحميل القاعدة المختارة")
         load.setStyleSheet(
-            "background:#f5b942;color:#0a2452;border:none;"
+            "background:#E9A23B;color:#142B4A;border:none;"
             "border-radius:10px;padding:11px 26px;font-weight:900;font-size:15px;")
         btns.addWidget(cancel)
         btns.addWidget(load)
@@ -3678,6 +4276,276 @@ class MainWindow(QMainWindow):
         self.font_val.setText(str(v))
         self.apply_theme(v)
 
+    # ===== إعدادات TPE (المرحلة3B) — ConfigStore فقط · بلا اتصال =====
+    @staticmethod
+    def _tpe_item_text(vid, ar):
+        if vid == "manual":
+            return ("Manual — دفع يدوي (بلا جهاز)" if ar
+                    else "Manual — paiement manuel (sans terminal)")
+        if vid == "simulator":
+            return ("Simulator (للاختبارات فقط)" if ar
+                    else "Simulator (tests seulement)")
+        name = "PAX" if vid == "pax" else vid.capitalize()
+        if ar:
+            return f"{name} (غير متاح — وثائق رسمية مطلوبة)"
+        return f"{name} (indisponible — docs officielles requises)"
+
+    def _tpe_fill_adapter_combo(self):
+        """بناء قائمة المحولات من السجل — غير المتاح يُعطَّل (لا يُفعَّل)."""
+        model = QStandardItemModel()
+        self._tpe_adapter_model = model   # مرجع محفوظ (setModel لا يملكه)
+        for vid in ("manual", "ingenico", "verifone", "pax", "simulator"):
+            try:
+                info = pt_registry.get(vid)
+            except Exception:
+                continue
+            item = QStandardItem(self._tpe_item_text(vid, True))
+            item.setData(vid, Qt.UserRole)   # دور صريح (افتراضي PySide غير UserRole)
+            if not info.available:
+                item.setEnabled(False)
+            model.appendRow(item)
+        self.tpe_adapter.setModel(model)
+        self.tpe_adapter.setCurrentIndex(0)
+
+    def _tpe_sync_simulator_item(self):
+        """المحاكي يُعطَّل في وضع الإنتاج — ليس جهاز دفع حقيقياً."""
+        model = self.tpe_adapter.model()
+        for r in range(model.rowCount()):
+            it = model.item(r)
+            if it.data(Qt.UserRole) == "simulator":
+                try:
+                    available = pt_registry.get("simulator").available
+                except Exception:
+                    available = False
+                it.setEnabled(bool(available)
+                              and not self.tpe_prod.isChecked())
+                break
+
+    def _tpe_on_prod_toggled(self, checked=False):
+        self._tpe_sync_simulator_item()
+        if checked and self.tpe_adapter.currentData() == "simulator":
+            self._tpe_status(
+                False,
+                "Simulator غير متاح في وضع الإنتاج / "
+                "Simulator indisponible en mode production")
+
+    def _tpe_update_field_states(self):
+        """وسيلة الاتصال تفعّل حقولها عند الحاجة فقط."""
+        tcp = self.tpe_transport.currentData() != "serial"
+        self.tpe_host.setEnabled(tcp)
+        self.tpe_port.setEnabled(tcp)
+        self.tpe_serial.setEnabled(not tcp)
+        self.tpe_baud.setEnabled(not tcp)
+
+    def _tpe_status(self, ok, msg):
+        self.tpe_status.setText(msg)
+        self.tpe_status.setStyleSheet(
+            "color:#16A36A;font-weight:700;" if ok
+            else "color:#DC4545;font-weight:700;")
+
+    def _apply_tpe_texts(self):
+        """نصوص ثنائية اللغة لقسم TPE (عند البناء وعند تغيير اللغة)."""
+        if not hasattr(self, "tpe_adapter"):
+            return
+        ar = self.lang == "ar"
+        for b, i in getattr(self, "set_tabs", []):
+            if i == 6:
+                b.setText("  \U0001f4b3  جهاز الدفع الإلكتروني" if ar
+                          else "  \U0001f4b3  Terminal de paiement (TPE)")
+        if hasattr(self, "tpe_group"):
+            self.tpe_group.setTitle(
+                "  \U0001f4b3  جهاز الدفع الإلكتروني (TPE)" if ar
+                else "  \U0001f4b3  Terminal de paiement (TPE)")
+        labels = {
+            "tpe_l_enabled": ("تفعيل نظام TPE", "Activer le système TPE"),
+            "tpe_l_adapter": ("نوع المحول", "Type de terminal"),
+            "tpe_l_transport": ("وسيلة الاتصال", "Moyen de connexion"),
+            "tpe_l_host": ("عنوان IP", "Adresse IP"),
+            "tpe_l_port": ("المنفذ (Port)", "Port"),
+            "tpe_l_serial": ("منفذ Serial / USB", "Port série / USB"),
+            "tpe_l_baud": ("سرعة الاتصال (Baudrate)", "Débit (baudrate)"),
+            "tpe_l_timeout": ("المهلة (ثانية)", "Délai (s)"),
+            "tpe_l_tid": ("Terminal ID", "Terminal ID"),
+            "tpe_l_currency": ("العملة", "Devise"),
+            "tpe_l_prod": ("وضع الإنتاج", "Mode production"),
+        }
+        for attr, (a, f) in labels.items():
+            lbl = getattr(self, attr, None)
+            if lbl is not None:
+                lbl.setText(a if ar else f)
+        if hasattr(self, "tpe_hint"):
+            self.tpe_hint.setText(
+                "اختر المحول ووسيلة الاتصال — تُحفظ الإعدادات في ملف منفصل "
+                "ولا يُنشأ أي اتصال عند فتح هذه الصفحة.\n"
+                "Choisissez le terminal et le moyen de connexion — aucun "
+                "établissement de connexion à l'ouverture de cette page."
+                if ar else
+                "Choisissez le terminal et le moyen de connexion — les "
+                "réglages sont enregistrés dans un fichier séparé et aucune "
+                "connexion n'est établie à l'ouverture de cette page.\n"
+                "اختر المحول ووسيلة الاتصال — حفظ في ملف منفصل بلا اتصال.")
+        if hasattr(self, "tpe_sec"):
+            self.tpe_sec.setText(
+                "\U0001f512  لا تُخزَّن أي بيانات بطاقة (PAN/CVV/تاريخ "
+                "صلاحية) ولا كلمات مرور — إعدادات اتصال فقط.\n"
+                "\U0001f512  Aucune donnée de carte (PAN/CVC) ni mot de "
+                "passe n'est stocké.")
+        if hasattr(self, "tpe_save_btn"):
+            self.tpe_save_btn.setText(
+                "\U0001f4be  حفظ إعدادات TPE" if ar
+                else "\U0001f4be  Enregistrer (TPE)")
+        if hasattr(self, "tpe_reload_btn"):
+            self.tpe_reload_btn.setText(
+                "↺  استعادة من الملف" if ar else "↺  Restaurer")
+        model = self.tpe_adapter.model()
+        for r in range(model.rowCount()):
+            it = model.item(r)
+            vid = it.data(Qt.UserRole)
+            if vid:
+                it.setText(self._tpe_item_text(vid, ar))
+        self._tpe_sync_simulator_item()
+
+    def _tpe_apply_values(self, vals, err=""):
+        """ملء حقول TPE من قاموس إعدادات (ملف أو افتراضات)."""
+        self.tpe_enabled.setChecked(bool(vals.get("pterm.enabled", True)))
+        # وضع الإنتاج أولاً: يحدّد توفر المحاكي قبل اختيار المحول
+        # (إصلاح مراجعة3B:منع عرض محول معطَّل كمُختَار من ملف يدوي)
+        self.tpe_prod.setChecked(bool(vals.get("pterm.production_mode", True)))
+        self._tpe_sync_simulator_item()
+        adapter = vals.get("pterm.adapter", "manual")
+        model = self.tpe_adapter.model()
+        target, found_ok = None, False
+        for r in range(model.rowCount()):
+            it = model.item(r)
+            if it.data(Qt.UserRole) == adapter:
+                target = r
+                found_ok = it.isEnabled()
+                break
+        if target is None or not found_ok:
+            # محول غير متاح في الملف — تحذير + عرض manual (الملف لا يتغير
+            # حتى يضغط المستخدم حفظ)
+            if adapter != "manual":
+                err = ((err + "\n") if err else "") + (
+                    f"محول غير متاح في الملف: {adapter} / "
+                    f"Terminal indisponible dans le fichier: {adapter}")
+            for r in range(model.rowCount()):
+                if model.item(r).data(Qt.UserRole) == "manual":
+                    target = r
+                    break
+        if target is not None:
+            self.tpe_adapter.setCurrentIndex(target)
+        self.tpe_transport.setCurrentIndex(
+            1 if vals.get("pterm.transport", "tcp") == "serial" else 0)
+        self.tpe_host.setText(str(vals.get("pterm.host", "")))
+        try:
+            self.tpe_port.setValue(int(vals.get("pterm.port", 0)))
+        except (TypeError, ValueError):
+            self.tpe_port.setValue(0)
+        self.tpe_serial.setText(str(vals.get("pterm.serial_port", "")))
+        try:
+            self.tpe_baud.setValue(int(vals.get("pterm.baudrate", 9600)))
+        except (TypeError, ValueError):
+            self.tpe_baud.setValue(9600)
+        try:
+            self.tpe_timeout.setValue(float(vals.get("pterm.timeout_s", 60)))
+        except (TypeError, ValueError):
+            self.tpe_timeout.setValue(60.0)
+        self.tpe_tid.setText(str(vals.get("pterm.terminal_id", "")))
+        self.tpe_currency.setText(str(vals.get("pterm.currency", "DZD")))
+        self._tpe_update_field_states()
+        self._tpe_sync_simulator_item()
+        if err:
+            self._tpe_status(False, err)
+        else:
+            self._tpe_status(True, "تمت الاستعادة / Restauré ✓")
+
+    def reload_tpe_settings(self):
+        """استعادة إعدادات TPE من الملف — قراءة فقط بلا أي اتصال."""
+        if not hasattr(self, "tpe_store"):
+            return
+        try:
+            vals = self.tpe_store.as_dict()
+            err = ""
+        except ConfigError as e:
+            vals = dict(PTERM_DEFAULTS)
+            err = str(e)
+        self._tpe_apply_values(vals, err)
+
+    def save_tpe_settings(self):
+        """حفظ إعدادات TPE عبر ConfigStore — يعيد True عند النجاح.
+
+        لا يستدعي أي جهاز أو اتصال — الكتابة في ملف tpe_settings.json فقط.
+        """
+        if not hasattr(self, "tpe_store"):
+            return True
+        values = {
+            "pterm.enabled": self.tpe_enabled.isChecked(),
+            "pterm.adapter": self.tpe_adapter.currentData() or "manual",
+            "pterm.transport": self.tpe_transport.currentData() or "tcp",
+            "pterm.host": self.tpe_host.text().strip(),
+            "pterm.port": int(self.tpe_port.value()),
+            "pterm.serial_port": self.tpe_serial.text().strip(),
+            "pterm.baudrate": int(self.tpe_baud.value()),
+            "pterm.timeout_s": float(self.tpe_timeout.value()),
+            "pterm.terminal_id": self.tpe_tid.text().strip(),
+            "pterm.currency": self.tpe_currency.text().strip(),
+            "pterm.production_mode": self.tpe_prod.isChecked(),
+        }
+        #1) سياسة الواجهة: لا تفعيل محول غير متاح (السجل مصدر الحقيقة)
+        vid = values["pterm.adapter"]
+        try:
+            info = pt_registry.get(vid)
+            avail = bool(info and info.available)
+        except Exception:
+            avail = False
+        if not avail:
+            msg = (f"محول غير متاح: {vid} / Terminal indisponible: {vid}")
+            self._tpe_err = msg
+            self._tpe_status(False, msg)
+            return False
+        #2) المحاكي ليس جهازاً حقيقياً — لا يُفعَّل مع وضع الإنتاج
+        if vid == "simulator" and values["pterm.production_mode"]:
+            msg = ("لا يمكن تفعيل Simulator في وضع الإنتاج — ألغِ وضع "
+                   "الإنتاج أو اختر Manual.\n"
+                   "Simulator impossible en mode production — "
+                   "désactivez-le ou choisissez Manual.")
+            self._tpe_err = msg
+            self._tpe_status(False, msg)
+            return False
+        #3) التحقق من القيم — مصدر واحد: ConfigStore (لا تكرار للقواعد هنا)
+        try:
+            self.tpe_store.set_many(values)
+        except ConfigError as e:
+            if "تالف" not in str(e):
+                # خطأ تحقق عادي — الملف سليم ولا يُلمس
+                self._tpe_err = str(e)
+                self._tpe_status(False, str(e))
+                return False
+            # ملف تالف: ضغطة أولى تنبيه · ثانية يُعاد إنشاؤه
+            # (لا محتوى قابل للقراءة يُفقد أصلاً)
+            if not getattr(self, "_tpe_corrupt_ack", False):
+                self._tpe_corrupt_ack = True
+                self._tpe_err = str(e)
+                self._tpe_status(
+                    False, str(e) + "\nاضغط حفظ مجدداً لإعادة إنشاء الملف"
+                    " / Réenregistrez pour recréer le fichier")
+                return False
+            try:
+                Path(self.tpe_store.path).unlink(missing_ok=True)
+            except OSError:
+                pass
+            try:
+                self.tpe_store.set_many(values)
+            except ConfigError as e2:
+                self._tpe_err = str(e2)
+                self._tpe_status(False, str(e2))
+                return False
+        self._tpe_corrupt_ack = False
+        self._tpe_err = ""
+        self._tpe_status(
+            True, "تم حفظ إعدادات TPE ✓ / Réglages TPE enregistrés ✓")
+        return True
+
     def reload_settings(self):
         self._rebuild_password_rows()
         self._refresh_bt_label()
@@ -3695,7 +4563,8 @@ class MainWindow(QMainWindow):
             self.net_port.setValue(int(db.get_setting("net_port", "9876") or 9876))
         except ValueError:
             self.net_port.setValue(9876)
-        self.net_pw.setText(db.get_setting("net_password", "123456"))
+        self.net_pw.setText(db.get_setting("net_password", ""))
+        self.net_pw.setPlaceholderText("8 أحرف على الأقل (إلزامي للخادم/العميل)")
         try:
             fs = int(db.get_setting("font_size", "13") or 13)
         except ValueError:
@@ -3713,7 +4582,7 @@ class MainWindow(QMainWindow):
             )
         elif st["expired"]:
             self.lic_lbl.setText(
-                "⚠️ انتهت الفترة التجريبية (3 أيام) — أدخل كود التفعيل "
+                f"⚠️ انتهت الفترة التجريبية ({license_mod.TRIAL_DAYS} يوماً) — أدخل كود التفعيل "
                 "أدناه (للمدير) أو عند تسجيل الدخول."
             )
         else:
@@ -3723,14 +4592,29 @@ class MainWindow(QMainWindow):
                 "البرنامج يعمل بشكل كامل بدون تفعيل حتى الانتهاء."
             )
 
+        if hasattr(self, "reload_tpe_settings"):
+            self.reload_tpe_settings()
+
     def activate_from_settings(self):
         ok, msg = license_mod.activate(self.act_code.text())
+        try:
+            db.audit_event(
+                "license.activate", entity="license",
+                user_id=(self.user or {}).get("id"),
+                after={"machine": license_mod.machine_id(),
+                       "status": (license_mod.activation_status()
+                                  or {}).get("status"),
+                       **({} if ok else {"error": str(msg)})},
+                result="ok" if ok else "fail")
+        except Exception:
+            pass  # التدقيق لا يعطل التفعيل
         if ok:
             QMessageBox.information(self, "التفعيل", msg)
             self.act_code.clear()
         else:
             QMessageBox.warning(self, "التفعيل", msg)
         self.reload_settings()
+        self._update_lic_chip()
 
     def open_activation_request(self):
         dlg = ActivationRequestDialog(self)
@@ -3790,9 +4674,32 @@ class MainWindow(QMainWindow):
         db.set_setting("net_mode", modes[self.net_mode.currentIndex()])
         db.set_setting("net_host", self.net_host.text().strip())
         db.set_setting("net_port", str(self.net_port.value()))
-        db.set_setting("net_password", self.net_pw.text().strip() or "123456")
+        # §10: بلا افتراضي ضعيف — كلمة فارغة = الإبقاء على الحالية
+        # (وضع مستقل لا يحتاج كلمة؛ الخادم يرفض غير القوي عند التشغيل)
+        _pw_new = self.net_pw.text().strip()
+        if _pw_new and len(_pw_new) < 8:
+            QMessageBox.warning(
+                self, "الشبكة",
+                "كلمة سر الشبكة:8 أحرف على الأقل (اتركها فارغة للإبقاء "
+                "على الحالية).")
+            return
+        if _pw_new:
+            db.set_setting("net_password", _pw_new)
         self.apply_theme(self.font_slider.value())
         self._apply_network()
+        # إعدادات TPE ضمن الحفظ العام — تُحفظ LAST: فشلها يمنع رسالة النجاح.
+        # السلوك الموثَّق (مراجعة3B): باقي الإعدادات سبقت وحُفظت — التحذير
+        # يعلن الحفظ الجزئي صراحةً (متوقَّع) ولا تظهر رسالة نجاح.
+        if hasattr(self, "tpe_store") and not self.save_tpe_settings():
+            QMessageBox.warning(
+                self, "TPE",
+                "حُفظت إعدادات البرنامج الأخرى — تعذّر حفظ إعدادات TPE "
+                "(بقيت على قيمها السابقة):\n"
+                "Autres réglages enregistrés — échec des réglages TPE "
+                "(inchangés):\n"
+                + (getattr(self, "_tpe_err", "") or
+                   "تعذّر حفظ إعدادات TPE / Enregistrement TPE impossible"))
+            return
         if hasattr(self, "l_tax"):
             self.l_tax.setText(f"الضريبة {self.set_tax.value():.0f}%" if self.lang == "ar" else f"TVA {self.set_tax.value():.0f}%")
         self.refresh_cart()
@@ -3850,7 +4757,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ إنشاء بطاقة عميل")
-        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_customer())
         self.c_search = QLineEdit(); self.c_search.setPlaceholderText("بحث عن عميل...")
         self.c_search.textChanged.connect(self.reload_customers)
@@ -3926,7 +4833,11 @@ class MainWindow(QMainWindow):
         f.addRow("المبلغ", sp)
         ok = QPushButton("تأكيد التسديد")
         def go():
-            db.pay_debt(cid, sp.value())
+            try:
+                db.pay_debt(cid, sp.value(), user_id=self.user.get("id"))
+            except ValueError as e:
+                QMessageBox.warning(dlg, "تسديد", str(e))
+                return
             dlg.accept()
             try:
                 db.settle_paid_reminders()
@@ -3958,7 +4869,7 @@ class MainWindow(QMainWindow):
         ]:
             f.addRow(lab, wdg)
         save = QPushButton("حفظ وإصدار البطاقة")
-        save.setStyleSheet("background:#f2c14e;color:#1b1405;padding:10px;border-radius:8px;font-weight:800;")
+        save.setStyleSheet("background:#1769E8;color:#ffffff;padding:10px;border-radius:8px;font-weight:800;")
         def go():
             if not name.text().strip():
                 QMessageBox.warning(dlg, "ALASIL", "أدخل اسم العميل")
@@ -3987,12 +4898,12 @@ class MainWindow(QMainWindow):
         title.setObjectName("pageTitle")
         title.setObjectName("pageTitle")
         add = QPushButton("+ اختصاص جديد")
-        add.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
+        add.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:12px;padding:8px 16px;font-weight:700;")
         add.clicked.connect(lambda: self.edit_spec())
         top.addWidget(title); top.addStretch(); top.addWidget(add)
         lay.addLayout(top)
         hint = QLabel("كل اختصاص له مكتب صور خاص (غلاف + معرض). مثال: خرداوات، ملابس، مواد غذائية…")
-        hint.setStyleSheet("color:#9dbcec;")
+        hint.setStyleSheet("color:#718096;")
         lay.addWidget(hint)
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
         self.specs_host = QWidget()
@@ -4022,7 +4933,7 @@ class MainWindow(QMainWindow):
         f.setFixedSize(210 + max(0, fs - 16), 250 + max(0, fs - 16))
         v = QVBoxLayout(f)
         cover = QLabel(); cover.setAlignment(Qt.AlignCenter); cover.setFixedHeight(110)
-        cover.setStyleSheet(f"background:{s.get('color') or '#0d6ae0'};border-radius:12px;color:white;font-size:36px;")
+        cover.setStyleSheet(f"background:{s.get('color') or '#1769E8'};border-radius:12px;color:white;font-size:36px;")
         p = resolve_img(s.get("cover") or "")
         if p.is_file():
             cover.setPixmap(QPixmap(str(p)).scaled(190, 105, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
@@ -4030,10 +4941,10 @@ class MainWindow(QMainWindow):
             cover.setText(s.get("emoji") or "🏪")
         v.addWidget(cover)
         n = QLabel(f"{s.get('emoji','')}  {s['name_ar']}")
-        n.setStyleSheet("font-weight:800;color:#eaf2ff;")
+        n.setStyleSheet("font-weight:800;color:#E9F1FE;")
         v.addWidget(n)
         d = QLabel(s.get("notes") or s.get("name_fr") or "")
-        d.setStyleSheet("color:#9dbcec;")
+        d.setStyleSheet("color:#718096;")
         d.setWordWrap(True)
         v.addWidget(d)
         nimg = len(db.spec_images(s["id"]))
@@ -4041,7 +4952,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         office = QPushButton("مكتب الصور")
         office.setCursor(Qt.PointingHandCursor)
-        office.setStyleSheet("background:#f2c14e;color:#1b1405;border:none;border-radius:10px;padding:6px;font-weight:700;")
+        office.setStyleSheet("background:#1769E8;color:#ffffff;border:none;border-radius:10px;padding:6px;font-weight:700;")
         office.clicked.connect(lambda _, x=s: self.open_photo_office(x))
         ed = QPushButton("✎")
         ed.clicked.connect(lambda _, x=s: self.edit_spec(x))
@@ -4061,7 +4972,7 @@ class MainWindow(QMainWindow):
         ar = QLineEdit(s["name_ar"] if s else "")
         fr = QLineEdit(s["name_fr"] if s else "")
         em = QLineEdit(s["emoji"] if s else "🏪")
-        col = QLineEdit(s["color"] if s else "#1A4B8C")
+        col = QLineEdit(s["color"] if s else "#1769E8")
         notes = QLineEdit(s["notes"] if s else "")
         f.addRow("الاسم عربي", ar)
         f.addRow("Nom FR", fr)
@@ -4069,7 +4980,7 @@ class MainWindow(QMainWindow):
         f.addRow("لون", col)
         f.addRow("وصف", notes)
         save = QPushButton(self.t("save"))
-        save.setStyleSheet("background:#f2c14e;color:#1b1405;padding:8px;border-radius:8px;")
+        save.setStyleSheet("background:#1769E8;color:#ffffff;padding:8px;border-radius:8px;")
         def go():
             if not ar.text().strip():
                 return
@@ -4083,7 +4994,7 @@ class MainWindow(QMainWindow):
         f.addRow(save)
         if s:
             rm = QPushButton("حذف الاختصاص")
-            rm.setStyleSheet("color:#b91c1c;")
+            rm.setStyleSheet("color:#DC4545;")
             rm.clicked.connect(lambda: (db.delete_spec(s["id"]), dlg.accept(), self.reload_specs()))
             f.addRow(rm)
         dlg.exec()
@@ -4120,7 +5031,7 @@ class MainWindow(QMainWindow):
             ed.setPlaceholderText("كلمة سر جديدة")
             btn = QPushButton("تغيير")
             btn.setStyleSheet(
-                "background:#f5b942;color:#1f2937;border:none;"
+                "background:#E9A23B;color:#142B4A;border:none;"
                 "border-radius:8px;padding:8px 16px;font-weight:800;"
             )
             btn.clicked.connect(
@@ -4175,12 +5086,18 @@ class MainWindow(QMainWindow):
         self.hold_btn.setText("F9\n💾\nحفظ")
         self.clr_btn.setText("🗑\nإلغاء")
         self.menu_btn.setText("☰   القائمة" if lg == "ar" else "☰  Menu")
+        if hasattr(self, "quit_btn"):
+            self.quit_btn.setText("خروج" if lg == "ar" else "Quitter")
+        if hasattr(self, "calc_btn"):
+            self.calc_btn.setText("🖩  حاسبة" if lg == "ar" else "🖩  Calculatrice")
         self.rebuild_nav_menu()
         self.rebuild_sidebar()
         cur = self.pages.currentIndex() if hasattr(self, "pages") else 0
         for key, pg in self._nav_map:
             if pg == cur:
-                self.page_chip.setText("▸  " + self.nav_label(key))
+                self.page_chip.setText(self.nav_label(key))
+                if hasattr(self, "page_sub"):
+                    self.page_sub.setText(self.nav_label(key, other=True))
                 break
         if hasattr(self, "pos_title"):
             self.pos_title.setText(self.nav_label("pos"))
@@ -4195,6 +5112,8 @@ class MainWindow(QMainWindow):
         self.refresh_products()
         self.refresh_cart()
         self.refresh_stats()
+        if hasattr(self, "_apply_tpe_texts"):
+            self._apply_tpe_texts()
         self.tick()
         self._fit_top()
 
@@ -4247,6 +5166,7 @@ class MainWindow(QMainWindow):
             return
         cands = [
             self.page_chip,
+            getattr(self, "page_sub", None),
             getattr(self, "user_lbl", None),
         ]
         for c in cands:
@@ -4292,7 +5212,7 @@ class SplashWindow(QWidget):
         self.setWindowTitle("ALASIL POS")
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         pal = self.palette()
-        pal.setColor(QPalette.Window, QColor("#12151a"))
+        pal.setColor(QPalette.Window, QColor("#0E1729"))
         self.setAutoFillBackground(True)
         self.setPalette(pal)
         self.resize(640, 380)
@@ -4300,13 +5220,13 @@ class SplashWindow(QWidget):
         lay.setContentsMargins(40, 36, 40, 36)
         logo = QLabel("ALASIL POS")
         logo.setAlignment(Qt.AlignCenter)
-        logo.setStyleSheet("color:#ffd700;font-size:42px;font-weight:900;")
+        logo.setStyleSheet("color:#FFFFFF;font-size:42px;font-weight:900;")
         sub = QLabel("نظام نقاط البيع — جاري التجميع")
         sub.setAlignment(Qt.AlignCenter)
-        sub.setStyleSheet("color:#cfe0fb;font-size:16px;")
+        sub.setStyleSheet("color:#DCE5F3;font-size:16px;")
         self.msg = QLabel("بدء التشغيل...")
         self.msg.setAlignment(Qt.AlignCenter)
-        self.msg.setStyleSheet("color:#9dbcec;font-size:14px;padding-top:18px;")
+        self.msg.setStyleSheet("color:#8FA3C2;font-size:14px;padding-top:18px;")
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
@@ -4314,10 +5234,10 @@ class SplashWindow(QWidget):
         self.bar.setFormat("%p%")
         self.bar.setMinimumHeight(22)
         self.bar.setStyleSheet(
-            "QProgressBar{background:#2a2e35;border:1px solid #1b58c0;border-radius:8px;"
+            "QProgressBar{background:#142B4A;border:1px solid #1257C4;border-radius:8px;"
             "color:#fff;font-weight:800;text-align:center;}"
             "QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,"
-            "stop:0 #16a34a, stop:1 #ffd700);border-radius:7px;}"
+            "stop:0 #16A36A, stop:1 #142B4A);border-radius:7px;}"
         )
         lay.addStretch()
         lay.addWidget(logo)
@@ -4343,7 +5263,7 @@ class SplashWindow(QWidget):
                     # خطأ قاعدة البيانات لا يُبتلع بصمت (شرط10.9)
                     self._timer.stop()
                     self.msg.setText(f"خطأ في قاعدة البيانات: {ex}")
-                    self.msg.setStyleSheet("color:#fca5a5;")
+                    self.msg.setStyleSheet("color:#DC4545;")
                     QMessageBox.critical(
                         self, "ALASIL",
                         f"تعذّر فتح قاعدة البيانات:\n{ex}\n\n"
@@ -4374,6 +5294,15 @@ def main():
         pass
     font = QFont("Segoe UI", 10)
     app.setFont(font)
+    # تحميل الهوية على مستوى التطبيق منذ البداية — شاشات الدخول/البداية/القفل
+    # تظهر منسّقة قبل إنشاء النافذة الرئيسية (تطابق حجم18 افتراضياً؛
+    # apply_theme يعيد التحميل بالحجم/الثيم المحفوظ بعد الدخول)
+    try:
+        _tpl0 = (ROOT / "styles.qss").read_text(encoding="utf-8")
+        app.setStyleSheet(_tpl0.format(
+            base=18, sm=18, md=21, lg=25, xl=30, xxl=36, xs=12, xxxl=48))
+    except Exception:
+        pass
     holder = {"win": None, "login": None, "act": None, "splash": None}
 
     def start(user):
