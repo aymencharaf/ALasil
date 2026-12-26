@@ -1,0 +1,10 @@
+test_allowlist_sensitive_keys_and_error_redaction (__main__.NetworkGate.test_allowlist_sensitive_keys_and_error_redaction) ... ok
+test_bad_auth_limited_across_parallel_new_connections (__main__.NetworkGate.test_bad_auth_limited_across_parallel_new_connections) ... ok
+test_malformed_auth_and_arguments_are_safe_errors (__main__.NetworkGate.test_malformed_auth_and_arguments_are_safe_errors) ... ok
+test_replay_concurrent_same_nonce (__main__.NetworkGate.test_replay_concurrent_same_nonce) ... ok
+test_worker_bound_returns_503_and_recovers (__main__.NetworkGate.test_worker_bound_returns_503_and_recovers) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.904s
+
+OK

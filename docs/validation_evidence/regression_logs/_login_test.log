@@ -1,0 +1,103 @@
+ok: fresh: admin/admin authenticates
+ok: fresh: admin role/perms
+ok: fresh: admin has no forced password change
+ok: fresh: admin123/123 authenticates
+ok: fresh: admin123 role cashier
+ok: fresh: admin123 perms (pos,sales,wholesale,customers)
+ok: fresh: admin123 has no forced password change
+ok: fresh: admin wrong password rejected
+ok: fresh: admin123 wrong password rejected
+ok: fresh: unknown user rejected
+ok: fresh: legacy employe/emp123 still authenticates
+ok: fresh: legacy employe still forces change (untouched)
+ok: fresh: admin123 visible in AdminHub list
+ok: legacy: admin/admin works, flag cleared
+ok: legacy: admin123/123 works, flag cleared
+ok: plaintext: admin/admin works after migration
+ok: plaintext: flag cleared for default password
+ok: changed: custom password preserved across init_db
+ok: changed: default no longer works once deliberately changed
+ok: UI: employee quick-fill button exists
+ok: UI: employee quick-fill prefills admin123 (got 'admin123')
+ok: UI: manager quick-fill prefills admin (got 'admin')
+ok: UI: try_login admin/admin reaches app
+ok: UI: try_login admin123/123 reaches app
+ok: UI: wrong password shows error, no dialog
+ok: pw section: precondition admin/admin
+This plugin does not support propagateSizeHints()
+ok: pw section: admin sees password section (1)
+ok: pw section: rows for admin & admin123 (['admin', 'admin123', 'employe'])
+ok: pw section: admin123 new password works
+ok: pw section: old admin123 password rejected
+ok: pw section: field cleared after change
+ok: pw section: success message shown
+ok: pw section: no forced change flag
+ok: pw section: short password warns
+ok: pw section: admin password unchanged after short attempt
+ok: pw section: admin new password works
+ok: pw section: old admin password rejected
+ok: pw section: cashier login with new password
+This plugin does not support propagateSizeHints()
+ok: pw section: hidden for cashier (0)
+ok: pw section: runtime guard warns for cashier
+ok: pw section: admin password unchanged after blocked attempt
+ok: bt: file loads with >=7 types (got 10)
+ok: bt: unique ids
+ok: bt: contains «مواد غذائية»
+ok: bt: contains «خرداوات عامة»
+ok: bt: contains «ملابس واحذية»
+ok: bt: contains «عطور واكسيسوار»
+ok: bt: contains «قطع غيار السيارات والشاحنات»
+ok: bt: contains «لوازم الخياطة»
+ok: bt: every type has categories
+ok: bt: every type has units
+ok: bt: admin authenticates on fresh db
+ok: bt: demo data cleared on apply
+ok: bt: demo mode off after apply
+ok: bt: all-category first at id=1 (['الكل', 'أقمشة'])
+ok: bt: category «أقمشة» installed
+ok: bt: category «خيوط» installed
+ok: bt: category «أزرار» installed
+ok: bt: category «سحابات» installed
+ok: bt: category «إبر وماكينات» installed
+ok: bt: category «تطريز وشرائط» installed
+ok: bt: category «مقصات وأدوات» installed
+ok: bt: category «دبابيس وإكسسوارات» installed
+ok: bt: active_specialty recorded
+ok: bt: demo products cleared
+ok: bt: specialty unit merged
+ok: bt: employee authenticates on fresh db
+ok: bt: non-admin rejected
+ok: bt: unknown id rejected
+ok: bt: second apply not demo path
+ok: bt: backup file exists (/tmp/alasil_login_r6d1w1fo/backups/alasil_before_specialty_20261225_154937.db)
+ok: bt: product survives specialty switch
+ok: bt: product re-homed to first specialty category
+ok: bt: active_specialty updated on re-apply
+This plugin does not support propagateSizeHints()
+ok: bt UI: admin sees section (1)
+ok: bt UI: load-database button present
+This plugin does not support propagateSizeHints()
+ok: bt UI: dialog lists all types from top data (10)
+ok: bt UI: success message shown
+ok: bt UI: clothing applied through the UI
+This plugin does not support propagateSizeHints()
+ok: bt UI: hidden for cashier (0)
+ok: bt UI: runtime guard warns for cashier
+ok: bt UI: specialty unchanged after blocked attempt
+ok: frozen: admin/admin works only for first-run setup
+ok: frozen: first run forces a secure password (must_change_pw=1)
+ok: frozen: admin password stored as bcrypt hash
+ok: frozen: no demo account admin123 (weak default removed)
+ok: frozen: no demo account employe (weak default removed)
+ok: frozen: admin123/123 does not authenticate
+ok: frozen: employe/emp123 does not authenticate
+ok: frozen: forced-change flag survives re-init
+ok: frozen: default password gone after the forced change
+ok: frozen: new secure password works, flag cleared
+ok: frozen: custom password preserved across init_db
+ok: frozen: legacy default re-flagged for forced change
+ok: sanity
+ok: frozen: forced password-change dialog wired at login
+=== LOGIN TEST RESULT ===
+ALL OK

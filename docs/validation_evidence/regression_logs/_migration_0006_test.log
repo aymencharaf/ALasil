@@ -1,0 +1,16 @@
+   [عزل] APPDATA=/tmp/alasil_m0006_0qx770sn
+   [عزل] WORK=/tmp/step0006_m62xow30
+OK: checksums0000–0005 ثابتة +0006=bc3d3f7c87cf… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: تطابق الوثيقة: _PO_0006_SQL = كتلة §3.5
+   integrity_check(new) = ok
+OK: قاعدة חדשה: applied11 ·4جداول11+7+9+7 · فهارسان · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات) · integrity ok
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة: بصمة Identical ·0 أوامر شراء · integrity ok
+   integrity_check(legacy بعد) = ok
+OK: استلام جزئي4+4+2=10 · تجاوز مرفوض CHECK×2 · UNIQUE بند/سند · سند بلا PO متعدد · ذرّية ROLLBACK · CASCADE · NO ACTION · NOT NULL×6 · فهارسان
+OK: إعادة تشغيل: skipped7 · بلا تغيير
+OK: فشل محقَّن بعد0006:0006 مطبَّق · الفاشل رُجع · خطأ مسجَّل
+   البوابة: فشل الترحيل 0006_purchase_orders: بنية جداول المشتريات غير مطابقة للتصميم المعتمد — أُوقف0006 (لا يُ…
+   integrity_check(bad) = ok
+OK: بنية غير مطابقة: إيقاف + بلا تسجيل + الجدول كما هو + خطأ مسجَّل
+ALL OK

@@ -1,0 +1,11 @@
+This plugin does not support propagateSizeHints()
+OK: network + category chips removed
+OK: remaining structure intact (banner/ticket/search/keys)
+This plugin does not support propagateSizeHints()
+OK: Enter on exact barcode → added + beep + cleared
+This plugin does not support propagateSizeHints()
+OK: unique name → added silently
+OK: ambiguous name → message, no wrong add
+OK: missing / non-wholesale → warning, no add
+OK: count chip + empty state
+ALL OK

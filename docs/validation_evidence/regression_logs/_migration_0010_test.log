@@ -1,0 +1,18 @@
+   [عزل] APPDATA=/tmp/alasil_m0010_9z_2rar0
+   [عزل] WORK=/tmp/step0010_yfnr7d2d
+OK: checksums0000–0009 ثابتة +0010=dcb96a6ecc53… · registry=11
+OK: تطابق الوثيقة §6.2 · OR-IGNORE لصف MAIN فقط (ممنوع على الأرصدة) · لا UPDATE/DELETE على products
+   _sync_ready() = True — خطافات database.py + warehouses.py موجودة
+OK: شرط §7.1/§7.2: خطافات المرآة موصولة في database.py → الجاهزية True (التفعيل يسبق النقل — محقق بالبناء)
+   integrity_check(new) = ok
+OK: قاعدة جديدة (بلا products): applied11 بما فيها0010 · بلا نقل (حارس الجدول الغائب) · بلا خطأ في migration_errors
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة:0010 مطبَّق + نقل24/24 إلى MAIN · إعادة تشغيل skipped11 بلا تكرار · بصمة البيانات القديمة Identical · لا خطأ مسجَّل
+OK: النقل: تغطية4/4 · هامش1e-6=0 · NULL→0 ·3.3333333333 Identical · SUM متطابق · products Identical · idempotent
+   الفشل المتوقع: فشل تحقق0010: 1 منتج خارج هامش 1e-6 من products.stock — رُجع النقل كاملاً (لا جز…
+OK: فشل التحقق: استثناء صريح + ROLLBACK كامل (لا جزئية) · الحالة Identical قبل/بعد
+   البوابة: 0010_warehouse_backfill مؤجَّل — محاكاة اختبار: خطاف غير موصول (شرط ترتيب: تفعيل sync_main…
+OK: _fn_0010: بدون جاهزية (محاكاة) → MigrationDeferredError بشرط الترتيب §7.1/§7.2 · البوابة تبقى فعّالة
+OK: المحرك بعد التطبيق الكامل: skipped11 · بلا تسجيل جديد · البيانات المنسوخة Identical
+OK: فشل محقَّن بعد0010:0000–0010 مطبَّقة · الفاشل وحده رُجع + مسجَّل
+ALL OK

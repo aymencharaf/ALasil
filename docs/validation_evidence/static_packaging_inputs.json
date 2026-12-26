@@ -1,0 +1,39 @@
+{
+  "scope": "Static declared build inputs only, not compiled Windows artifact verification",
+  "declared_inputs": [
+    {
+      "source": "styles.qss",
+      "destination": ".",
+      "exists": true,
+      "resolved_inside_project": true
+    },
+    {
+      "source": "styles_dark.qss",
+      "destination": ".",
+      "exists": true,
+      "resolved_inside_project": true
+    },
+    {
+      "source": "assets",
+      "destination": "assets",
+      "exists": true,
+      "resolved_inside_project": true
+    },
+    {
+      "source": "business_types.json",
+      "destination": ".",
+      "exists": true,
+      "resolved_inside_project": true
+    },
+    {
+      "source": "specializations.json",
+      "destination": ".",
+      "exists": true,
+      "resolved_inside_project": true
+    }
+  ],
+  "extra_top_data_exists": true,
+  "ico_files": 0,
+  "translation_python_module_exists": true,
+  "client_spec_has_icon_argument": false
+}

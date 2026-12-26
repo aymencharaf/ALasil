@@ -149,11 +149,11 @@ def main():
     assert win.inv_tpl == "navy", "inv_tpl updated on click"
     assert db.get_setting("invoice_template") == "navy", "setting saved"
     assert navy.isChecked() and not teal.isChecked(), "checked states"
-    assert "#f2c14e" in navy.styleSheet(), "selected button visibly styled"
-    assert "#f2c14e" not in teal.styleSheet(), "unselected not gold"
+    assert "#1769E8" in navy.styleSheet(), "selected button visibly styled"
+    assert "#1769E8" not in teal.styleSheet(), "unselected not blue"
     assert opened.get("navy"), f"auto preview opens: {opened}"
     assert opened.get("title") == "فاتورة — نموذج الشركات", opened
-    ok("template buttons: click → setting + gold style + auto preview")
+    ok("template buttons: click → setting + blue style + auto preview")
 
     print("ALL OK")
 

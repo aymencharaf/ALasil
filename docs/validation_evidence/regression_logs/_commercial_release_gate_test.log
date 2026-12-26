@@ -1,0 +1,14 @@
+test_client_guard_rejects_vendor_data_and_actual_key_bytes (__main__.CommercialGate.test_client_guard_rejects_vendor_data_and_actual_key_bytes) ... ok
+test_client_spec_enforces_analysis_guard_and_no_vendor_modules (__main__.CommercialGate.test_client_spec_enforces_analysis_guard_and_no_vendor_modules) ... ok
+test_expired_license_does_not_modify_customer_database (__main__.CommercialGate.test_expired_license_does_not_modify_customer_database) ... ok
+test_isolated_signed_plans_binding_expiry_and_corrupt_state (__main__.CommercialGate.test_isolated_signed_plans_binding_expiry_and_corrupt_state) ... ok
+test_receipts_escape_stored_text_and_confine_export_paths (__main__.CommercialGate.test_receipts_escape_stored_text_and_confine_export_paths) ... ok
+test_startup_dpi_policy_precedes_application_and_trial_copy_is_dynamic (__main__.CommercialGate.test_startup_dpi_policy_precedes_application_and_trial_copy_is_dynamic) ... ok
+test_thermal_qr_has_deterministic_accessible_label (__main__.CommercialGate.test_thermal_qr_has_deterministic_accessible_label) ... ok
+test_tpe_exception_text_not_persisted_and_unknown_never_resent (__main__.CommercialGate.test_tpe_exception_text_not_persisted_and_unknown_never_resent) ... ok
+test_vendor_corrupt_key_is_never_overwritten_and_creation_is_private (__main__.CommercialGate.test_vendor_corrupt_key_is_never_overwritten_and_creation_is_private) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.217s
+
+OK

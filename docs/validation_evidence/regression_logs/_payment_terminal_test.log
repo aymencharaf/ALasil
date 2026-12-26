@@ -1,0 +1,19 @@
+OK: K1) amount_minor=int مُvalidated · ترتيب Dataclass إلزامي←افتراضي · رفض bool/float/0/مفتاح فارغ
+OK: K2) registry: simulator متاح/غير إنتاجي · ingnico/verifone/pax available=False بلا إنشاء · رسالة الوثائق الرسمية واضحة
+OK: K3) Simulator مرفوض افتراضياً في وضع الإنتاج · مقبول بـallow_non_production فقط
+OK: K4a) إعادة تقديم نفس المفتاح: بلا استدعاء جهاز · خصم واحد · مفتاح لطلب مختلف مرفوض
+OK: K4b) Timeout: لا إعادة بلا استعلام · الاستعلام أعاد APPROVED بلا خصم ثانٍ (Idempotency حقيقية)
+OK: K6c) فشل قبل الإرسال (sent=False): إعادة بنفس المفتاح مسموحة وخصم واحد فقط
+OK: K6d) انقطاع أثناء العملية: UNKNOWN+تسوية · ممنوع إعادة · رفض CANCELLED بالقرار · لا خصم إضافي
+OK: K4c) استعلام غير مدعوم → تسوية إجبارية · رفض إعادة · رفض قبول يدوي · رفض تحويل مجهول إلى CANCELLED (تصحيح1)
+OK: K5a) مفتاحان متزامنان: واحدة نجحت + ConcurrencyError · خصم واحد · لا تزامن على الجهاز (max_concurrent=1)
+OK: K5b)5 خيوط بنفس المفتاح: خصم واحد · استدعاء جهاز واحد · البقية ConcurrencyError أو replay معتمد
+OK: K7/K8) DECLINED/UNKNOWN سليمان · حالات نهائية مُحميّة · query على منتهٍ بلا استدعاء · مجموعتا الحالات معلَنة
+OK: K7b) CANCELLED المؤكد متاح فقط مع إثبات عدم الإرسال (sent=False)
+OK: K7c) تصريح الجهاز TIMEOUT كحالة مُعادَلة · منع إعادة · الاستعلام يحسم إلى DECLINED نهائياً
+OK: K9a) TcpTransport: إرسال/استقبال صدى · قبل الفتح يُرفض · انقطاع الطرف الآخر → TransportError
+OK: K9b) LoopbackTransport: صدى + انقطاع الطرف + غلق آمن
+OK: K9c) SerialTransport بلا pyserial → PaymentError واضح (بلا تبعيات خارجية)
+OK: K9d) UsbTransport بلا pyusb → PaymentError واضح
+OK: K10) النواة بلا Qt ولا database في sys.modules
+ALL OK

@@ -48,7 +48,8 @@ def main():
 
     # Visit every page in the stack
     n = win.pages.count()
-    names = ["pos", "products", "cats", "sales", "reports", "customers", "specs", "admin", "settings", "wholesale"]
+    names = ["pos", "products", "cats", "sales", "reports", "customers", "specs", "admin", "settings", "wholesale",
+             "reminders", "dashboard"]
     for i in range(n):
         try:
             win.goto_page(i)

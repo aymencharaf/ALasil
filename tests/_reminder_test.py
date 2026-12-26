@@ -161,7 +161,7 @@ def main():
     app.processEvents()
 
     check("صفحة تذكيرات الديون موجودة في المكدس",
-          win.pages.count() >= 11 and win.pages.count() - 1 == 10,
+          win.pages.count() >= 12 and win.pages.count() - 2 == 10,
           str(win.pages.count()))
     win.goto_page(10)
     app.processEvents()

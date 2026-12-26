@@ -1,65 +1,97 @@
-# تغليف ALASIL (POS + أدوات البائع)
+# ALASIL POS — بناء العميل وأداة البائع (AL2 / Ed25519)
 
-## التشغيل من المصدر
-```
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt   # (لينكس: .venv/bin/pip)
-.venv/bin/python main.py                        # الواجهة
-.venv/bin/python "ALASIL ACTIV/license_gen.py"  # أداة كود التفعيل (للبائع فقط)
-```
+> هذه التعليمات لا تثبت نجاح البناء أو صلاحية الإصدار التجاري. النتيجة الفعلية
+> الحالية والموانع في **COMMERCIAL_RELEASE_GATE.md**. Linux لا يبني ملف Windows
+> صحيحاً عبر PyInstaller؛ لا تُسلّم مخرجات Linux كأنها `.exe`.
 
-## بناء الملف التنفيذيين (ويندوز)
-```
-pip install pyinstaller
-pyinstaller --noconfirm "ALASIL POS.spec"          # → dist\ALASIL POS\ALASIL POS.exe (مجلد)
-pyinstaller --noconfirm "ALASIL_License_Gen.spec"  # → dist\ALASIL_License_Gen.exe (ملف واحد)
-```
-- على ويندوز يأخذ PyInstaller `python311.dll` تلقائياً من الـ venv — لا يحتاج أي إعداد إضافي.
-- المفاتيح والبيانات تُنسخ من المواضع الموضّحة في `*.spec` (styles.qss، assets، business_types.json).
+## فصل المنتجين والمفاتيح
 
-### ملاحظات بناء لينكس (بيئة الاختبار هذه)
-- libpython يُبنى من مصدر CPython 3.11.2 مع `--enable-shared` + وحدات builtin الـ61 عبر
-  `Modules/Setup.local` (بما فيها `zlib` المرتبط بـ libz.fPIC و`pyexpat`/`_elementtree`)،
-  ويُنسخ إلى `_stubs/` — ثم:
-```
-LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/pyinstaller --noconfirm "ALASIL POS.spec"
-LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/pyinstaller --noconfirm "ALASIL_License_Gen.spec"
-```
-- `_stubs/` يحوي أيضاً stubs Qt/offscreen للاختبار بلا شاشة (مُهمل في git):
-```
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs timeout 6 "dist/ALASIL POS/ALASIL POS"
-```
+- العميل: `ALASIL POS.spec` → `dist/ALASIL POS/ALASIL POS.exe` على Windows فقط.
+- أداة البائع: `ALASIL_License_Gen.spec`، منتج منفصل **لا يدخل مجلد تسليم العميل**.
+- الصيغة الحالية: `AL2.<payload>.<signature>`، توقيع Ed25519 عبر `cryptography`.
+- `license.py` يحتوي مفاتيح عامة فقط. لا يوجد كود تفعيل ثابت معتمد.
+- المفتاح الخاص يبقى حصرياً في جهاز البائع خارج المستودع، افتراضياً
+  `~/.alasil_vendor/ed25519_private.pem`. لا تنقله للمحادثة أو مجلد العميل أو
+  أصول البناء. احفظ نسخة احتياطية مشفرة خارج المشروع وفق سياسة البائع.
+- لا تُنشئ مفتاحاً بديلاً لإخفاء فقدان المفتاح المسجّل. لا تُحذف أو تُستبدل
+  قيم `PUBLIC_KEYS` القائمة. ملف مفتاح موجود لكنه غير مقروء لا يُستبدل تلقائياً.
+- اختبارات الترخيص تستخدم مفاتيح مؤقتة داخل عمليات الاختبار فقط. اختبارات
+  المفتاح المسجّل تظل تفشل/محجوبة عند غيابه؛ لا يُعتبر ذلك قبول إنتاج.
 
-## التفعيل (بدون Ed25519)
-- **الفترة التجريبية:** 3 أيام من أول تشغيل — تُحفظ `first_run` في
-  `%APPDATA%/ALASIL/license.json` (أذونات 600، مُستثنى في `.gitignore`).
-  البرنامج يعمل كاملاً خلالها بدون أي تفعيل.
-- **الكود الثابت:** `AL3-3BV6-NU7P-9P77` — كود واحد لكل النسخ، غير حساس لحالة
-  الأحرف، يُدخل من شاشة التفعيل (بعد انتهاء المدة) أو من الإعدادات ← 5) الحساب
-  والترخيص (تفعيل مبكر من عند المدير).
-- **حالة الملف:** `{first_run, activated, activated_at}` — الملفات التالفة أو القديمة
-  (صيغة AL2) تُصلَح تلقائياً إلى فترة تجريبية جديدة.
-- **لا مفاتيح ولا توقيع:** `license.py` لا يستورد `cryptography` ولا يحمل مفاتيح
-  عامة. حُذفت الملفات القديمة (لم تعد مطلوبة).
-- تحقّق قبل التسليم:
-```
-grep -r "PRIVATE KEY" dist/   # يجب ألا يجد شيئاً (عدا مراجع عامة كاذبة في مكتبات Qt)
-```
+## بناء Windows (يتطلب VM أصلية معزولة)
 
-## قاعدة البيانات
-- الوضع: SQLite WAL + busy_timeout.
-- النسخ الاحتياطي من ERP يستخدم `sqlite3.backup` ثم `PRAGMA integrity_check`.
-- لا تنسخ الملف يدوياً أثناء التشغيل إن أمكن؛ استخدم شاشة النسخ الاحتياطي.
+1. Windows x64، Python 3.11 x64، بيئة افتراضية منفصلة، Inno Setup 6+.
+2. ثبّت المتطلبات وPyInstaller عمداً؛ احفظ نسخ الأدوات الفعلية وملف
+   `pip freeze` للبناء. `requirements.txt` ذو حدود دنيا **ليس lockfile**؛ لا
+   يوجد بعد بناء Windows مثبت يمكن إعلان اعتماد مجموعة إصداراته.
+3. راجع جميع الاختبارات ثم شغّلها مع APPDATA مؤقت. لا قواعد عملاء، ولا
+   migrations على قواعد العملاء. اختبارات Qt على Windows لا تستخدم `_stubs`.
+4. البناء اليدوي للعميل فقط:
+   ```powershell
+   .venv\Scripts\python.exe -m PyInstaller --clean --noconfirm "ALASIL POS.spec"
+   .venv\Scripts\python.exe tools\release_guard.py "dist\ALASIL POS"
+   ISCC.exe ALASIL_POS.iss
+   ```
+   لتشغيل بوابة fail-closed (الاختبارات ثم البناء ثم فحص الحزمة ثم Inno):
+   ```powershell
+   powershell -File tools\windows_release_gate.ps1
+   ```
+   هذا السكربت **غير مُختبَر على Windows بعد**؛ يتوقف عند أي اختبار فاشل، بما
+   فيه الاختبارات التي تحتاج مفتاح البائع. لا تنسخ المفتاح إلى بيئة بناء العميل
+   لمجرد تجاوز هذا المانع؛ نفّذ فحوص البائع على جهازه المعتمد واعتمد فصل هذه
+   الفحوص في pipeline لاحقاً بأدلة ومراجعة صريحة.
+5. ملف `ALASIL_POS.iss` يحافظ على AppId الحالي؛ لا تغيّره أثناء الترقية.
+   الافتراضي تثبيت لكل مستخدم (`PrivilegesRequired=lowest`). لا SQL في المُثبّت.
+6. اختبر ملف العميل والمثبّت في VM نظيفة، ثم الترقية والاستعادة والإزالة وفق
+   قائمة التقرير النهائي. بناء ناجح أو فحص نص `.iss` ليس اختبار تثبيت ناجحاً.
+7. لا نشر/رفع/توقيع إصدار/Release من السكربت. يلزم إذن صريح للنشر.
 
-## الاختبارات
-```
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_license_test.py   # 63 فحصاً: الفترة التجريبية + الكود + طلب التفعيل
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_db_test.py        # 51 فحصاً وظيفياً
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_login_test.py
-QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$PWD/_stubs .venv/bin/python tests/_ui_smoke.py
-```
-- `_license_test` يغطي: دورة الفترة التجريبية، الكود (صحيح/خاطئ)، شاشة التفعيل، الإعدادات، وسلامة DB.
-- مسارات بيانات المستخدم: كلها في `%APPDATA%/ALASIL` (alasil.db، receipts، cards، spec_images، backups، license.json) — القاعدة القديمة بجانب البرنامج تُنقل تلقائياً عند أول تشغيل دون فقدان بيانات.
+## فحص حزمة العميل
 
-## شاشات
-الواجهة تتكيف مع حجم النافذة (تخطيط مرن). حجم الخط الافتراضي ≥ 15 من الإعدادات.
+`tools/release_guard.py` يعمل داخل `ALASIL POS.spec` على TOC الخاص بـAnalysis
+(الموديولات والبيانات والمكتبات)، ثم يُشغّل مجدداً على مجلد dist. يرفض:
+- أسماء/مسارات أداة البائع، مفاتيحه المعروفة، اختبارات وfixtures، قواعد عميل،
+  `license.json`، `.env`، ملفات `.key`/`.pass`، مجلدات أدلة الاختبار وstubs.
+- مادة مفتاح خاص PEM مكتشفة حتى لو أُعيدت تسميتها إلى امتداد مختلف.
+
+هذا فحص دفاعي محدود، وليس إثبات غياب كل سر بصيغة ممكنة ولا تفكيكاً لأرشيف
+PYZ المضغوط. يجب مراجعة TOC وmanifest للحزمة الفعلية ومخرجات فاحص أسرار مستقل
+قبل التسليم. لا توجد حالياً حزمة Windows فعلية فُحصت في هذه البيئة.
+
+## البيانات والترخيص والترقية
+
+- قاعدة البيانات: `%APPDATA%/ALASIL/alasil.db`، SQLite WAL.
+- الترخيص: `%APPDATA%/ALASIL/license.json`؛ التجربة **14 يوماً**. انتهاء
+  الترخيص لا يحذف قاعدة العميل. ملف الحالة المحلي ليس مخزناً مقاوماً لتلاعب
+  مسؤول الجهاز أو رجوع الساعة؛ لا ادعاء بحماية مطلقة للفترة التجريبية.
+- سجل TPE: `tpe_payments.db` منفصل، وإعداداته `tpe_settings.json`.
+- كتالوجا `specializations.json` و`top data` في البناء frozen: نسخة قابلة
+  للتعديل في AppData، تُبذر من موارد الحزمة أول مرة فقط ولا تُستبدل في الترقية.
+  وضع المصدر يحتفظ بمسارات كتالوجات المطوّر القائمة.
+- `backup_db`/`restore_db` يخصان **قاعدة POS فقط**، لا نسخة شاملة لكل AppData.
+  النسخ والاستعادة يستخدمان SQLite Backup API لتضمين WAL؛ لا تنسخ قاعدة
+  مفتوحة يدوياً. يلزم بروتوكول منفصل منسق لنسخ واستعادة سجل TPE والكتالوجات
+  والإعدادات قبل إعلان disaster recovery تجاري شامل.
+- الإزالة تُبقي بيانات العميل افتراضياً؛ حذفها يحتاج موافقة YES صريحة.
+  التطبيق لا يشغّل ترحيلات ERP الجديدة تلقائياً في هذه الجولة.
+
+## الشبكة وScanner
+
+- LAN + USB tethering يحتاجان `0.0.0.0`. المسارات الحساسة تتطلب رمزاً آمناً؛
+  فشل تهيئة الرمز يمنع فتح المنفذ. الرمز ثابت طيلة حياة الخادم.
+- Android API محفوظ: `GET /?t=`، `POST /scan?token=` وJSON `{"code":...}`،
+  `GET /ping`، و`adb reverse tcp:8765 tcp:8765`.
+- انسخ الرمز الحقيقي من شاشة البرنامج إلى إعدادات الهاتف؛ الرموز الافتراضية
+  القديمة ليست صالحة. رابط QR للفواتير يحمل قدرة قراءة الفواتير؛ تعامل معه
+  كمعلومة حساسة ولا تشاركه علناً. ليس رمزاً خاصاً بفاتورة واحدة.
+- HTTP+HMAC في net_sync **لا يشفّر البيانات** ولا يغني عن TLS/VPN. الخادم
+  يستخدم كلمة شبكة مشتركة، وليس تفويضاً فردياً حسب مستخدم POS. حصر الاستخدام
+  في LAN موثوقة/معزولة؛ الشبكات الأخرى تتطلب قناة TLS أو VPN مُدارة.
+- لا دليل Android USB أو طابعة أو TPE مصرفي فعلي في بيئة العمل الحالية.
+
+## اختبارات Linux الحالية
+
+اختبارات GUI المحلية تستخدم Qt offscreen مع مكتبات stub تحت `_stubs/` بسبب
+نقص مكتبات النظام. لا تُعبّأ هذه المكتبات في Windows ولا تُعدّ تحققاً من
+التعريفات/الرسوم/الطباعة/High DPI. الأدلة المحلية في `_shots/security_gate/`
+(مُستثناة من Git)، والنتائج المعتمدة لهذه الجولة في التقرير النهائي الواحد.

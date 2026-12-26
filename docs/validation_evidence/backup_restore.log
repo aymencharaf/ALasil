@@ -1,0 +1,15 @@
+test_BR01_create_backup (__main__.BackupRestoreValidation.test_BR01_create_backup) ... ok
+test_BR02_integrity_and_schema_counts (__main__.BackupRestoreValidation.test_BR02_integrity_and_schema_counts) ... ok
+test_BR03_restore_exact_logical_content (__main__.BackupRestoreValidation.test_BR03_restore_exact_logical_content) ... ok
+test_BR04_backup_captures_uncheckpointed_source_wal (__main__.BackupRestoreValidation.test_BR04_backup_captures_uncheckpointed_source_wal) ... ok
+test_BR05_restore_into_live_wal_destination (__main__.BackupRestoreValidation.test_BR05_restore_into_live_wal_destination) ... ok
+test_BR06_restore_in_separate_process_after_connections_closed (__main__.BackupRestoreValidation.test_BR06_restore_in_separate_process_after_connections_closed) ... ok
+test_BR07_corrupt_and_missing_sources_preserve_original (__main__.BackupRestoreValidation.test_BR07_corrupt_and_missing_sources_preserve_original) ... ok
+test_BR08_busy_destination_failure_preserves_original (__main__.BackupRestoreValidation.test_BR08_busy_destination_failure_preserves_original) ... ok
+test_BR09_unwritable_recovery_target_preserves_original (__main__.BackupRestoreValidation.test_BR09_unwritable_recovery_target_preserves_original) ... ok
+test_BR10_injected_midwrite_failure_rolls_back_destination (__main__.BackupRestoreValidation.test_BR10_injected_midwrite_failure_rolls_back_destination) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 16.690s
+
+OK

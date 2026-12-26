@@ -1,0 +1,13 @@
+test_current_user_copy_and_inactive_admin (__main__.SessionGate.test_current_user_copy_and_inactive_admin) ... ok
+test_frozen_catalogs_use_appdata_without_overwriting_on_upgrade (__main__.SessionGate.test_frozen_catalogs_use_appdata_without_overwriting_on_upgrade) ... ok
+test_live_wal_restore_and_before_restore_snapshot (__main__.SessionGate.test_live_wal_restore_and_before_restore_snapshot) ... ok
+test_scan_token_generated_once_and_invalid_configuration_rejected (__main__.SessionGate.test_scan_token_generated_once_and_invalid_configuration_rejected) ... ok
+test_trusted_none_employee_admin_self_and_logout (__main__.SessionGate.test_trusted_none_employee_admin_self_and_logout) ... ok
+test_two_simultaneous_identities_do_not_bleed (__main__.SessionGate.test_two_simultaneous_identities_do_not_bleed) ... ok
+test_ui_scanner_failure_is_reported_and_session_cleared (__main__.SessionGate.test_ui_scanner_failure_is_reported_and_session_cleared) ... This plugin does not support propagateSizeHints()
+ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 4.773s
+
+OK

@@ -1,0 +1,16 @@
+   [عزل] APPDATA=/tmp/alasil_m0008_akgzcpvd
+   [عزل] WORK=/tmp/step0008_c_idwuyd
+OK: checksums0000–0007 ثابتة +0008=ecf25956eedd… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: تطابق الوثيقة: _BR_0008_SQL = كتلة §3.7
+   integrity_check(new) = ok
+OK: قاعدة חדשה: applied11 ·4جداول6+11+7+8 (branches·sync_log·devices·product_batches) ·3فهارس · integrity ok
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة بفواتير: بصمة Identical ·0 سطر في جداول ERP الجديدة ·0 خطأ ·0 ERP آخر · إعادة skipped9
+OK: قيود: NOT NULL×6 · UNIQUE×2 · CHECK qty>=0 · FK×2 · افتراضيات (status='ok'/revoked=0/is_local=1) · قيم صحيحة
+OK: بلا مزامنة فعلية:0 تسجيل تلقائي · لا سلوك فروع جديد · products/warehouse_stock بلا تغيير
+OK: branch_id بلا FK: حذف فرع مسموح بلا أيتام · حذف فاتورة قديمة كعادتها ·0 تغيير سلوك
+OK: فشل محقَّن بعد0008:0008 مطبَّق · الفاشل رُجع · خطأ مسجَّل
+   البوابة: فشل الترحيل 0008_branches_sync_devices: بنية جداول الفروع/المزامنة/الأجهزة غير مطابقة — أُوقف0008 (ل…
+   integrity_check(bad) = ok
+OK: بنية غير مطابقة: إيقاف + بلا تسجيل + الجدول كما هو + خطأ مسجَّل
+ALL OK

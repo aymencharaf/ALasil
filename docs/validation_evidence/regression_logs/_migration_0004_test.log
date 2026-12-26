@@ -1,0 +1,17 @@
+   [عزل] APPDATA=/tmp/alasil_m0004_5xkeqo81
+   [عزل] WORK=/tmp/step0004_n9ruignb
+OK: checksums0000–0003 ثابتة +0004=630a0c281fe9… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: تطابق الوثيقة: _INV_0004_SQL = كتلة §3.3
+   integrity_check(new) = ok
+OK: قاعدة جديدة: applied11 · جلسات13عموداً + بنود6 · فهرس · جداول0008+ غائبة · integrity ok
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة: بصمة7جداول Identical ·0 جلسات جرد · integrity ok
+   أثر البيع (مُرحَّل) = (10, 1, 1, 21.0) — مطابق للضابطة
+OK: البيع بعد0004: save_sale يعمل بنفس الأثر تماماً (مخزون12→10 · فاتورة · بنود) — سلوك البيع لم يتغيّر
+OK: قيود: NOT NULL×5 · UNIQUE زوج · session_no فريد · NO ACTION (منتج/فئة) · CASCADE حذف الجلسة · diff سالب مسموح
+OK: إعادة تشغيل: skipped5 · بلا تغيير
+OK: فشل محقَّن بعد0004:0004 مطبَّق · الفاشل رُجع · خطأ مسجَّل
+   البوابة: فشل الترحيل 0004_inventory: بنية جداول الجرد غير مطابقة للتصميم المعتمد — أُوقف0004 (لا يُسجَّل ولا …
+   integrity_check(bad) = ok
+OK: بنية غير مطابقة: إيقاف + بلا تسجيل + الجدول كما هو + خطأ مسجَّل
+ALL OK

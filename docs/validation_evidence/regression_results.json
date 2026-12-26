@@ -1,0 +1,671 @@
+{
+  "files_run": 47,
+  "pass_files": 45,
+  "blocked_files": 2,
+  "failed_files": 0,
+  "nonzero_process_exits": 2,
+  "named_unittest_cases_run": 31,
+  "legacy_script_files": 43,
+  "all_regression_passed": false,
+  "scope": "Linux source/offscreen with native stubs; not installed Windows or physical hardware",
+  "results": [
+    {
+      "file": "_al2_license_test.py",
+      "sha256": "dcecce4e4e522a17919684c155a8281d3b1fb393d4102ee79f8aeef6d1143a6e",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.29,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_al2_license_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_audit_test.py",
+      "sha256": "201180441a2bf69b6759b67cab9e19fbb96b7e5fb3810619560d7d8daa47f543",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 2.93,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_audit_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_commercial_release_gate_test.py",
+      "sha256": "597b37c6e8b49a97132a9abea7981c2179a78cd6b8c64e33b5dce23121933980",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.48,
+      "named_unittest_cases_run": 9,
+      "log": "docs/validation_evidence/regression_logs/_commercial_release_gate_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_db_test.py",
+      "sha256": "cfa8678419a1d88d8323b4811d8dd0c0c5a0d7db4a8d0896461d022ba9e98b79",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 2.85,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_db_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_decimal_stock_test.py",
+      "sha256": "e9c99895d8511dd4e9837055033b38188016490692ccd8602cc0fec0f968bfc7",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.11,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_decimal_stock_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_erp_ui_test.py",
+      "sha256": "65dd6af9e6c8d9e56e6c4ca87ac5777b8c8f46b84ff738332b1c075f342c56a7",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.45,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_erp_ui_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_failure_scenarios_test.py",
+      "sha256": "1731dc0b9056e8b884238ee2f7c9ce46389f63ae85dca0537322b6957261fa1f",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.35,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_failure_scenarios_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_financial_txn_test.py",
+      "sha256": "ba18a7c2e78a5da5b3be19e8748df6fc0b457fb7d22f97ec5b4e70492f572df0",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.49,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_financial_txn_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_inno_iss_test.py",
+      "sha256": "ddb799e7ecd198cd3972210fc78f0c60f37d5c171813de3c7fc4497f0d8c555d",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.04,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_inno_iss_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_invoice_ops_test.py",
+      "sha256": "c8d7783e083a43a9bc62a24aa4708821dfb3d7c26a2518d4da050e01c78fb224",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.14,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_invoice_ops_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_label_all_test.py",
+      "sha256": "fefbcf02e8e8b4c1894176f9c552cb011b30a3cc06b455655cf72a7d7dce9855",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.21,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_label_all_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_license_key_rotation_test.py",
+      "sha256": "e16ff0a9434e606dd6edf2cf5767bdabcb2b934c14503d59b33dc606f51b9d97",
+      "exit_code": 1,
+      "classification": "BLOCKED",
+      "reason": "Registered vendor signing key not provided; raw nonzero exit retained, no production-license logic verdict.",
+      "elapsed_seconds": 0.22,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_license_key_rotation_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_license_test.py",
+      "sha256": "e55501e1f2367f0bb3444bc06ff25368205551350be2b0bb9762e5bbfd5a414c",
+      "exit_code": 1,
+      "classification": "BLOCKED",
+      "reason": "Registered vendor signing key not provided; raw nonzero exit retained, no production-license logic verdict.",
+      "elapsed_seconds": 0.25,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_license_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_lock_test.py",
+      "sha256": "ecbcd61f335247b23f4adf0f1b09a53f7ac6cbc574a922ab4ec083615ac096e5",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.69,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_lock_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_login_test.py",
+      "sha256": "c78c3d3169646574da1d5f58c86db9aa1f234874821c184ad902da7073c5a09a",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 44.32,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_login_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0000_0001_test.py",
+      "sha256": "84e752c381f724553d16809c9972efba91c9a82f27ae7cb48093b32511ec915a",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.45,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0000_0001_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0002_test.py",
+      "sha256": "98286ae0be2d201cba41f19952a42c04d5da8f5ad1a067e16d258f29aa4a776b",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.44,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0002_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0003_test.py",
+      "sha256": "ba9dbc5ed47f18ca00a8e5859056bfa556817b90ccc634d189f1318d6f86ae8b",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.39,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0003_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0004_test.py",
+      "sha256": "d2f2f89c5a4a2f76ef96bdfe3b57f2add4020e4e4f05508724220c68ce27b845",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 2.58,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0004_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0005_test.py",
+      "sha256": "68d69bae6f84c81f0ff440f773efa2b200420341144d1a5e516e001505114fd1",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.39,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0005_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0006_test.py",
+      "sha256": "3ca3b7dc401d9143ccd2b0e872254375b9002caa3865e825fd875541c2a8cd42",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.4,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0006_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0007_test.py",
+      "sha256": "c6e1f593ffc1d377a1ff28ba3489b63e28966954bf7dd25ad0dedd86e68f351f",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.41,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0007_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0008_test.py",
+      "sha256": "73693463326b8d66bda85ab538792d856c5095b0d61edb0d6d9136b0edaace5f",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.38,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0008_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0009_test.py",
+      "sha256": "c31fe3b908f824a6386e3c95b9b5b8e808bd71c84a0f0fe981077257499ece40",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 2.61,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0009_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migration_0010_test.py",
+      "sha256": "d75d7df05f3b6eab6df10927a5573e5ef37ffccccf36c64135d8ecc68ae6e6ad",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.44,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migration_0010_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_migrations_engine_test.py",
+      "sha256": "91ef438677db63ea215faedf452681e105fdabf6fd7db60cd52909228b2d41f0",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.39,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_migrations_engine_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_network_release_gate_test.py",
+      "sha256": "48e5d27e13897b074ccbe09092f6c5618897ac00a431de1f813305e0dfe8f05f",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 4.07,
+      "named_unittest_cases_run": 5,
+      "log": "docs/validation_evidence/regression_logs/_network_release_gate_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_network_security_test.py",
+      "sha256": "86df94cf511f9a3f2875895c0cc1bf503b09696adcbd1be5e4b25c4f8ac36159",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 3.89,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_network_security_test.log",
+      "redaction": {
+        "url_credentials_redacted": 3,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_payment_manual_test.py",
+      "sha256": "ffdd4aa099cb75f351ebe834ee573284b3a5687384143d1dbfb77248a72837a8",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.19,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_payment_manual_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_payment_sale_integration_test.py",
+      "sha256": "ecf473f07e36495fe3741a5e289627ee69ab2e721a5204158eef861b15c97b85",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 6.94,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_payment_sale_integration_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_payment_settings_ui_test.py",
+      "sha256": "31aac86b41184cb5839c8f6c5feb28304e67f69a59ee1eb54a3ca34870ed25c6",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 10.7,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_payment_settings_ui_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_payment_storage_test.py",
+      "sha256": "703339ef675c534257ca8553d78edecc1a0f2a2df5e01b920895b2b67e3bef4c",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.39,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_payment_storage_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_payment_terminal_test.py",
+      "sha256": "9f5194a170f24933f217bdc8b0156948e15ff571d9c5d8200ea0f2dbdbfb1043",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.79,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_payment_terminal_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_receipt_templates_test.py",
+      "sha256": "d72da269578e57e600117e96efbadc5e47edbb86ffaf0602eae12af568988b51",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.84,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_receipt_templates_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_reminder_test.py",
+      "sha256": "51ed72671eedd0279a028e8f9cb4e4126acafbc13d249f90dad2f4490672ea61",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 4.41,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_reminder_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_scan_add_test.py",
+      "sha256": "3feb8728238543eeca6ea234fe5c045ad2718d6c692a862095f292e004896d3d",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 10.6,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_scan_add_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_scan_cart_thermal_test.py",
+      "sha256": "469b7ea14d29660de1515fc99b153288bd6c0c66f7fca55c18c35b9ad73fcfe4",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 4.24,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_scan_cart_thermal_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_scanner_release_gate_test.py",
+      "sha256": "9bb7e23080b62cbec827b95a84b138a5fd82da35f79245d283b5e496fbf1c6fd",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.77,
+      "named_unittest_cases_run": 10,
+      "log": "docs/validation_evidence/regression_logs/_scanner_release_gate_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_security_review_extra_test.py",
+      "sha256": "1c8a07b7aeaf8336bfab3564537e27771ba962304d0ca4f1aceac861eeac5582",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 18.22,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_security_review_extra_test.log",
+      "redaction": {
+        "url_credentials_redacted": 2,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_session_release_gate_test.py",
+      "sha256": "0b1e94e0084898b08f49455c28a0d05f23ac3501110bcd63955cfa639ae2164f",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.04,
+      "named_unittest_cases_run": 7,
+      "log": "docs/validation_evidence/regression_logs/_session_release_gate_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_specs_file_test.py",
+      "sha256": "60a710a0640c87f05d12abc94a0c07a56b1518e2045d7bd754a0eb92ad94ed95",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 4.23,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_specs_file_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_stock_consistency_test.py",
+      "sha256": "e10cd72cdec36e2f0dbbd88f58f5fc050f5551d567cee3342408b1c911092a38",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 2.68,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_stock_consistency_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_top_data_test.py",
+      "sha256": "394ad1f06baca00db45ff4f6ad9e428214247567dd3160464e97676f74b6abc5",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 3.99,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_top_data_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_ui_smoke.py",
+      "sha256": "d369b32f1ee03d6739f6a0e95bcfd3b9d4bae78184c588747331f0cf73186eb7",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 11.94,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_ui_smoke.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_warehouse_ops_test.py",
+      "sha256": "d697b1487a665ff633dd3112225bf2e2147b9bb509660c140faa33891e0542a4",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 1.49,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_warehouse_ops_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_warehouses_test.py",
+      "sha256": "6ca877a5b37a2596f5a56ad21db6242d7cc1bce94871d1fe3796269c9e23bd59",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 0.2,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_warehouses_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    },
+    {
+      "file": "_wholesale_search_test.py",
+      "sha256": "fbaeb3c8e28d5c0db9e845bc41bdddae7c434b967a938ed756f0b921ed723525",
+      "exit_code": 0,
+      "classification": "PASS",
+      "reason": null,
+      "elapsed_seconds": 5.01,
+      "named_unittest_cases_run": null,
+      "log": "docs/validation_evidence/regression_logs/_wholesale_search_test.log",
+      "redaction": {
+        "url_credentials_redacted": 0,
+        "private_material_detected": false
+      }
+    }
+  ]
+}

@@ -9,6 +9,10 @@ orange «فاتورة مميزة» · gold «فاتورة فاخرة».
 · تذييل QR + شكراً + توقيع — بتنسيق آمن لـQTextDocument.
 """
 import os
+import re
+import hashlib
+from html import escape
+from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import datetime
 from pathlib import Path
 
@@ -33,11 +37,20 @@ TEMPLATES = [
 def invoice_public_url(invoice_no: str) -> str:
     try:
         import scanner_server
-        ip = scanner_server.lan_ip()
-        port = scanner_server.PORT
-        return f"http://{ip}:{port}/i/{invoice_no}"
+        parts = urlsplit(scanner_server.scan_url())
+        return urlunsplit((parts.scheme, parts.netloc,
+                           "/i/" + quote(str(invoice_no), safe=""), parts.query, ""))
     except Exception:
-        return f"http://127.0.0.1:8765/i/{invoice_no}"
+        # An offline preview cannot grant invoice access (no default token).
+        return "http://127.0.0.1:8765/i/" + quote(str(invoice_no), safe="")
+
+
+def _invoice_path(invoice_no, suffix):
+    name = str(invoice_no or "")
+    if (not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}", name)
+            or name.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *{f"COM{i}" for i in range(1, 10)}, *{f"LPT{i}" for i in range(1, 10)}}):
+        name = "invoice_" + hashlib.sha256(name.encode()).hexdigest()[:16]
+    return ASSETS / (name + suffix)
 
 
 def _qr(invoice_no: str) -> str:
@@ -67,7 +80,9 @@ def _rows_html(items, cols="name,qty,price,total", zebra=None, border="#e2e8f0")
         qty = it.get("qty") or 0
         price = float(it.get("price") or 0)
         total = float(it.get("total") or price * qty)
-        name = it.get("name") or ""
+        name = escape(str(it.get("name") or ""))
+        if not isinstance(qty, (int, float)):
+            raise ValueError("Invalid receipt quantity")
         bg = f"background:{zebra[i % 2]};border:1px solid {border};" if zebra \
             else f"border:1px solid {border};"
         num = f"style='{bg}text-align:center'"
@@ -182,6 +197,7 @@ def _totals_block(sale, dzd, bg, fg, row_alt="#ffffff", label_fg=None, border="#
 
 
 def _footer(qr_img, url, method, cashier, thanks="شكراً لتعاملكم معنا", color="#64748b"):
+    url = escape(url)
     return (
         f"<table width='100%' style='margin-top:18px'><tr>"
         f"<td style='vertical-align:top'>{qr_img}"
@@ -199,12 +215,16 @@ def receipt_html(sale, items, cashier="ALASIL", lang="ar", template="teal"):
     qr = _qr(inv)
     qr_img = f"<img src='{qr}' width='100' height='100' alt='QR'/>" if qr else ""
     url = invoice_public_url(inv)
+    sale = {k: escape(v) if isinstance(v, str) else v for k, v in sale.items()}
+    st = {k: escape(str(v)) for k, v in st.items()}
+    inv = escape(inv)
+    cashier = escape(str(cashier))
     method = _method(sale)
     st_label, st_color = _status(sale)
     dzd = "د.ج"
     rows = _rows_html(items, zebra=("#ffffff", "#f8fafc"))
     rows_n = _rows_html(items, "num", zebra=("#ffffff", "#f8fafc"))
-    tpl = template or "teal"
+    tpl = template if template in {t["id"] for t in TEMPLATES} else "teal"
     meta = _meta_cells(sale, cashier, method, st_label, st_color)
 
     # ---------------------------------------------------------------- teal
@@ -473,7 +493,11 @@ def thermal_receipt_html(sale, items, cashier="ALASIL", lang="ar"):
     st = _store()
     inv = str(sale.get("invoice_no") or "")
     qr = _qr(inv)
-    qr_img = f"<img src='{qr}' width='72' height='72'/><br>" if qr else ""
+    qr_img = f"<img src='{qr}' width='72' height='72' alt='QR'/><br>" if qr else ""
+    sale = {k: escape(v) if isinstance(v, str) else v for k, v in sale.items()}
+    st = {k: escape(str(v)) for k, v in st.items()}
+    inv = escape(inv)
+    cashier = escape(str(cashier))
     method = _method(sale)
     st_label, st_color = _status(sale)
     dzd = "د.ج"
@@ -489,7 +513,7 @@ def thermal_receipt_html(sale, items, cashier="ALASIL", lang="ar"):
         qty = it.get("qty") or 0
         price = float(it.get("price") or 0)
         total = float(it.get("total") or price * qty)
-        name = (it.get("name") or "")[:22]
+        name = escape(str(it.get("name") or "")[:22])
         lines.append(
             f"<tr><td style='padding:1px 0'>{name}</td>"
             f"<td style='text-align:left;padding:1px 0'>{qty:g} × {price:,.2f}</td>"
@@ -548,7 +572,7 @@ def print_thermal_receipt(parent, sale, items, cashier="ALASIL", lang="ar"):
     """
     html = thermal_receipt_html(sale, items, cashier, lang)
     try:
-        (ASSETS / f"{sale.get('invoice_no')}.thermal.html").write_text(
+        (_invoice_path(sale.get("invoice_no"), ".thermal.html")).write_text(
             html, encoding="utf-8")
     except Exception:
         pass
@@ -577,7 +601,7 @@ def show_and_print(parent, sale, items, cashier, lang="ar", template=None):
     tpl = template or db.get_setting("invoice_template", "teal") or "teal"
     html = receipt_html(sale, items, cashier, lang, tpl)
     try:
-        (ASSETS / f"{sale['invoice_no']}.html").write_text(html, encoding="utf-8")
+        (_invoice_path(sale["invoice_no"], ".html")).write_text(html, encoding="utf-8")
     except Exception:
         pass
     dlg = QDialog(parent)
@@ -599,7 +623,7 @@ def show_and_print(parent, sale, items, cashier, lang="ar", template=None):
             doc = QTextDocument()
             doc.setHtml(html)
             doc.print_(printer)
-        pdf = ASSETS / f"{sale['invoice_no']}.pdf"
+        pdf = _invoice_path(sale["invoice_no"], ".pdf")
         p2 = QPrinter(QPrinter.HighResolution)
         p2.setOutputFormat(QPrinter.PdfFormat)
         p2.setOutputFileName(str(pdf))

@@ -1,0 +1,24 @@
+OK: محرك على نسخة قديمة معزولة — البيانات بعدد نفسها: {'products': 20, 'sales': 0, 'sale_items': 0, 'customers': 1, 'users': 3, 'settings': 13, 'stock_moves': 0, 'categories': 6}
+   integrity_check(old_copy) = ok
+OK: جداول التحكم فقط (schema_migrations فارغ) — صفر جدول ERP
+   integrity_check(backup) = ok
+OK: تطبيق أولي + نسخة قبل الترحيل (pre_migration_synth_20261225_155014_332783.db)
+OK: منع التكرار: تشغيل ثانٍ تخطّى كلا الترحيلين (scratch_t=3 فقط)
+OK: checksum: تغيير نص ترحيل مطبَّق -> رفض صريح (ChecksumMismatch)
+OK: BEGIN IMMEDIATE: الدالة داخل معاملة نشطة (in_transaction=True) + بلا executescript
+   متوقع ومسجَّل: فشل الترحيل T4_bad: no such table: no_such_table_xyz — تراجع كامل + سجّل في migration_errors
+OK: ROLLBACK كامل (scratch_r=0 · later_t=0) + migration_errors باتصال مستقل: T4_bad — OperationalError: no such table: no_such_table_xyz
+   integrity_check(after failure) = ok
+OK: القاعدة سليمة بعد الفشل + الترحيلات السابقة محفوظة
+OK: بوابة البيانات: توقف + عدم التسجيل + سطر خطأ في migration_errors
+OK: استكمال بعد إزالة السبب: توقف ثم تطبيق عند إعادة التشغيل
+OK: WAL: وضع الدفتر بعد الترحيل = wal
+   integrity_check(restored) = ok
+OK: استعادة النسخة: الحالة القديمة رُدّت + إعادة ترحيل نظيفة
+OK: register(): منع تكرار الإصدار + السجل = المعتمد فقط ['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: H1) كل المتبق مؤجَّل: صفر Backup · deferred×2 ·0 تسجيل
+OK: H2) تنفيذ فعلي: Backup1 قبل الحفظ (محتواها ما قبل التغيير) · مطبَّق بعدها
+OK: H3) قابل يتبعه مؤجَّل: Backup واحد بالضبط (بلا تكرار)
+OK: H4) فشل بعد Backup: الناجح مطبَّق · الفاشل رُجع · خطأ مسجَّل · Backup1
+OK: H5) إعادة تشغيل بعد التأجيل:0 نسخة في المرتين · صفر تراكم (M-1)
+ALL OK

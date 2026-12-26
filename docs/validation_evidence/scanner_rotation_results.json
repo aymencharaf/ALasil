@@ -1,0 +1,14 @@
+{
+  "scope": "Linux real loopback HTTP on temporary listener, not physical Android",
+  "cases_run": 1,
+  "successful": true,
+  "automatic_time_expiry_implemented": false,
+  "token_values_logged": false,
+  "verified_checks_if_success": [
+    "one queue delivery for two immediate identical scans",
+    "live server credential remains stable after DB setting change",
+    "replacement rejected before listener restart",
+    "previous credential rejected after listener restart",
+    "replacement accepted after listener restart"
+  ]
+}

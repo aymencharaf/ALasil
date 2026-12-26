@@ -1,0 +1,46 @@
+ok: license.py: Ed25519 + AL2 + public keys (§4)
+ok: static activation key removed (signature required)
+ok: trial length =14 days
+ok: license_public.txt removed (Ed25519 artifact)
+ok: license.py contains no private key material
+ok: POS spec does not bundle the private key
+ok: POS spec bundles styles/assets/business_types
+ok: gitignore still excludes *.pem / *.pass
+ok: main.py gates on activation_required (expiry only)
+ok: main.py: old is_activated() startup gate removed
+ok: main.py: activation UI present in settings
+ok: main.py: trial status shown in settings
+ok: first run creates license.json
+ok: first_run = today
+ok: fresh trial:14 days remaining, not expired
+ok: no activation page during trial (opens without activation)
+ok: fresh state: not activated
+ok: day1 ->13 days left
+ok: day2 ->12 days left
+ok: day14 ->0 days, trial expired
+ok: expired + not activated -> activation page appears
+ok: days left clamped at0
+ok: empty key rejected with guidance
+ok: non-AL2 key rejected (الرمز غير صحيح — تأكد من نسخه كاملاً)
+ok: wrong key does not activate
+FAIL: seller tool issues an AL2 token
+FAIL: valid signed token activates (الرمز غير صحيح)
+FAIL: is_activated True after activation
+FAIL: activated -> no activation page even after expiry
+FAIL: status reflects permanent activation
+FAIL: activation persisted to license.json (with date)
+ok: activation writes only license.json (nothing else touched)
+Traceback (most recent call last):
+  File "/home/user/ALasil/tests/_license_test.py", line 165, in <module>
+    ok, _ = lic.activate("   " + good_token + "  ")
+                         ~~~~~~^~~~~~~~~~~~
+TypeError: can only concatenate str (not "NoneType") to str
+=== LICENSE TEST RESULT ===
+FAIL (7):
+ - seller tool issues an AL2 token
+ - valid signed token activates (الرمز غير صحيح)
+ - is_activated True after activation
+ - activated -> no activation page even after expiry
+ - status reflects permanent activation
+ - activation persisted to license.json (with date)
+ - unhandled exception (see traceback)

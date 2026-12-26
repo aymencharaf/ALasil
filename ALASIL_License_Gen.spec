@@ -1,13 +1,15 @@
-﻿# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_submodules, collect_all
 
 project_root = Path(SPECPATH).resolve()
 script_path = project_root / "ALASIL ACTIV" / "license_gen.py"
 
-# بدون cryptography: التفعيل الآن بكود ثابت — لا توقيع ولا مفاتيح.
-hidden = []
+# Vendor-only Ed25519 signer: package the established cryptography library,
+# NEVER the vendor private key file (it remains external to both executables).
+crypto_datas, crypto_binaries, crypto_hidden = collect_all("cryptography")
+hidden = list(crypto_hidden)
 hidden += collect_submodules("PySide6.QtCore")
 hidden += collect_submodules("PySide6.QtGui")
 hidden += collect_submodules("PySide6.QtWidgets")
@@ -15,8 +17,8 @@ hidden += collect_submodules("PySide6.QtWidgets")
 a = Analysis(
     [str(script_path)],
     pathex=[str(project_root), str(script_path.parent)],
-    binaries=[],
-    datas=[],
+    binaries=crypto_binaries,
+    datas=crypto_datas,
     hiddenimports=hidden,
     hookspath=[],
     hooksconfig={},

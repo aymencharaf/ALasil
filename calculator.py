@@ -21,9 +21,9 @@ class Calculator(QDialog):
         self._text = "0"
 
         self.setStyleSheet("""
-            QDialog { background: #071a4a; }
+            QDialog { background: #142B4A; }
             QLabel#disp {
-              background: #061433; color: #ffffff; border-radius: 14px;
+              background: #0E1729; color: #ffffff; border-radius: 14px;
               padding: 16px; font-size: 28px; font-weight: 800;
             }
             QPushButton#k {
@@ -31,9 +31,9 @@ class Calculator(QDialog):
               border-radius: 12px; font-size: 20px; font-weight: 800; min-height: 52px;
             }
             QPushButton#k:hover { background: rgba(255,255,255,0.22); }
-            QPushButton#op { background: #1e5cff; color: white; border: none; border-radius: 12px; font-size: 20px; font-weight: 800; min-height: 52px; }
-            QPushButton#eq { background: #22c55e; color: white; border: none; border-radius: 12px; font-size: 20px; font-weight: 800; min-height: 52px; }
-            QPushButton#cl { background: #ef4444; color: white; border: none; border-radius: 12px; font-size: 18px; font-weight: 800; min-height: 52px; }
+            QPushButton#op { background: #1769E8; color: white; border: none; border-radius: 12px; font-size: 20px; font-weight: 800; min-height: 52px; }
+            QPushButton#eq { background: #16A36A; color: white; border: none; border-radius: 12px; font-size: 20px; font-weight: 800; min-height: 52px; }
+            QPushButton#cl { background: #DC4545; color: white; border: none; border-radius: 12px; font-size: 18px; font-weight: 800; min-height: 52px; }
         """)
 
         lay = QVBoxLayout(self)
@@ -60,7 +60,7 @@ class Calculator(QDialog):
             grid.addWidget(b, r, c)
         lay.addLayout(grid)
         hint = QLabel("F8 لفتح الحاسبة  •  يمكنك الكتابة من لوحة المفاتيح")
-        hint.setStyleSheet("color:#9bb4e8;font-size:11px;")
+        hint.setStyleSheet("color:#718096;font-size:11px;")
         hint.setAlignment(Qt.AlignCenter)
         lay.addWidget(hint)
 

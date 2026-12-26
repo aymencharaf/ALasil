@@ -1,0 +1,541 @@
+[
+  {
+    "file": "tests/_al2_license_test.py",
+    "sha256": "dcecce4e4e522a17919684c155a8281d3b1fb393d4102ee79f8aeef6d1143a6e",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "lic.LICENSE_FILE.unlink"
+    ]
+  },
+  {
+    "file": "tests/_audit_test.py",
+    "sha256": "201180441a2bf69b6759b67cab9e19fbb96b7e5fb3810619560d7d8daa47f543",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.restore_db",
+      "migrations.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_commercial_release_gate_test.py",
+    "sha256": "597b37c6e8b49a97132a9abea7981c2179a78cd6b8c64e33b5dce23121933980",
+    "named_unittest_cases": [
+      "CommercialGate.test_startup_dpi_policy_precedes_application_and_trial_copy_is_dynamic",
+      "CommercialGate.test_client_spec_enforces_analysis_guard_and_no_vendor_modules",
+      "CommercialGate.test_client_guard_rejects_vendor_data_and_actual_key_bytes",
+      "CommercialGate.test_vendor_corrupt_key_is_never_overwritten_and_creation_is_private",
+      "CommercialGate.test_isolated_signed_plans_binding_expiry_and_corrupt_state",
+      "CommercialGate.test_expired_license_does_not_modify_customer_database",
+      "CommercialGate.test_tpe_exception_text_not_persisted_and_unknown_never_resent",
+      "CommercialGate.test_thermal_qr_has_deterministic_accessible_label",
+      "CommercialGate.test_receipts_escape_stored_text_and_confine_export_paths"
+    ],
+    "style": "unittest",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "database_path.unlink",
+      "target.unlink"
+    ]
+  },
+  {
+    "file": "tests/_db_test.py",
+    "sha256": "cfa8678419a1d88d8323b4811d8dd0c0c5a0d7db4a8d0896461d022ba9e98b79",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.restore_db",
+      "db.set_db_path"
+    ]
+  },
+  {
+    "file": "tests/_decimal_stock_test.py",
+    "sha256": "e9c99895d8511dd4e9837055033b38188016490692ccd8602cc0fec0f968bfc7",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 19,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_erp_ui_test.py",
+    "sha256": "65dd6af9e6c8d9e56e6c4ca87ac5777b8c8f46b84ff738332b1c075f342c56a7",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "migrations.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_failure_scenarios_test.py",
+    "sha256": "1731dc0b9056e8b884238ee2f7c9ce46389f63ae85dca0537322b6957261fa1f",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.restore_db",
+      "mig.run_migrations",
+      "mig2.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_financial_txn_test.py",
+    "sha256": "ba18a7c2e78a5da5b3be19e8748df6fc0b457fb7d22f97ec5b4e70492f572df0",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "migrations.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_inno_iss_test.py",
+    "sha256": "ddb799e7ecd198cd3972210fc78f0c60f37d5c171813de3c7fc4497f0d8c555d",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": false,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_invoice_ops_test.py",
+    "sha256": "c8d7783e083a43a9bc62a24aa4708821dfb3d7c26a2518d4da050e01c78fb224",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 27,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_label_all_test.py",
+    "sha256": "fefbcf02e8e8b4c1894176f9c552cb011b30a3cc06b455655cf72a7d7dce9855",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_license_key_rotation_test.py",
+    "sha256": "e16ff0a9434e606dd6edf2cf5767bdabcb2b934c14503d59b33dc606f51b9d97",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_license_test.py",
+    "sha256": "e55501e1f2367f0bb3444bc06ff25368205551350be2b0bb9762e5bbfd5a414c",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_lock_test.py",
+    "sha256": "ecbcd61f335247b23f4adf0f1b09a53f7ac6cbc574a922ab4ec083615ac096e5",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_login_test.py",
+    "sha256": "c78c3d3169646574da1d5f58c86db9aa1f234874821c184ad902da7073c5a09a",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path"
+    ]
+  },
+  {
+    "file": "tests/_migration_0000_0001_test.py",
+    "sha256": "84e752c381f724553d16809c9972efba91c9a82f27ae7cb48093b32511ec915a",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 52,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "mig.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_migration_0002_test.py",
+    "sha256": "98286ae0be2d201cba41f19952a42c04d5da8f5ad1a067e16d258f29aa4a776b",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 48,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "mig.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_migration_0003_test.py",
+    "sha256": "ba9dbc5ed47f18ca00a8e5859056bfa556817b90ccc634d189f1318d6f86ae8b",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 31,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0004_test.py",
+    "sha256": "d2f2f89c5a4a2f76ef96bdfe3b57f2add4020e4e4f05508724220c68ce27b845",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 24,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0005_test.py",
+    "sha256": "68d69bae6f84c81f0ff440f773efa2b200420341144d1a5e516e001505114fd1",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 30,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0006_test.py",
+    "sha256": "3ca3b7dc401d9143ccd2b0e872254375b9002caa3865e825fd875541c2a8cd42",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 25,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0007_test.py",
+    "sha256": "c6e1f593ffc1d377a1ff28ba3489b63e28966954bf7dd25ad0dedd86e68f351f",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 25,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0008_test.py",
+    "sha256": "73693463326b8d66bda85ab538792d856c5095b0d61edb0d6d9136b0edaace5f",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 36,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0009_test.py",
+    "sha256": "c31fe3b908f824a6386e3c95b9b5b8e808bd71c84a0f0fe981077257499ece40",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 27,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migration_0010_test.py",
+    "sha256": "d75d7df05f3b6eab6df10927a5573e5ef37ffccccf36c64135d8ecc68ae6e6ad",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 47,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations",
+      "p.unlink"
+    ]
+  },
+  {
+    "file": "tests/_migrations_engine_test.py",
+    "sha256": "91ef438677db63ea215faedf452681e105fdabf6fd7db60cd52909228b2d41f0",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 50,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "mig.run_migrations",
+      "p.unlink",
+      "shutil.rmtree"
+    ]
+  },
+  {
+    "file": "tests/_network_release_gate_test.py",
+    "sha256": "48e5d27e13897b074ccbe09092f6c5618897ac00a431de1f813305e0dfe8f05f",
+    "named_unittest_cases": [
+      "NetworkGate.test_replay_concurrent_same_nonce",
+      "NetworkGate.test_bad_auth_limited_across_parallel_new_connections",
+      "NetworkGate.test_malformed_auth_and_arguments_are_safe_errors",
+      "NetworkGate.test_allowlist_sensitive_keys_and_error_redaction",
+      "NetworkGate.test_worker_bound_returns_503_and_recovers"
+    ],
+    "style": "unittest",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_network_security_test.py",
+    "sha256": "86df94cf511f9a3f2875895c0cc1bf503b09696adcbd1be5e4b25c4f8ac36159",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "migrations.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_payment_manual_test.py",
+    "sha256": "ffdd4aa099cb75f351ebe834ee573284b3a5687384143d1dbfb77248a72837a8",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 94,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_payment_sale_integration_test.py",
+    "sha256": "ecf473f07e36495fe3741a5e289627ee69ab2e721a5204158eef861b15c97b85",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_payment_settings_ui_test.py",
+    "sha256": "31aac86b41184cb5839c8f6c5feb28304e67f69a59ee1eb54a3ca34870ed25c6",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 93,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "cfg_path.unlink"
+    ]
+  },
+  {
+    "file": "tests/_payment_storage_test.py",
+    "sha256": "703339ef675c534257ca8553d78edecc1a0f2a2df5e01b920895b2b67e3bef4c",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 44,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_payment_terminal_test.py",
+    "sha256": "9f5194a170f24933f217bdc8b0156948e15ff571d9c5d8200ea0f2dbdbfb1043",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 70,
+    "isolates_data_in_source": false,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_receipt_templates_test.py",
+    "sha256": "d72da269578e57e600117e96efbadc5e47edbb86ffaf0602eae12af568988b51",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_reminder_test.py",
+    "sha256": "51ed72671eedd0279a028e8f9cb4e4126acafbc13d249f90dad2f4490672ea61",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_scan_add_test.py",
+    "sha256": "3feb8728238543eeca6ea234fe5c045ad2718d6c692a862095f292e004896d3d",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_scan_cart_thermal_test.py",
+    "sha256": "469b7ea14d29660de1515fc99b153288bd6c0c66f7fca55c18c35b9ad73fcfe4",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_scanner_release_gate_test.py",
+    "sha256": "9bb7e23080b62cbec827b95a84b138a5fd82da35f79245d283b5e496fbf1c6fd",
+    "named_unittest_cases": [
+      "ScannerGate.test_start_failure_no_listener_no_fallback_no_secret",
+      "ScannerGate.test_invalid_source_credentials_never_bind",
+      "ScannerGate.test_stable_start_concurrency_and_stop_cleanup",
+      "ScannerGate.test_android_api_and_authenticated_invoice",
+      "ScannerGate.test_request_validation_and_error_redaction",
+      "ScannerGate.test_dedupe_and_atomic_queue_cap",
+      "ScannerGate.test_rate_limit_wrong_tokens_reconnect_and_parallel",
+      "ScannerGate.test_bind_failure_does_not_publish_credentials",
+      "ScannerGate.test_inflight_request_cannot_enqueue_after_stop",
+      "ScannerGate.test_adb_reverse_command_mock_only"
+    ],
+    "style": "unittest",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_security_review_extra_test.py",
+    "sha256": "1c8a07b7aeaf8336bfab3564537e27771ba962304d0ca4f1aceac861eeac5582",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.restore_db",
+      "migrations.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_session_release_gate_test.py",
+    "sha256": "0b1e94e0084898b08f49455c28a0d05f23ac3501110bcd63955cfa639ae2164f",
+    "named_unittest_cases": [
+      "SessionGate.test_trusted_none_employee_admin_self_and_logout",
+      "SessionGate.test_two_simultaneous_identities_do_not_bleed",
+      "SessionGate.test_current_user_copy_and_inactive_admin",
+      "SessionGate.test_scan_token_generated_once_and_invalid_configuration_rejected",
+      "SessionGate.test_live_wal_restore_and_before_restore_snapshot",
+      "SessionGate.test_frozen_catalogs_use_appdata_without_overwriting_on_upgrade",
+      "SessionGate.test_ui_scanner_failure_is_reported_and_session_cleared"
+    ],
+    "style": "unittest",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.restore_db",
+      "db.set_db_path"
+    ]
+  },
+  {
+    "file": "tests/_specs_file_test.py",
+    "sha256": "60a710a0640c87f05d12abc94a0c07a56b1518e2045d7bd754a0eb92ad94ed95",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_stock_consistency_test.py",
+    "sha256": "e10cd72cdec36e2f0dbbd88f58f5fc050f5551d567cee3342408b1c911092a38",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 3,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "db.set_db_path",
+      "mig.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_top_data_test.py",
+    "sha256": "394ad1f06baca00db45ff4f6ad9e428214247567dd3160464e97676f74b6abc5",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "tmp_top.unlink"
+    ]
+  },
+  {
+    "file": "tests/_ui_smoke.py",
+    "sha256": "d369b32f1ee03d6739f6a0e95bcfd3b9d4bae78184c588747331f0cf73186eb7",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 10,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  },
+  {
+    "file": "tests/_warehouse_ops_test.py",
+    "sha256": "d697b1487a665ff633dd3112225bf2e2147b9bb509660c140faa33891e0542a4",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 0,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "migrations.run_migrations"
+    ]
+  },
+  {
+    "file": "tests/_warehouses_test.py",
+    "sha256": "6ca877a5b37a2596f5a56ad21db6242d7cc1bce94871d1fe3796269c9e23bd59",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 30,
+    "isolates_data_in_source": true,
+    "hazard_calls": [
+      "mig.run_migrations",
+      "subprocess.run"
+    ]
+  },
+  {
+    "file": "tests/_wholesale_search_test.py",
+    "sha256": "fbaeb3c8e28d5c0db9e845bc41bdddae7c434b967a938ed756f0b921ed723525",
+    "named_unittest_cases": [],
+    "style": "legacy_script",
+    "static_assert_statements": 25,
+    "isolates_data_in_source": true,
+    "hazard_calls": []
+  }
+]

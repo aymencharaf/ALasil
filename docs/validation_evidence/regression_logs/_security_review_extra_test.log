@@ -1,0 +1,89 @@
+ok: P1: يمر — upsert_user (بلا جلسة)
+ok: P1: يمر — deactivate_user (بلا جلسة)
+ok: P1: يمر — set_user_password (بلا جلسة)
+ok: P1: يمر — update_user_pin (بلا جلسة)
+ok: P1: يمر — set_setting حساس (بلا جلسة)
+ok: P1: البوابة سلّمت (خطأ لاحق: RuntimeError) — restore_db ملف مفقود (بلا جلسة)
+ok: P1: يمر — clear_demo_data (بلا جلسة)
+ok: P1: البوابة سلّمت (خطأ لاحق: ValueError) — apply_business_type (بلا جلسة)
+ok: P1: موظف مرفوض — upsert_user
+ok: P1: موظف مرفوض — deactivate_user
+ok: P1: موظف مرفوض — set_user_password (حساب آخر)
+ok: P1: موظف مرفوض — update_user_pin (حساب آخر)
+ok: P1: موظف مرفوض — set_setting حساس
+ok: P1: موظف مرفوض — restore_db
+ok: P1: موظف مرفوض — clear_demo_data
+ok: P1: موظف مرفوض — apply_business_type
+ok: P1: الموظف يدير حسابه وإعدادات غير حساسة
+ok: P1: يمر — upsert_user (مدير)
+ok: P1: يمر — deactivate_user (مدير)
+ok: P1: يمر — set_setting حساس (مدير)
+ok: P1: البوابة سلّمت (خطأ لاحق: RuntimeError) — restore_db (مدير)
+OK: P1) المصفوفة — none_ok=8 · cashier_denied=8 · admin_ok=4
+ok: P2: خادم RPC يعمل (port=19877)
+ok: P2/P3: RPC يرفض كل الدوال الإدارية مع سياق الخادم=None (8/8)
+ok: P2: RPC مشروع يعمل مع سياق=None
+ok: P2/P3: RPC يرفض كل الدوال الإدارية مع سياق الخادم=cashier (8/8)
+ok: P2: RPC مشروع يعمل مع سياق=cashier
+ok: P2/P3: RPC يرفض كل الدوال الإدارية مع سياق الخادم=admin (8/8)
+ok: P2: RPC مشروع يعمل مع سياق=admin
+ok: P2: scanner_server بلا نداء لأي دالة محروسة ([])
+ok: P2: scanner يستدعي قراءات فقط (فاتورة/قالب)
+ok: P2: LoginWindow بلا دوال إدارية ([])
+ok: P2: set_user_password في LoginWindow حصراً في _force_new_password بعد المصادقة (الدالة الحاوية=_force_new_password)
+ok: P2: init_db لا يستدعي دوالاً محروسة ([])
+ok: P2: ensure_erp (البذر) لا يستدعي دوالاً محروسة ([])
+ok: P3: بلا سياق + RPC + استعادة =403 (403)
+ok: P3: بلا سياق + RPC + كلمة سر =403 (403)
+OK: P2/P3) مسارات الوصول — rpc_denied=24 · external_blocked=5
+ok: P4: MainWindow يضبط سياق المدير
+ok: P4: الإغلاق يرفع السياق (بلا تسرب)
+ok: P4: بعد تبديل الجلسة السياق موظف (rv_emp)
+ok: P4: لا تسرب هوية — جلسة الموظف تُرفض إدارياً
+ok: P4: إغلاق الموظف يرفع السياق
+ok: P4: قفل جلسة المدير + PIN موظف = مرفوض (الرمز يخص مستخدماً آخر — أعد الدخول بالحساب الصحيح)
+ok: P4: قفل بنفس PIN الجلسة = مقبول (سلوك قائم محفوظ)
+OK: P4) لا تسرب هوية بين الجلسات
+ok: P1: موظف مرفوض — post-close signed-out context cannot configure the network
+ok: P5: nonce فريد وطويل (32 حرف)
+ok: P5: توقيع صحيح → نجاح
+ok: P5: nonce أحادي — إعادة مرفوضة (403)
+ok: P5: MAC خاطئ مرفوض (403)
+ok: P5: التحدّي لم يُحرق بمحاولة خاطئة — التوقيع الصحيح يمر
+ok: P5: nonce منتهي الصلاحية مرفوض (403)
+ok: P5: بعد الفيض — الأقدم مطرود (سقف مُحترم)
+ok: P5: بعد الفيض — الأحدث يبقى صالحاً (بلا مسح شامل)
+ok: P5: بعد المصادقة — set_setting محظور (403)
+ok: P5: بعد المصادقة — authenticate_user محظور (403)
+ok: P5: ردود الأخطاء بلا كلمة سر الشبكة
+OK: P5) آلية HMAC كاملة
+ok: P6:429 بعد المحاولات الفاشلة
+ok: P6: اتصال جديد لا يتجاوز القفل (429)
+ok: P6: حتى توقيع صحيح مقفل مؤقتاً (429)
+OK: P6) القفل بالعنوان يصمد عبر الاتصالات
+ok: P7:403 بلا تسريب الرمز (403)
+ok: P7:429 بلا تسريب الرمز في الجسم (429)
+ok: P7:413 بلا تسريب الرمز في الرد كاملاً
+ok: P7: scanner_server.log_message صامت
+ok: P7: scanner_server بلا print للرموز الحساسة
+ok: P7: net_sync.log_message صامت
+ok: P7: net_sync بلا print للرموز الحساسة
+OK: P7) لا تسريب في السجلات/الأخطاء
+ok: P8: 9 رفض موظف عبر8 دوال
+ok: P8: 24 رفض RPC (8 دوال×3 سياقات)
+ok: P8: 5 مسار خارجي محجوب
+OK: P8) مصفوفة الوصول الكاملة
+ok: P9: /ping = {'ok':true} كما كان
+ok: P9: /ping Content-Type JSON
+ok: P9: POST /scan?token=[REDACTED] + {code} → {'ok':true} (b'{"ok":true}')
+ok: P9: /scan Content-Type JSON
+ok: p9: الرمز يصل للطابور
+ok: P9: حقل barcode البديل مدعوم
+ok: P9: صفحة الهاتف تعمل (BarcodeDetector + الرمز)
+ok: P9: /scan.html مسار بديل محفوظ
+ok: P9: scan_url بنفس الصيغة (http://169.254.0.21:8765/?t=[REDACTED]
+ok: P9: دوال ADB/USB/lan محفوظة بالكامل
+ok: p9: poll_codes يعيد قائمة نصوص كما كان
+OK: P9) توافق Android Scanner
+
+ALL OK

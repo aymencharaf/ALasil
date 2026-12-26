@@ -1,0 +1,20 @@
+OK: SQL المعتمد + ترتيب السجل:0000 ←… ←0010
+   integrity_check(new) = ok
+OK: قاعدة جديدة:0000+0001 مطبَّقان · MAIN واحد (المخزن الرئيسي) · schema_migrations=2 · لا جدول ERP آخر
+OK: إعادة التنفيذ: كلا الترحيلين تخطَّى · MAIN ما زال واحداً (بلا تكرار)
+   integrity_check(old) = ok
+OK: قاعدة قديمة معزولة: 20 منتج — البصمة Identical قبل/بعد · MAIN أُنشئ · لا ERP آخر
+   integrity_check(null) = ok
+OK: stock=NULL: COALESCE(0) تجاوز البوابة + القيمة بقيت NULL (بلا تعديل)
+   integrity_check(zero) = ok
+OK: stock=0: تجاوز البوابة + القيمة بقيت0
+   البوابة المتوقعة: فشل الترحيل 0000_preflight_data: بيانات قديمة غير متوافقة: 1 منتج برصيد سالب — أصلحها يدوياً من شاشة المنتجات …
+   integrity_check(negative) = ok
+OK: stock=-3: إيقاف قبل0001 · القيمة كما هي (-3) · لا DDL (المضاف جداول تحكم فقط) · schema_migrations فارغ · MigrationGateError مسجَّل باتصال مستقل
+   integrity_check(fail) = ok
+OK: فشل+Rollback: جدول الفاشل رُجع (0 صف) ·0000/0001 محفوظان · migration_errors مسجَّل · MAIN سليم
+   integrity_check(pre_wh) = ok
+OK: warehouses مسبقة بسجل WH-02: بقي كما هو · MAIN بالكود بمعرف 2 (≠1 — بلا افتراض id) · إعادة التنفيذ: بلا تكرار + بلا Backup
+   integrity_check(main_pre) = ok
+OK: MAIN مسبقاً: القيمة القديمة Identical (بلا UPDATE) · صف واحد · إعادة التنفيذ بلا Backup ولا تكرار
+ALL OK

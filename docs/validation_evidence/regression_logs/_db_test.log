@@ -1,0 +1,53 @@
+ok: db: temp path used (/tmp/alasil_dbtest_mzp2rsi_/test.db)
+ok: integrity_check on fresh db (ok)
+ok: pragma: foreign_keys ON
+ok: pragma: WAL mode (wal)
+ok: pragma: busy_timeout (8000)
+ok: schema: core tables present (all)
+ok: settings: set/get roundtrip
+ok: settings: default when missing
+ok: categories: created + fetched
+ok: products: insert + barcode lookup
+ok: products: update price
+ok: products: name search
+ok: products: soft-delete hides from barcode
+ok: cash: session opened
+ok: cash: current session visible
+ok: sale: invoice issued (INV-00000001)
+ok: sale: stock decremented 8->5 (5)
+ok: sale: counted in today (1, 1650.0)
+ok: sale: retrievable by invoice with its items
+ok: sale: stock move recorded
+ok: sale: insufficient stock rejected (transaction rolled back)
+ok: sale: failed sale did not change stock (rollback)
+ok: return: sale returned
+ok: return: stock restored (8)
+ok: return: double-return refused
+ok: holds: saved + listed
+ok: holds: popped with payload
+ok: customers: created + fetched
+ok: customers: auto code assigned
+ok: customers: debt 500-200=300 (300.0)
+ok: customers: ledger rows recorded
+ok: purchase: stock increased by qty
+ok: purchase: cost updated
+ok: purchase: unpaid remainder added to supplier debt
+ok: purchase: recorded in list
+ok: expenses: added + listed
+ok: cash: moves recorded (sale in/expense out)
+ok: cash: session closed
+ok: cash: sessions listed
+ok: units: created + listed
+ok: units: integer unit flagged
+ok: units: decimal unit flagged
+ok: auth: bcrypt password verifies, role applied
+ok: auth: wrong password rejected
+ok: low_stock: query runs
+ok: persistence: data survives reopen (barcode+stock)
+ok: persistence: sale survives reopen
+ok: backup: created + verified (ok)
+ok: restore: data present in restored copy
+ok: paths: DB under isolated APPDATA, not install dir
+ok: paths: test never created alasil.db in install dir
+=== DB TEST RESULT ===
+ALL OK

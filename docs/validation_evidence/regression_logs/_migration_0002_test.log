@@ -1,0 +1,29 @@
+   [عزل] APPDATA=/tmp/alasil_m0002_9sclm_j5
+   [عزل] WORK=/tmp/step0002_lnhkgzft
+OK: checksums ثابتة:0000=0efad3d74569… ·0001=1250e4f0577f… ·0002=de8d1824cf90… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: لا ربط: database.py/main.py لا يذكران run_migrations ولا migrations
+   integrity_check(new) = ok
+OK: قاعدة جديدة: applied11 (بما فيها0010 · بلا products = بلا نقل) · الجدول + فهرسان ·0 صف · MAIN1
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة (24 منتج): بصمة products Identical · warehouse_stock=24 صف (نقل0010 مكتمل) · لا ERP آخر
+   [CHECK qty<0] مرفوض [CHECK constraint failed]: CHECK constraint failed: qty >= 0
+   [NOT NULL qty] مرفوض [NOT NULL constraint failed]: NOT NULL constraint failed: warehouse_stock.qty
+   [updated_at مفقود] مرفوض [warehouse_stock.updated_at]: NOT NULL constraint failed: warehouse_stock.updated_at
+   [UNIQUE pair] مرفوض [UNIQUE constraint failed]: UNIQUE constraint failed: warehouse_stock.warehouse_id, ware
+   [FK warehouse] مرفوض [FOREIGN KEY constraint failed]: FOREIGN KEY constraint failed
+   [FK product] مرفوض [FOREIGN KEY constraint failed]: FOREIGN KEY constraint failed
+   [حذف مخزن] مرفوض [FOREIGN KEY constraint failed]: FOREIGN KEY constraint failed
+   [حذف منتج] مرفوض [FOREIGN KEY constraint failed]: FOREIGN KEY constraint failed
+   integrity_check(constraints) = ok
+OK: قيود بهوية القيد: CHECK · NOT NULL×2 (بما فيها updated_at) · UNIQUE · FK×2 · حذف مخزن/منتج مرفوض + السجلات الأصلية باقية ·12.5 محفوظ
+OK: إعادة تشغيل: skipped11 (كل شيء مطبَّق) · بلا Backup جديد (M-1) · الصفوف كما هي
+   integrity_check(after_fail) = ok
+OK: فشل+Rollback بعد0002: الفاشل رُجع ·0000/0001/0002 وبياناتها باقية · migration_errors مسجَّل
+   integrity_check(ddl_roll) = ok
+OK: DDL0002 معاملاتي: خطأ بعد الإنشاء → ROLLBACK → الجدول والفهرسان غائبان
+   integrity_check(pre_existing) = ok
+OK: جدول موجود مطابق + فهرسان ناقصان: التحقق يمرّ والفحص يُنشئ الفهرسين الناقصين · applied كاملاً ·0 صف
+   البوابة المتوقعة: فشل الترحيل 0002_warehouse_stock: بنية warehouse_stock غير مطابقة للتصميم المعتمد — أُوقف0002 (لا يُسجَّل ولا يُعدَ…
+   integrity_check(bad_existing) = ok
+OK: بنية غير مطابقة: إيقاف برسالة واضحة · ROLLBACK (0002 غير مسجل) · نص الجدول وصفه الأصلي Identical (بلا DROP) · migration_errors مسجَّل
+ALL OK

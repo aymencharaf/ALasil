@@ -1,0 +1,13 @@
+OK: sale decrements stock
+OK: delete_sale restores stock + removes invoice
+OK: return_sale restores stock + marks returned
+OK: returned invoice delete is blocked
+This plugin does not support propagateSizeHints()
+OK: sales table has حذف column
+OK: per-row delete button exists
+OK: delete disabled for returned rows
+OK: detail-section buttons exist (إرجاع + حذف)
+OK: UI delete_invoice removes row + restores stock
+This plugin does not support propagateSizeHints()
+OK: template buttons: click → setting + blue style + auto preview
+ALL OK

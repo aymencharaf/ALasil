@@ -1,0 +1,16 @@
+   [عزل] APPDATA=/tmp/alasil_m0007__2m3oudb
+   [عزل] WORK=/tmp/step0007_d1t7c7kk
+OK: checksums0000–0006 ثابتة +0007=ca24cd46dc6f… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: تطابق الوثيقة: _LOY_0007_SQL = كتلة §3.6
+   integrity_check(new) = ok
+OK: قاعدة جديدة: applied11 ·5جداول7+13+4+16+5 ·3فهارس · بلا مزامنة فعلية · integrity ok
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة بفواتير: بصمة Identical · جداول الولاء فارغة (0 تأثير) · integrity ok
+   integrity_check(legacy بعد) = ok
+OK: قيود: CHECK×7 (kind/scope/value/BETWEEN) · UNIQUE×2 · NOT NULL · افتراضيات · delta سالب · NO ACTION عميل/فاتورة · CASCADE خصومات D11 بلا أيتام
+OK: فاتورة قديمة بلا خصومات: حذفها كعادتها ·0 أيتام ·0 تغيير سلوك
+OK: إعادة تشغيل skipped8 · فشل محقَّن بعد0007: رُجع + خطأ مسجَّل
+   البوابة: فشل الترحيل 0007_loyalty_promotions: بنية جداول الولاء/العروض غير مطابقة للتصميم المعتمد — أُوقف0007…
+   integrity_check(bad) = ok
+OK: بنية غير مطابقة: إيقاف + بلا تسجيل + الجدول كما هو + خطأ مسجَّل
+ALL OK

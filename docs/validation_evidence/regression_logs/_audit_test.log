@@ -1,0 +1,72 @@
+ok: الترحيلات بلا خطأ/تأجيل: تطبيق 11
+ok: 0003: جدول audit_log جاهز
+ok: S1: correlation_id بطول32 hex
+ok: S1: الكتابة تُعيد True
+ok: S1: action فارغ → ValueError
+ok: S1: صف واحد
+ok: S1: لقطة username وقت التنفيذ
+ok: S1: correlation_id محفوظ
+ok: S1: after_json JSON
+ok: S1: result=ok
+ok: S1: حقول فارغة بلا اختراع
+OK: S1) أساسيات القيد
+ok: S2: بلا جدول → False
+ok: S2: لا إنشاء خارج المعمارية (بلا audit_log)
+OK: S2) القاعدة القديمة: no-op صريح بلا إنشاء
+ok: S3: sale قيد للفاتورة الجديدة
+ok: S3: القيد له correlation_id
+ok: S3: إرجاع ناجح
+ok: S3: invoice.return قيد
+ok: S3: حذف ناجح
+ok: S3: invoice.delete قيد
+OK: S3) بيع/إرجاع/حذف — كلها مُدقَّقة
+ok: S3b: مخزون غير كافٍ → رفض
+ok: S3b: لا قيد مُعلَّق لعملية تراجعت (Tx واحدة)
+OK: S3b) الفشل = تراجع بلا أثر تدقيقي زائف
+ok: S4: stock.adjust قيد (+diff/new)
+ok: S4: تفاصيل التسوية
+ok: S4: لقطة مستخدم التسوية
+ok: S4: purchase قيد
+ok: S4: product.create قيد للمنتج الجديد
+ok: S4: product.update قيد
+OK: S4) مخزون · شراء · منتج
+ok: S5: user.create قيد
+ok: S5: تغيير كلمة مرور قيد
+ok: S5: بلا مادة سرية في القيد (لا plaintext ولا hash)
+ok: S5: تعطيل مستخدم قيد
+ok: S5: دخول ناجح
+ok: S5: login ok قيد
+ok: S5: كلمة خاطئة مرفوضة
+ok: S5: login denied قيد (نتيجة)
+ok: S5: مستخدم مجهول denied قيد
+OK: S5) مستخدمون ودخول — بلا أسرار في القيد
+ok: S6: إعداد حساس قيد
+ok: S6: المفتاح فقط
+ok: S6: القيمة الحساسة غير مسجَّلة إطلاقاً
+ok: S6: الإعداد غير الحساس بلا قيد (بلا ضجيج)
+OK: S6) الإعدادات الحساسة: مفتاح بلا قيمة
+ok: S7: حذف المستخدم لم يحذف القيد
+ok: S7: لقطة الاسم باقية بعد الحذف
+OK: S7) لا FK → القيد يبقى بعد حذف المستخدم (4.12)
+ok: S8: لا دوال حذف في وحدة audit
+ok: S8: لا triggers على audit_log (0003)
+OK: S8) السجل غير قابل للحذف بالتصميم
+ok: S9: audit_event يكتب (معاملة مستقلة)
+ok: S9: حدث TPE يُدقَّق
+OK: S9) audit_event مستقل للنسخ/الترخيص/TPE
+ok: S10: cash.open
+ok: S10: cash.move
+ok: S10: إغلاق ناجح
+ok: S10: cash.close
+OK: S10) جلسات وحركات الصندوق مُدقَّقة
+ok: S11: حدثان بـ correlation_id واحد (4.10)
+OK: S11) تجميع صفوف العملية الواحدة
+ok: S12: product.delete بمستخدم وكيان
+ok: S12: حذف منتج غائب → ValueError
+ok: S12: الفشل بلا قيد مضلل (حذف غائب)
+ok: S12: db.backup مُدقَّق والنسخة موجودة
+ok: S12: db.restore مُدقَّق بعد الاستعادة
+ok: S12: استعادة ملف مفقود مرفوضة
+OK: S12) حذف المنتج والنسخ/الاستعادة مُدقَّقة
+
+ALL OK

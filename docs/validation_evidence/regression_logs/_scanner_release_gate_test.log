@@ -1,0 +1,24 @@
+test_adb_reverse_command_mock_only (__main__.ScannerGate.test_adb_reverse_command_mock_only) ... ok
+test_android_api_and_authenticated_invoice (__main__.ScannerGate.test_android_api_and_authenticated_invoice) ... ok
+test_bind_failure_does_not_publish_credentials (__main__.ScannerGate.test_bind_failure_does_not_publish_credentials) ... Scanner initialization failed: listener unavailable
+ok
+test_dedupe_and_atomic_queue_cap (__main__.ScannerGate.test_dedupe_and_atomic_queue_cap) ... ok
+test_inflight_request_cannot_enqueue_after_stop (__main__.ScannerGate.test_inflight_request_cannot_enqueue_after_stop) ... ok
+test_invalid_source_credentials_never_bind (__main__.ScannerGate.test_invalid_source_credentials_never_bind) ... Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+Scanner initialization failed: invalid token configuration
+ok
+test_rate_limit_wrong_tokens_reconnect_and_parallel (__main__.ScannerGate.test_rate_limit_wrong_tokens_reconnect_and_parallel) ... ok
+test_request_validation_and_error_redaction (__main__.ScannerGate.test_request_validation_and_error_redaction) ... ok
+test_stable_start_concurrency_and_stop_cleanup (__main__.ScannerGate.test_stable_start_concurrency_and_stop_cleanup) ... ok
+test_start_failure_no_listener_no_fallback_no_secret (__main__.ScannerGate.test_start_failure_no_listener_no_fallback_no_secret) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 5.556s
+
+OK

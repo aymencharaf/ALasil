@@ -1,0 +1,14 @@
+OK: تجهيز منتجين:0.500 كسر +10 صحيح
+This plugin does not support propagateSizeHints()
+This plugin does not support raise()
+OK: C1 فتح: QDoubleSpinBox(3) والقيمة0.500 دون تغيير
+OK: C1 الحفظ: الرصيد0.500 كما هو (بدون int/تقريب)
+This plugin does not support raise()
+OK: C1 إعادة الفتح: القيمة لا تزال0.500
+This plugin does not support raise()
+This plugin does not support raise()
+OK: C1 منتج صحيح10: فتح/حفظ/إعادة فتح —10 بلا تغيير
+OK: C2 الشارة:0.5 → «0.5 فقط» (لا «0»)
+OK: C3: نص«0.5» يُعامل كسراً رقمياً بلا انهيار مقارنة
+OK: C3: هامش1e-6 —5.0000004 منخفض ·5.00001 متوفر · لا مقارنة نصية
+ALL OK

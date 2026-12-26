@@ -1,0 +1,18 @@
+   [عزل] APPDATA=/tmp/alasil_wh_mymmhq66
+   [عزل] WORK=/tmp/wh_stage1_7_vtdsp2
+OK: S1) استيراد warehouses نظيف — بلا database · بلا DB_PATH · بلا ملفات جديدة
+OK: S2) منتج جديد: صف MAIN أُنشئ qty=7 · updated_at ممتلئ · products.stock لم يتغير
+OK: S3) صف قائم: qty5→9 · updated_at حُدّث
+OK: S4) NULL: warehouse_stock.qty=0 · products.stock بقي NULL (COALESCE §6.2)
+OK: S5) تعدد المخازن: WH-02=42 كما هو · MAIN حدّث إلى 11
+OK: S6a) حالة متطابقة: checked=2 = عدد المنتجات · diff_count=0
+OK: S6b) فرق qty_mismatch يُكتشف بالقيمة والاتجاه
+OK: S6c) صف MAIN ناقص يُكتشف (missing_main_row)
+OK: S6d) فرق5e-7 < هامش1e-6 → لا يُحسب فرقاً
+OK: S6e) reconcile كاشف فقط — صفر كتابة (Snapshots Identical)
+OK: S7a) إنشاء داخل Tx + ROLLBACK → الصف غائب
+OK: S7b) تحديث داخل Tx + ROLLBACK → المرآتان عادتا للقديم (ذرّية)
+OK: S8a) منتج مفقود → ValueError: منتج غير موجود للمرآة: 999999999
+OK: S8b) رصيد سالب → IntegrityError من CHECK (لم يُخفَ): CHECK constraint failed: qty >= 0
+OK: S8c) MAIN مفقود → RuntimeError: المخزن MAIN غير موجود — لا مرآة بلا مخزن أساسي (شغّل0001_warehouses أولاً)
+ALL OK

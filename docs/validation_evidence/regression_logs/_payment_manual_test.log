@@ -1,0 +1,9 @@
+   [عزل] WORK=/tmp/ptx_manual_iw0jmjlb
+OK: A) ManualAdapter: عقد سليم · قيود6 حالات رفض · تأكيد بمرجع تفويض · رفض تغيير القرار · استعلام يدوي · pre_write بلا نقل
+OK: B) manager+manual: ERROR قابلة لإعادة بلا UNKNOWN · source='manual' محفوظ · replay · query بلا حسم · CANCELLED يدوي · استثناء داخلي→ERROR
+OK: C) stubs مستقلة×3: إنشاء مرفوض ·4 methods ترفع · صفر socket/transports في المصدر · manual بلا نقل أيضاً
+OK: D) المحاكي production_safe=False ومرفوض في الإنتاج · manual يُنشأ بلا allow_non_production · العلامة ظاهرة في all_adapters
+OK: E) pterm.*: افتراضات · حفظ/دورة قراءة ·44 قيمة خاطئة مرفوضة (مع transport) · رسائل ثنائية اللغة · set_many ذرّي · ملف تالف/معدَّل يدوياً مرفوض · reset · KNOWN=السجل
+OK: F) payment_source مستقل (device|manual): مضيف بلا نقل يبقى device · manual وحده manual · قيمة خاطئة تُرفض · session.source من المصدر
+OK: G) استمرارية القرار: حفظ قبل الذاكرة · انقطاع بعد التسجيل يبقي AUTH+approved+replay بلا استدعاء · قبل القرار لا CANCELLED تلقائي · تعارض يُرفض قبل الكتابة · التسجيل المباشر وحده موثّق بحدوده
+ALL OK

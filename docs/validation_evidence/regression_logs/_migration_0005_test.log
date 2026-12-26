@@ -1,0 +1,15 @@
+   [عزل] APPDATA=/tmp/alasil_m0005_6khl4m5t
+   [عزل] WORK=/tmp/step0005_15l0zjye
+OK: checksums0000–0004 ثابتة +0005=061a07a889b4… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: تطابق الوثيقة: _TRF_0005_SQL = كتلة §3.4
+   integrity_check(new) = ok
+OK: قاعدة جديدة: applied11 · تحويلات12+4 أعمدة · idx_trf_status · بلا جداول بعد0008 (0009=فهارس ·0010=بيانات) · integrity ok
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة: بصمة Identical ·0 تحويلات · MAIN + WH-02 + رصيد12 (تجهيز ضوابط)
+OK: قيود: CHECK من≠إلى · qty>0 · NOT NULL×4 · UNIQUE×2 · CASCADE/NO ACTION · دفاع السالب في warehouse_stock · اعتماد مرة واحدة (rowcount) ·0 تعديل بعد الاعتماد
+OK: إعادة تشغيل: skipped6 · بلا تغيير
+OK: فشل محقَّن بعد0005:0005 مطبَّق · الفاشل رُجع · خطأ مسجَّل
+   البوابة: فشل الترحيل 0005_transfers: بنية جداول التحويلات غير مطابقة للتصميم المعتمد — أُوقف0005 (لا يُسجَّل …
+   integrity_check(bad) = ok
+OK: بنية غير مطابقة: إيقاف + بلا تسجيل + الجدول كما هو + خطأ مسجَّل
+ALL OK

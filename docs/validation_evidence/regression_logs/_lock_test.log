@@ -1,0 +1,23 @@
+[1] الصورة
+  ok: assets/lock_bg.png موجود
+  ok: الصورة تُحمَّل كـQPixmap
+[2] شاشة القفل
+  ok: الشاشة تعرض اللوحة (لا خلفية مسطحة)
+  ok: خلفية زرقاء من الصورة
+  ok: لمسات ذهبية من الصورة
+[3] رمز خاطئ
+  ok: مرفوض + رسالة خطأ
+  ok: الحقل يُمسح بعد الخطأ
+[4] PIN صحيح
+  ok: قبول بـPIN
+[5] كلمة سر
+  ok: قبول بكلمة السر
+  ok: كلمة سر خاطئة مرفوضة
+[6] lock_pos
+This plugin does not support propagateSizeHints()
+This plugin does not support raise()
+  ok: نجاح الفتح → البرنامج ظاهر (الجلسة حيّة)
+  ok: اختيار إغلاق → يُغلق البرنامج (السلوك القديم محفوظ)
+
+RESULT: PASS=12 FAIL=0
+ALL OK

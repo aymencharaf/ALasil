@@ -27,3 +27,10 @@ def verify_password(plain: str, stored: str) -> bool:
         return bcrypt.checkpw((plain or "").encode("utf-8")[:72], stored.encode("ascii"))
     except Exception:
         return False
+
+
+def valid_scan_token(value) -> bool:
+    """DB-generated scanner credentials are 24+ URL-safe ASCII characters."""
+    import re
+    return (isinstance(value, str)
+            and re.fullmatch(r"[A-Za-z0-9_-]{24,128}", value) is not None)

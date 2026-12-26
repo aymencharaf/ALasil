@@ -1,0 +1,13 @@
+   [عزل] WORK=/tmp/ptx_store_kyijuoap
+OK: S1) جدول0011 المقترح: فهارس3 · UNIQUE idempotency · transaction_id فهرس عادي غير فريد (M1) · قيود CHECK مطبَّقة
+OK: S2) write-ahead: صف pending قبل الاستدعاء · sent=1 محفوظ قبله · بعد النتيجة: approved + confirmed_at + transaction_id
+OK: S3) فشل write-ahead → StorageError + الجهاز لم يُستدعَ (لا إرسال بلا سجل)
+OK: S4) استعادة بعد الانقطاع: UNKNOWN(sent=1) محفوظ · إعادة ممنوعة · الاستعلام يحسم APPROVED ويُثبّته في القاعدة
+OK: S5) APPROVED بلا فاتورة (NULL) · link_invoice يملأ ويحدّث مرة واحدة · مفتاح مفقود/غير APPROVED/فارغ مرفوض
+OK: S6) UNIQUE idempotency يرفض التكرار · transaction_id مكرر مسموح ويُستظهر عبر duplicate_transaction_ids (M1) · '' متعدد مسموح
+OK: S7) فشل تحديث بعد APPROVED → StorageError · الصف pending(sent=1) · الاستعادة تمنع إعادة الإرسال · الاستعلام يكمل التسجيل
+OK: S8) cross-restart: نهائي يُعاد بلا استدعاء جهاز (صفر charge) · list_non_final = غير المنتهية فقط
+OK: S9) جدول مفقود → StorageError تذكر0011 (بلا تنفيذ Migration) · بلا استيراد database
+OK: M3/S10) استعلامات التسوية الخمسة صحيحة · المجهولة لا تُعاد تلقائياً (صفر استدعاء للجهاز) · الاستعلام لا يحسم بلا حالة من الجهاز
+OK: M2/S11) قيود الاتتساق والنص الفارغ (قرار0011): ترفض12 حالة خاطئة (عدّادات · اتساق · فراغ idempotency/adapter/زمن/currency) · تقبل5 حالات تشغيلية صحيحة (CANCELLED sent=0 · pending قيد الإرسال · error ما قبل الاتصال)
+ALL OK

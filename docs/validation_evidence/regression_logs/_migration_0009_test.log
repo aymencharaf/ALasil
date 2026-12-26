@@ -1,0 +1,15 @@
+   [عزل] APPDATA=/tmp/alasil_m0009_tsb4iu3i
+   [عزل] WORK=/tmp/step0009_s1j5__c6
+OK: checksums0000–0008 ثابتة +0009=ef81b821b245… · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: تطابق الوثيقة: _IX_0009_SQL = كتلة §3.8 ·22 فهرساً على15 جدولاً
+OK: استعلامات النظام: 20 نمطاً مُثبتاً في الكود +2 وقائية (sales.customer/user)
+   integrity_check(new) = ok
+OK: قاعدة جديدة (بلا جداول init_db): applied11 · تخطٍّ بلا خطأ ·0 فهرس (لا جداول للفهرسة) · integrity ok
+   قبل0009:22 فهرساً غائبة فعلاً ·15 جدولاً بأعمدتها كاملة
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة:22 فهرساً بأعمدة صحيحة (PRAGMA index_info) · بصمة Identical ·0 جدول جديد · إعادة skipped10
+   البوابة: فشل الترحيل 0009_indexes_legacy: بنية جداول قديمة ناقصة للفهرسة — أُوقف0009 (لا يُسجَّل ولا يُعدَّل …
+   integrity_check(bad) = ok
+OK: عمود ناقص: إيقاف + بلا تسجيل + barcode باقٍ مفقوداً كما هو + خطأ مسجَّل
+OK: فشل محقَّن بعد0009:0009 مطبَّق · الفاشل رُجع · خطأ مسجَّل
+ALL OK

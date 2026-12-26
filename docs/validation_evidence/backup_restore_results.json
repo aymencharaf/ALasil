@@ -1,0 +1,277 @@
+{
+  "scope": "Linux synthetic SQLite validation, not Windows installation/disaster recovery",
+  "cases_run": 10,
+  "successful": true,
+  "events": [
+    {
+      "case": "test_BR01_create_backup",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR02_integrity_and_schema_counts",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR03_restore_exact_logical_content",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR04_backup_captures_uncheckpointed_source_wal",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR05_restore_into_live_wal_destination",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR06_restore_in_separate_process_after_connections_closed",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR07_corrupt_and_missing_sources_preserve_original",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR08_busy_destination_failure_preserves_original",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR09_unwritable_recovery_target_preserves_original",
+      "status": "PASS"
+    },
+    {
+      "case": "test_BR10_injected_midwrite_failure_rolls_back_destination",
+      "status": "PASS"
+    }
+  ],
+  "observations": {
+    "test_BR01_create_backup": {
+      "backup_created": true,
+      "verified_state": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR02_integrity_and_schema_counts": {
+      "verified_state": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR03_restore_exact_logical_content": {
+      "before_mutation": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      },
+      "before_restore": {
+        "logical_sha256": "0ef84aa84e084ac398970288ea9440635204da83ac6927365c21120bacb492bb",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      },
+      "after_restore": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      },
+      "original_before_restore_preserved": true
+    },
+    "test_BR04_backup_captures_uncheckpointed_source_wal": {
+      "nonempty_live_wal": true,
+      "backup_matches_committed_data": true,
+      "verified_state": {
+        "logical_sha256": "882350fd5de3ae2aaddaffee18ad786ed93f9d0e8bf8f5fa5c384bb4275a81eb",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR05_restore_into_live_wal_destination": {
+      "live_connection_observes_restored_data": true,
+      "original_wal_state_preserved": true,
+      "verified_state": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR06_restore_in_separate_process_after_connections_closed": {
+      "separate_python_process_exit": 0,
+      "connections_closed_before_restore": true,
+      "verified_state": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      },
+      "windows_installed_app_test": false
+    },
+    "test_BR07_corrupt_and_missing_sources_preserve_original": {
+      "corrupt_rejected": true,
+      "missing_rejected": true,
+      "original_preserved": true,
+      "verified_state": {
+        "logical_sha256": "d5d991566f2734da3048fdfc9c380eb9700ad2c2a87e65d324142e5c63541487",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR08_busy_destination_failure_preserves_original": {
+      "actual_sqlite_write_lock": true,
+      "exception_type": "RuntimeError",
+      "elapsed_seconds": 15.07,
+      "original_preserved": true,
+      "recovery_copy_preserved": true,
+      "verified_state": {
+        "logical_sha256": "d7e5014ed8ee95a572d6e4d8483c28c735d6498cd35bc45f804ef105eb844a99",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR09_unwritable_recovery_target_preserves_original": {
+      "actual_filesystem_error": true,
+      "exception_type": "OperationalError",
+      "original_preserved": true,
+      "verified_state": {
+        "logical_sha256": "182dc165303d36e7ab4dae733bad6750ee175aff02994516c1670e845ea90241",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      }
+    },
+    "test_BR10_injected_midwrite_failure_rolls_back_destination": {
+      "controlled_callback_fault": true,
+      "partial_copy_observed": {
+        "remaining_pages": 35,
+        "total_pages": 36
+      },
+      "original_preserved": true,
+      "recovery_copy_preserved": true,
+      "verified_state": {
+        "logical_sha256": "2f5b6bf6426557e52a459ecf1d9d66b6698b22292bb5010a39daf0c6d459b023",
+        "counts": {
+          "products": 21,
+          "customers": 2,
+          "users": 3,
+          "sales": 1,
+          "sale_items": 1,
+          "purchases": 1,
+          "suppliers": 2,
+          "expenses": 3
+        },
+        "integrity": "ok",
+        "foreign_key_violations": 0
+      },
+      "physical_power_failure_test": false
+    }
+  }
+}

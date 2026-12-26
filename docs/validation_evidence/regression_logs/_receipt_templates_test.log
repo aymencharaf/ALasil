@@ -1,0 +1,39 @@
+[1] قائمة النماذج
+  ok: 5 نماذج بنفس المعرفات المحفوظة
+  ok: أسماء جديدة مختلفة عن القديمة
+  ok: وصف لكل نموذج
+[2] محتوى النماذج
+  ok: نموذج teal مكتمل
+  ok: نموذج navy مكتمل
+  ok: نموذج contractor مكتمل
+  ok: نموذج orange مكتمل
+  ok: نموذج gold مكتمل
+[3] حالة مرتجع + مدفوع/باقي
+  ok: teal: شارة مرتجع حمراء
+  ok: teal: الباقي معروض
+  ok: teal: آجل
+  ok: navy: شارة مرتجع حمراء
+  ok: navy: الباقي معروض
+  ok: navy: آجل
+  ok: contractor: شارة مرتجع حمراء
+  ok: contractor: الباقي معروض
+  ok: contractor: آجل
+  ok: orange: شارة مرتجع حمراء
+  ok: orange: الباقي معروض
+  ok: orange: آجل
+  ok: gold: شارة مرتجع حمراء
+  ok: gold: الباقي معروض
+  ok: gold: آجل
+[4] معرف مجهول
+  ok:  Falls back to teal
+[5] QR / الرابط
+  ok: رابط الفاتورة في التذييل
+[6] معاينات PNG
+  ok: معاينة teal
+  ok: معاينة navy
+  ok: معاينة contractor
+  ok: معاينة orange
+  ok: معاينة gold
+
+RESULT: PASS=30 FAIL=0
+ALL OK

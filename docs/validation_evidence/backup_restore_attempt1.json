@@ -1,0 +1,13 @@
+{
+  "scope": "Linux synthetic SQLite validation, not Windows installation/disaster recovery",
+  "cases_run": 0,
+  "successful": false,
+  "events": [
+    {
+      "case": "setUpClass (__main__.BackupRestoreValidation)",
+      "status": "ERROR",
+      "exception_type": "KeyError"
+    }
+  ],
+  "observations": {}
+}

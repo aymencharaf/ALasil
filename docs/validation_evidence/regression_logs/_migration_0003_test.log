@@ -1,0 +1,17 @@
+   [عزل] APPDATA=/tmp/alasil_m0003_ahy3ulan
+   [عزل] WORK=/tmp/step0003_ktwf0ozm
+OK: checksums0000–0002 ثابتة · registry=['0000_preflight_data', '0001_warehouses', '0002_warehouse_stock', '0003_audit_log', '0004_inventory', '0005_transfers', '0006_purchase_orders', '0007_loyalty_promotions', '0008_branches_sync_devices', '0009_indexes_legacy', '0010_warehouse_backfill']
+OK: لا ربط: database.py/main.py بلا run_migrations
+OK: تطابق الوثيقة: _AUDIT_0003_SQL = كتلة §3.2 (بعد تعليم التعليقات)
+   integrity_check(new) = ok
+OK: قاعدة جديدة: applied11 · جدول13عموداً ·5فهارس · صفر triggers · صفر FK · بلا مخطط تطبيقي (init_db خارج الترحيل) · integrity ok
+   integrity_check(legacy) = ok
+OK: قاعدة قديمة: بصمة8جداول Identical · audit فارغ · NULL/عشري كما هما · صفر triggers
+OK: قيود NOT NULL×5 · افتراضيات · لا FK (user_id مرجعي) · لقطة username تبقى بعد حذف المستخدم · correlation_id يجمع صفوف العملية
+OK: إعادة تشغيل: skipped4 · سجلات audit محفوظة بلا تكرار
+   الفشل المتوقع: فشل الترحيل T_fail_after_0003: no such table: no_such_table_here — تراجع كامل + سجّل في migration_er…
+OK: فشل محقَّن بعد0003:0003 مطبَّق · الفاشل رُجع كاملاً · خطأ مسجَّل
+   البوابة: فشل الترحيل 0003_audit_log: بنية audit_log غير مطابقة للتصميم المعتمد — أُوقف0003 (لا يُسجَّل ولا يُعدَّل الجد…
+   integrity_check(bad) = ok
+OK: بنية غير مطابقة: إيقاف + بلا تسجيل + نص الجدول وصفه الأصلي Identical (بلا DROP) + migration_errors مسجَّل
+ALL OK
